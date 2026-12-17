@@ -25,4 +25,5 @@ Serato closes.
 Settings (picked folders, QueSet.exe, the autostart switch) and a log are in `%APPDATA%\DJ Suite`.
 Tests: `python -m pytest tests`.
 
-The tools themselves live in their own repos: Segue in `AI-DJ`, fxbox in `fxbox`, QueSet in `queset`.
+Segue and fxbox live in their own repos (`AI-DJ`, `fxbox`). QueSet's code is in the `queset` folder here
+(it still runs on its own: `queset\run_queset.bat`, tests: `python -m pytest queset/tests`).
