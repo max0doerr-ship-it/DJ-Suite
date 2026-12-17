@@ -7,16 +7,17 @@ Segue, fxbox and QueSet in one window, with four tabs:
 | Live | what mixes well after the track you loaded | Segue |
 | Sets | sets made on the set builder | Segue |
 | FX | Serato's effects and stems from the LPD8 | fxbox |
-| Cues | opens QueSet in its own window | QueSet |
+| Cues | QueSet's track list, waveform and pads: analyze, fix and write cues right in the tab | QueSet |
 
 Double-click `DJ Suite.bat` (needs Python, which fxbox and Segue already use).
 
 **Live safety.** Every tool keeps running as its own program. The suite only shows them, and starts one
 that isn't running (with "Start tools with the suite" on). It never stops one: closing the suite, or the
-suite crashing, leaves fxbox and Segue running, and one tool crashing doesn't touch the others.
+suite crashing, leaves fxbox, Segue and QueSet running, and one tool crashing doesn't touch the others.
+QueSet starts the first time you open the Cues tab (it isn't needed mid-gig), not with the suite.
 
 **Ports.** fxbox 8765, Segue 8766 (Segue 1.6 and newer; before that it also used 8765, and its "quit the
-old copy" message could stop fxbox), the suite 8770.
+old copy" message could stop fxbox), QueSet's page 8767, the suite 8770.
 
 **Serato timing.** Serato only looks for MIDI ports when it starts, so fxbox has to be running before
 Serato opens. If Serato is open and fxbox isn't, the suite says so. QueSet writes cues to files once
@@ -55,10 +56,11 @@ Settings (picked folders, QueSet.exe, the autostart switch) and a log are in `%A
 
 **Tests** (all run on every pull request, Windows and Linux):
 
-- suite: `python -m pytest tests` (42 tests)
+- suite: `python -m pytest tests` (49 tests)
 - Segue: `cd segue` then `python -m unittest discover -s tests -t .` (259 tests)
 - fxbox: `cd fxbox` then `python tests.py` (54 tests)
-- QueSet: `cd queset` then `python -m pytest tests` (145 tests; needs its requirements and Tk)
+- QueSet: `cd queset` then `python -m pytest tests` (153 tests; needs its requirements and Tk)
 
-**Changes.** 0.3.0: Segue, fxbox and QueSet all live in this repo and ship as one DJ Suite download.
+**Changes.** Next: QueSet is a real tab (its page runs inside the Cues tab, like Segue and fxbox); its
+own window still opens from there for watched folders and Compare with my cues. 0.3.0: Segue, fxbox and QueSet all live in this repo and ship as one DJ Suite download.
 0.2.0: heavy bug check, lighter on CPU, cleaner window. 0.1.1: bug check of the suite itself.

@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<title>QueSet</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<style>
+  /* The DJ Suite design: one palette for the suite, Segue, fxbox and QueSet */
+  :root {
+    --bg: #0B0B0E; --deep: #08080A; --panel: #131317; --panel-2: #1C1C22; --hover: #26262C; --line: rgba(255, 255, 255, .07); --line-2: rgba(255, 255, 255, .12);
+    --text: #F4F4F6; --text-2: #A6A6AF; --text-3: #6C6C76;
+    --accent: #2E8BFF; --accent-hi: #5AA2FF; --accent-lo: #16294A; --select: #1E3354;
+    --ok: #30D158; --warn: #FFD60A; --bad: #FF453A; --look: #FF8A3D; --info: #8FB8FF;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg { display: block; }
+  [hidden] { display: none !important; }
+
+  .head { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px 0; }
+  .head img { width: 28px; height: 28px; }
+  .head b { font-size: 15px; letter-spacing: .2px; }
+  .head .ver { color: var(--text-3); font-weight: 600; font-size: 10px; padding: 2px 6px; border: 1px solid var(--line-2); border-radius: 6px; }
+  body.embed .head { display: none; }
+
+  .bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px 10px; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--line-2); border-radius: 10px; padding: 7px 13px; font-weight: 650; cursor: pointer;
+    background: var(--panel-2); color: var(--text); display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+    transition: background .15s, transform .1s, filter .15s; }
+  .btn:hover { background: var(--hover); }
+  .btn:active { transform: scale(.97); }
+  .btn .ico { width: 15px; height: 15px; flex: none; }
+  .btn.main { background: linear-gradient(180deg, var(--accent-hi), var(--accent)); border-color: transparent; color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.2); }
+  .btn.main:hover { filter: brightness(1.08); }
+  .btn.stop { background: linear-gradient(180deg, #FF6961, var(--bad)); border-color: transparent; color: #fff; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); padding: 7px 9px; }
+  .btn.ghost:hover { background: var(--panel-2); color: var(--text); }
+  .btn.lookf { background: rgba(255, 138, 61, .1); border-color: rgba(255, 138, 61, .4); color: var(--look); }
+  .btn.lookf.on { background: var(--look); color: #1a0d00; }
+  .btn[disabled] { opacity: .45; cursor: default; transform: none; filter: none; }
+  .sep { width: 1px; height: 22px; background: var(--line-2); margin: 0 2px; }
+  .grow { flex: 1; }
+  .search { width: 190px; border: 1px solid var(--line-2); background: var(--panel); border-radius: 10px; padding: 7px 11px; outline: none; }
+  .search:focus { border-color: var(--accent); }
+
+  .statusbar { flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px 10px; min-height: 26px; }
+  .status { color: var(--text-2); font-size: 12.5px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status.ok { color: var(--ok); } .status.warn { color: var(--warn); } .status.err { color: #FF6961; } .status.info { color: var(--info); }
+  .progress { width: 220px; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; flex: none; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .25s; }
+  .counts { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+  .serato { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); white-space: nowrap; }
+  .serato .d { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
+  .serato.on { color: var(--warn); } .serato.on .d { background: var(--warn); }
+  body.embed .serato { display: none; }  /* the suite shows Serato in its own bar */
+
+  .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(320px, 40%) 1fr; gap: 12px; padding: 0 16px 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ---- the track list */
+  .listhead, .row { display: grid; grid-template-columns: 18px 1fr 56px 40px 150px; gap: 8px; align-items: center; padding: 0 12px; }
+  .listhead { flex: none; height: 34px; color: var(--text-3); font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; border-bottom: 1px solid var(--line); }
+  .listhead span:nth-child(3), .listhead span:nth-child(4), .row .n { text-align: right; }
+  .list { flex: 1; overflow-y: auto; outline: none; position: relative; }
+  .row { height: 34px; cursor: default; border-bottom: 1px solid rgba(255,255,255,.025); user-select: none; }
+  .row:hover { background: #1A1A20; }
+  .row.sel { background: var(--select); }
+  .row .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .n { color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .row .s { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  .row.idle .t, .row.idle .s { color: var(--text-3); }
+  .row.look .s { color: var(--look); } .row.err .s { color: #FF6961; } .row.done .s { color: var(--ok); } .row.edited .s, .row.wait .s { color: var(--warn); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+  .dot.ready { background: var(--accent); } .dot.look { background: var(--look); } .dot.err { background: var(--bad); }
+  .dot.done { background: var(--ok); } .dot.edited { background: var(--warn); } .dot.wait { background: var(--warn); animation: pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { to { opacity: .35; } }
+  .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--text-3); text-align: center; padding: 24px; }
+  .empty .big { width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center; background: var(--accent-lo); color: var(--accent-hi); }
+  .empty .big .ico { width: 28px; height: 28px; }
+  .empty h3 { margin: 0; color: var(--text); font-size: 16px; }
+  .empty .row2 { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+  /* ---- one track */
+  .detail { padding: 16px 18px; gap: 12px; overflow-y: auto; }
+  .dhead { display: flex; align-items: flex-start; gap: 10px; }
+  .dhead h2 { margin: 0; font-size: 17px; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dhead .sub { color: var(--text-3); font-size: 12px; margin-top: 2px; }
+  .dhead > div { min-width: 0; flex: 1; }
+  .notes { font-size: 12.5px; line-height: 1.5; display: grid; gap: 4px; }
+  .notes:empty { display: none; }
+  .notes .look { color: var(--look); } .notes .err { color: #FF6961; } .notes .warn { color: var(--warn); }
+  .wavebox { position: relative; flex: none; height: 210px; border-radius: 12px; overflow: hidden; background: var(--deep); border: 1px solid var(--line); }
+  .wavebox canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; outline: none; }
+  .wavebox .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); pointer-events: none; padding: 20px; text-align: center; }
+  .whint { color: var(--text-3); font-size: 11.5px; margin-top: -4px; }
+  .pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .pad { --c: var(--text-3); position: relative; height: 92px; border-radius: 10px; background: #111116; border: 1.5px solid var(--hover);
+    padding: 9px 11px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+  .pad.on { border-color: var(--c); cursor: pointer; box-shadow: inset 0 3px 0 -1px var(--c); }
+  .pad.on:hover { background: color-mix(in srgb, var(--c) 10%, #111116); }
+  .pad .top { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); }
+  .pad .num { color: var(--c); font-weight: 800; font-size: 13px; }
+  .pad .nm { font-weight: 750; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pad .tm { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .pad.off .nm { color: var(--text-3); font-weight: 500; font-size: 12px; text-align: center; margin-bottom: 18px; }
+  .pad .play { position: absolute; right: 10px; bottom: 9px; color: var(--c); opacity: 0; font-size: 11px; }
+  .pad.on:hover .play { opacity: 1; }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .legend { display: grid; grid-template-columns: 12px auto 1fr; gap: 6px 12px; align-items: center; font-size: 12.5px; }
+  .legend i { width: 12px; height: 12px; border-radius: 50%; }
+  .legend b { font-weight: 650; }
+  .legend span { color: var(--text-2); }
+  .muted { color: var(--text-3); font-size: 12px; }
+
+  /* ---- menus and dialogs */
+  .menu { position: fixed; z-index: 30; min-width: 200px; max-width: 460px; background: #1A1A20; border: 1px solid var(--line-2); border-radius: 10px; padding: 5px;
+    box-shadow: 0 18px 50px -10px rgba(0,0,0,.7); }
+  .menu button { display: flex; width: 100%; align-items: center; gap: 8px; border: 0; background: none; padding: 7px 10px; border-radius: 7px; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .menu button:hover:not([disabled]) { background: var(--accent-lo); }
+  .menu button[disabled] { color: var(--text-3); cursor: default; }
+  .menu .lbl { color: var(--text-3); font-size: 11px; font-weight: 700; letter-spacing: .4px; padding: 7px 10px 3px; text-transform: uppercase; }
+  .menu hr { border: 0; border-top: 1px solid var(--line-2); margin: 4px 2px; }
+  .menu .sw { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(6,6,8,.66); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .dlg { width: min(520px, 100%); max-height: 100%; overflow: auto; background: linear-gradient(180deg, #1E1E24, #141418); border: 1px solid var(--line-2); border-radius: 16px; padding: 22px 24px 20px;
+    box-shadow: 0 30px 80px -20px rgba(0,0,0,.8); }
+  .dlg h3 { margin: 0 0 8px; font-size: 17px; }
+  .dlg p { margin: 0 0 12px; color: var(--text-2); line-height: 1.5; }
+  .dlg .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+  .dlg label { display: flex; align-items: center; gap: 10px; margin: 8px 0; color: var(--text-2); }
+  .dlg input[type=text], .dlg select { background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 9px; outline: none; }
+  .dlg input[type=text]:focus, .dlg select:focus { border-color: var(--accent); }
+  .dlg .grid { display: grid; grid-template-columns: 1fr 120px 140px; gap: 6px 10px; align-items: center; margin-top: 8px; }
+  .dlg .grid .h { color: var(--text-3); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+  .dlg .pick { max-height: 300px; overflow: auto; border: 1px solid var(--line-2); border-radius: 10px; }
+  .dlg .pick label { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .dlg .pick label:hover { background: var(--panel-2); }
+  .dlg .pick small { color: var(--text-3); margin-left: auto; }
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 50; background: #1E1E24; border: 1px solid var(--line-2); padding: 9px 16px; border-radius: 10px;
+    box-shadow: 0 12px 30px rgba(0,0,0,.5); font-size: 12.5px; max-width: 80%; }
+  .toast.err { border-color: rgba(255,69,58,.5); }
+
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; grid-template-rows: minmax(200px, 38%) 1fr; } .search { width: 140px; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-write" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2.5 4L16 12H5"/></g></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></g></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4h12l-2 4 2 4H5"/></g></symbol>
+</svg>
+
+<div class="head"><img src="/icon.png" alt=""><b>QueSet</b><span class="ver" id="ver"></span></div>
+
+<div class="bar">
+  <button class="btn main" id="add"><svg class="ico"><use href="#i-folder"/></svg>Add<svg class="ico"><use href="#i-down"/></svg></button>
+  <button class="btn" id="analyze"><svg class="ico"><use href="#i-wave"/></svg><span class="label">Analyze all</span></button>
+  <span class="sep"></span>
+  <button class="btn" id="write-all"><svg class="ico"><use href="#i-write"/></svg><span class="label">Write all</span></button>
+  <button class="btn" id="write-sel"><span class="label">Write selected</span></button>
+  <button class="btn" id="wait-cancel" hidden>Stop waiting for Serato</button>
+  <button class="btn ghost" id="undo" title="Put back the hotcues the tracks had before the last write"><svg class="ico"><use href="#i-undo"/></svg>Undo last write</button>
+  <span class="grow"></span>
+  <button class="btn lookf" id="lookf" hidden><svg class="ico"><use href="#i-flag"/></svg><span class="label"></span></button>
+  <input class="search" id="search" type="search" placeholder="Search tracks" aria-label="Search tracks">
+  <button class="btn ghost" id="opts" title="Cue names, colors and how many pads"><svg class="ico"><use href="#i-gear"/></svg></button>
+  <button class="btn ghost" id="window" title="Open the QueSet window: watched folders, Compare with my cues, updates"><svg class="ico"><use href="#i-open"/></svg></button>
+</div>
+<div class="statusbar">
+  <div class="status" id="status" role="status"></div>
+  <div class="progress" id="progress" hidden><i></i></div>
+  <div class="counts" id="counts"></div>
+  <div class="serato" id="serato"><span class="d"></span><span>Serato</span></div>
+</div>
+
+<div class="layout">
+  <div class="card">
+    <div class="listhead"><span></span><span>Track</span><span>BPM</span><span>Cues</span><span>Status</span></div>
+    <div class="list" id="list" tabindex="0" aria-label="Tracks">
+      <div class="empty" id="empty" hidden>
+        <div class="big"><svg class="ico"><use href="#i-write"/></svg></div>
+        <h3>Add tracks to cue</h3>
+        <div>QueSet finds the phrases and writes named, colored hotcues Serato reads.<br>Nothing is written until you click Write.</div>
+        <div class="row2"><button class="btn main" id="empty-folder"><svg class="ico"><use href="#i-folder"/></svg>Add folder</button><button class="btn" id="empty-files">Add files</button><button class="btn" id="empty-again" hidden></button></div>
+      </div>
+    </div>
+  </div>
+  <div class="card detail" id="detail">
+    <div class="dhead"><div><h2 id="d-title">Cue types</h2><div class="sub" id="d-sub">Click one track to see its pads and waveform.</div></div></div>
+    <div class="notes" id="d-notes"></div>
+    <div class="wavebox" id="wavebox"><canvas id="wave" tabindex="0" aria-label="Waveform with cues"></canvas><div class="msg" id="wave-msg">Click a track to see its waveform and where the cues go.</div></div>
+    <div class="whint" id="whint" hidden>Drag a flag to move it (snaps to bars, Shift = beats) · click the waveform or a pad to listen · right-click for more · double-click adds a cue · wheel zooms · Ctrl+Z undoes</div>
+    <div class="pads" id="pads" hidden></div>
+    <div class="acts" id="acts"></div>
+    <div id="legend"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const EMBED = params.get("embed") === "1";
+if (EMBED) document.body.classList.add("embed");
+const KIND_ORDER = ["intro", "build", "predrop", "drop", "breakdown", "groove", "outro", "phrase"];
+
+let st = null, rev = null, rows = [], rowEls = new Map(), sel = new Set(), anchor = null, lookOnly = false;
+let opts = null, cur = null, detailFor = "", detailRowSig = "", lastWave = null;
+const undoStacks = new Map();
+
+// ------------------------------------------------------------------ talking to QueSet
+async function api(path, body) {
+  try {
+    const r = await fetch(path, body === undefined ? { cache: "no-store" } :
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return await r.json();
+  } catch (e) {
+    return { ok: false, message: "QueSet didn't answer. Try again in a moment." };
+  }
+}
+let toastTimer;
+function toast(text, bad) {
+  if (!text) return;
+  let t = $(".toast");
+  if (!t) { t = document.createElement("div"); document.body.append(t); }
+  t.className = "toast" + (bad ? " err" : ""); t.textContent = text;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 4200);
+}
+function said(r) { if (r && !r.ok && r.message) toast(r.message, true); else if (r && r.message) toast(r.message); return r; }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+const fmtMs = ms => { const s = ms / 1000; return `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, "0")}`; };
+function screen(hex) {  // Serato stores dim colors (CC0000) and shows them brighter
+  const r = parseInt(hex.slice(0, 2), 16), g = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
+  const k = 255 / Math.max(r, g, b, 1);
+  return "#" + [r, g, b].map(v => Math.min(255, Math.round(v * k)).toString(16).padStart(2, "0")).join("");
+}
+function contrast(hex) {
+  const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+  return .2126 * c[0] + .7152 * c[1] + .0722 * c[2] > .22 ? "#0b0d11" : "#ffffff";
+}
+
+// ------------------------------------------------------------------ the state, every second or so
+let pollTimer, inFlight = false;
+async function poll() {
+  clearTimeout(pollTimer);
+  if (inFlight) return;
+  inFlight = true;
+  let next = document.hidden ? 4000 : 1000;
+  try {
+    const s = await (await fetch("/api/state" + (rev !== null ? "?rev=" + rev : ""), { cache: "no-store" })).json();
+    paint(s);
+    if (s.busy && !document.hidden) next = 450;
+  } catch (e) {
+    $("#status").textContent = "QueSet isn't answering. It reconnects by itself.";
+    $("#status").className = "status err";
+    next = 2500;
+  } finally { inFlight = false; }
+  pollTimer = setTimeout(poll, next);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+
+function paint(s) {
+  const wasBusy = st && st.busy;
+  st = s;
+  $("#ver").textContent = "v" + s.version;
+  const status = $("#status");
+  status.textContent = s.status; status.className = "status " + s.status_kind;
+  const [n, of] = s.progress || [0, 0];
+  $("#progress").hidden = !s.busy || !of;
+  $("#progress i").style.width = of ? (100 * n / of) + "%" : "0";
+  const c = s.counts;
+  $("#counts").textContent = c.total ? `${c.analyzed} of ${c.total} analyzed` + (c.failed ? ` · ${c.failed} failed` : "") : "";
+  $("#serato").className = "serato" + (s.serato ? " on" : "");
+  $("#serato span:last-child").textContent = s.serato ? "Serato open" : "Serato closed";
+  if (s.rows) { rows = s.rows; rev = s.rev; renderList(); }
+  else rev = s.rev;
+  buttons();
+  // the open track changed (analyzed, written, edited): fetch it again
+  if (cur) {
+    const r = rows.find(r => r.key === cur);
+    const sig = r ? JSON.stringify(r) : "";
+    if ((sig !== detailRowSig || (wasBusy && !s.busy)) && !press) loadDetail(cur);  // never mid-drag
+  }
+}
+
+function buttons() {
+  const s = st, c = s ? s.counts : { total: 0, look: 0, waiting: 0 }, busy = s && s.busy;
+  const a = $("#analyze");
+  a.className = "btn" + (busy ? " stop" : "");
+  a.querySelector(".label").textContent = busy ? "Stop" : "Analyze all";
+  a.disabled = !busy && !c.total;
+  $("#write-all").disabled = busy || !c.total;
+  $("#write-all .label").textContent = c.total ? `Write all (${c.total})` : "Write all";
+  const k = sel.size;
+  $("#write-sel").disabled = busy || !k;
+  $("#write-sel .label").textContent = k > 1 ? `Write selected (${k})` : k === 1 ? "Write this track" : "Write selected";
+  $("#undo").disabled = busy || !(s && s.undo);
+  $("#wait-cancel").hidden = !c.waiting;
+  if (lookOnly && !c.look) { lookOnly = false; renderList(); }
+  const lf = $("#lookf");
+  lf.hidden = !c.look && !lookOnly;
+  lf.classList.toggle("on", lookOnly);
+  lf.querySelector(".label").textContent = lookOnly ? "Show all tracks" : `${c.look} need${c.look === 1 ? "s" : ""} a look`;
+}
+
+// ------------------------------------------------------------------ the list
+function shown() {
+  const q = $("#search").value.trim().toLowerCase();
+  return rows.filter(r => (!lookOnly || r.dot === "look") && (!q || r.title.toLowerCase().includes(q)));
+}
+function renderList() {
+  const list = $("#list"), keep = new Set();
+  const view = shown();
+  let prev = null;
+  for (const r of view) {
+    keep.add(r.key);
+    let el = rowEls.get(r.key);
+    if (!el) {
+      el = document.createElement("div");
+      el.innerHTML = '<span class="dot"></span><span class="t"></span><span class="n b"></span><span class="n c"></span><span class="s"></span>';
+      el.dataset.key = r.key;
+      rowEls.set(r.key, el);
+    }
+    const cls = "row " + r.dot + (sel.has(r.key) ? " sel" : "");
+    if (el.className !== cls) el.className = cls;
+    const set = (q, v) => { const n = el.querySelector(q); if (n.textContent !== v) n.textContent = v; };
+    el.querySelector(".dot").className = "dot " + r.dot;
+    set(".t", (r.format === "SoundCloud" ? "☁  " : "") + r.title);
+    el.title = r.key;
+    set(".b", r.bpm != null ? r.bpm.toFixed(1) : "");
+    set(".c", r.cues != null ? String(r.cues) : "");
+    set(".s", r.status);
+    const want = prev ? prev.nextSibling : list.firstChild;
+    if (want !== el) list.insertBefore(el, want);
+    prev = el;
+  }
+  for (const [k, el] of rowEls) if (!keep.has(k)) { el.remove(); if (!rows.some(r => r.key === k)) rowEls.delete(k); }
+  for (const k of [...sel]) if (!rows.some(r => r.key === k)) sel.delete(k);
+  const empty = $("#empty");
+  empty.hidden = rows.length > 0;
+  list.append(empty);
+  const again = $("#empty-again"), recent = st && st.recent && st.recent[0];
+  again.hidden = !recent;
+  if (recent) { again.textContent = "Open " + (recent.split(/[\\/]/).filter(Boolean).pop() || recent) + " again"; again.title = recent; }
+  if (cur && !rows.some(r => r.key === cur)) select([]);
+}
+function select(keys, scroll) {
+  sel = new Set(keys);
+  for (const [k, el] of rowEls) el.classList.toggle("sel", sel.has(k));
+  buttons();
+  const one = sel.size === 1 ? [...sel][0] : null;
+  if (one !== cur || !one) { cur = one; stopAudio(); showDetail(); }
+  if (scroll && one) { const el = rowEls.get(one); if (el) el.scrollIntoView({ block: "nearest" }); }
+}
+$("#list").addEventListener("mousedown", e => {
+  const el = e.target.closest(".row");
+  if (!el) return;
+  const k = el.dataset.key, view = shown().map(r => r.key);
+  if (e.shiftKey && anchor) {
+    const a = view.indexOf(anchor), b = view.indexOf(k);
+    if (a >= 0 && b >= 0) return select(view.slice(Math.min(a, b), Math.max(a, b) + 1));
+  }
+  if (e.ctrlKey || e.metaKey) { const s = new Set(sel); s.has(k) ? s.delete(k) : s.add(k); anchor = k; return select([...s]); }
+  if (e.button === 2 && sel.has(k)) return;
+  anchor = k; select([k]);
+});
+$("#list").addEventListener("contextmenu", e => {
+  e.preventDefault();
+  const el = e.target.closest(".row");
+  const keys = [...sel];
+  const items = [];
+  if (el && keys.length) {
+    items.push({ label: "Analyze", run: () => act("/api/analyze", { keys }) });
+    items.push({ label: keys.length > 1 ? `Write cues (${keys.length})` : "Write cues", run: () => writeCues(keys) });
+    if (keys.some(k => (rows.find(r => r.key === k) || {}).dot === "look")) items.push({ label: "Looks fine (drop the flag)", run: () => act("/api/fine", { keys }) });
+    if (keys.length === 1 && !keys[0].toLowerCase().endsWith(".xml")) items.push({ label: "Show in folder", run: () => act("/api/reveal", { key: keys[0] }) });
+    items.push("-");
+    items.push({ label: "Remove from list", run: () => act("/api/remove", { keys }) });
+  }
+  items.push({ label: "Clear list", run: () => act("/api/clear", {}), disabled: !rows.length });
+  menu(e.clientX, e.clientY, items);
+});
+$("#list").addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); return select(shown().map(r => r.key)); }
+  if (e.key === "Delete" && sel.size) { e.preventDefault(); return act("/api/remove", { keys: [...sel] }); }
+  const d = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+  if (!d) return;
+  e.preventDefault();
+  const view = shown().map(r => r.key);
+  const i = cur ? view.indexOf(cur) : -1;
+  const k = view[Math.max(0, Math.min(view.length - 1, i + d))];
+  if (k) { anchor = k; select([k], true); }
+});
+$("#search").addEventListener("input", renderList);
+$("#lookf").onclick = () => { lookOnly = !lookOnly; renderList(); buttons(); };
+
+async function act(path, body) { const r = await api(path, body); said(r); poll(); return r; }
+
+// ------------------------------------------------------------------ one track
+function showDetail() {
+  detailFor = ""; detailRowSig = "";
+  if (!cur) {
+    $("#d-title").textContent = sel.size > 1 ? `${sel.size} tracks selected` : "Cue types";
+    $("#d-sub").textContent = "Click one track to see its pads and waveform.";
+    $("#d-notes").innerHTML = "";
+    wave.show(null, "Click a track to see its waveform and where the cues go.");
+    $("#pads").hidden = true; $("#whint").hidden = true; $("#acts").innerHTML = "";
+    legend();
+    return;
+  }
+  $("#legend").innerHTML = "";
+  const r = rows.find(r => r.key === cur);
+  $("#d-title").textContent = r ? r.title : "";
+  loadDetail(cur);
+}
+let detailToken = 0;
+async function loadDetail(key) {
+  const token = ++detailToken;
+  const row = rows.find(r => r.key === key);
+  detailRowSig = row ? JSON.stringify(row) : "";
+  const d = await api("/api/track?key=" + encodeURIComponent(key));
+  if (token !== detailToken || key !== cur) return;
+  if (!d.ok) { $("#d-sub").textContent = d.message || ""; return; }
+  detailFor = key;
+  $("#d-title").textContent = d.title;
+  $("#d-sub").textContent = d.sub;
+  const notes = [];
+  if (d.write_error) notes.push(["err", "✕  The last write failed: " + d.write_error + "."]);
+  if (d.error) notes.push(["err", d.error]);
+  if (d.reasons && d.reasons.length) notes.push(["look", "⚑  Needs a look: " + d.reasons.join(" ")]);
+  if (d.warning) notes.push(["warn", "⚠  " + d.warning]);
+  $("#d-notes").innerHTML = notes.map(([c, t]) => `<div class="${c}">${esc(t)}</div>`).join("");
+  const acts = [];
+  if (d.result) {
+    wave.show(d.result, "", key);
+    $("#whint").hidden = false;
+    pads(d.result.cues, true, d.soundcloud);
+    if (d.edited) acts.push(`<button class="btn" id="a-reset">Reset to QueSet's cues</button>`);
+    else if (d.reasons && d.reasons.length) acts.push(`<button class="btn" id="a-fine">Looks fine</button>`);
+    acts.push(`<button class="btn main" id="a-write"><svg class="ico"><use href="#i-write"/></svg>Write this track</button>`);
+  } else {
+    wave.show(null, d.error ? "This track couldn't be analyzed." : (st && st.busy ? "Analyzing…" : "Not analyzed yet."));
+    $("#whint").hidden = true;
+    if (d.existing && d.existing.length) pads(d.existing.map(c => ({ ...c, bar: 0, time: null })), false, d.soundcloud, "Pads in the file now:");
+    else $("#pads").hidden = true;
+    // one click is a preview: analyze it now if nothing else is running
+    if (!d.analyzed && !d.error && st && !st.busy) api("/api/analyze", { keys: [key] }).then(poll);
+  }
+  $("#acts").innerHTML = acts.join("");
+  const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
+  on("#a-reset", () => { undoStacks.delete(key); act("/api/reset", { key }); });
+  on("#a-fine", () => act("/api/fine", { keys: [key] }));
+  on("#a-write", () => writeCues([key]));
+}
+function pads(cues, playable, soundcloud, heading) {
+  const by = {};
+  for (const c of cues) by[c.pad] = c;
+  let html = heading ? `<div class="muted" style="grid-column:1/-1">${esc(heading)}</div>` : "";
+  for (let i = 0; i < 8; i++) {
+    const c = by[i];
+    if (!c) { html += `<div class="pad off"><div class="top"><span class="num">${i + 1}</span></div><div class="nm">empty</div></div>`; continue; }
+    const col = screen(c.color);
+    html += `<div class="pad on" style="--c:${col}" data-t="${playable && !soundcloud ? c.time : ""}"><div class="top"><span class="num">${i + 1}</span><span>${c.bar ? "bar " + c.bar : ""}</span></div>` +
+      `<div><div class="nm">${esc(c.name)}</div><div class="tm">${fmtMs(c.position_ms)}</div></div>${playable && !soundcloud ? '<span class="play">▶</span>' : ""}</div>`;
+  }
+  const p = $("#pads");
+  p.innerHTML = html; p.hidden = false;
+  p.querySelectorAll(".pad[data-t]").forEach(el => { if (el.dataset.t !== "") el.onclick = () => play(+el.dataset.t); });
+}
+async function legend() {
+  if (!opts) opts = await api("/api/options");
+  if (cur) return;
+  const t = opts.cue_types;
+  $("#legend").innerHTML = '<div class="legend">' + KIND_ORDER.filter(k => t[k]).map(k =>
+    `<i style="background:${screen(t[k].color)}"></i><b>${esc(t[k].name)}</b><span>${esc(t[k].help)}</span>`).join("") + "</div>" +
+    '<p class="muted" style="margin:14px 0 0">SoundCloud tracks: Add ▸ SoundCloud playlists. QueSet uses the waveform and beat grid Serato saved, so play or analyze them in Serato once first.</p>';
+}
+
+// ------------------------------------------------------------------ listening (a few seconds from a cue, like hitting the pad)
+const audio = new Audio();
+let playFrom = null, lastPlay = null;
+function play(t) {
+  if (!cur) return;
+  const r = rows.find(r => r.key === cur);
+  if (r && r.format === "SoundCloud") return toast("SoundCloud tracks can't be played here. Check the cues in Serato.");
+  lastPlay = t; playFrom = null;
+  audio.src = `/api/clip?key=${encodeURIComponent(cur)}&t=${t.toFixed(3)}`;
+  audio.play().catch(() => {});
+  audio.onplaying = () => { playFrom = t; tick(); };
+  audio.onended = () => { playFrom = null; wave.draw(); };
+  audio.onerror = () => { if (audio.src) toast("Couldn't play this track.", true); playFrom = null; };
+}
+function stopAudio() { audio.pause(); audio.removeAttribute("src"); playFrom = null; wave.draw(); }
+function tick() {
+  if (playFrom == null) return;
+  wave.playhead = playFrom + audio.currentTime;
+  wave.follow(); wave.draw();
+  requestAnimationFrame(tick);
+}
+
+// ------------------------------------------------------------------ the waveform: cues you can move
+const RULER = 44, LANE = 20, FOOT = 18, GRAB = 7;
+const SECTION = { full: [15, 18, 25], mid: [10, 12, 17], low: [7, 8, 11] };
+const wave = {
+  cv: $("#wave"), r: null, key: "", view: [0, 1], sel: null, drag: null, pan: null, hover: null, playhead: null, img: null, imgKey: "",
+  show(r, msg, key) {
+    if (!r || !r.waveform) { this.r = null; this.key = ""; $("#wave-msg").textContent = msg || ""; $("#wave-msg").hidden = false; this.draw(); return; }
+    $("#wave-msg").hidden = true;
+    const same = this.key === key && this.r && this.r.duration === r.duration;
+    const prevView = this.view;
+    this.r = r; this.key = key; this.imgKey = "";
+    if (!same) { this.view = [0, r.duration]; this.sel = null; }
+    else {  // the same track again (after an edit): keep the view, and the cue the arrow keys move
+      this.view = prevView;
+      const s = this.sel; this.sel = s ? r.cues.find(c => c.kind === s.kind && Math.abs(c.time - s.time) < 1e-3) || null : null;
+    }
+    const wf = r.waveform, n = wf.peak.length;
+    this.cum = ["low", "mid", "high"].map(k => { const a = new Float64Array(n + 1); for (let i = 0; i < n; i++) a[i + 1] = a[i] + wf[k][i]; return a; });
+    this.draw();
+  },
+  size() {
+    const dpr = window.devicePixelRatio || 1, w = this.cv.clientWidth, h = this.cv.clientHeight;
+    if (this.cv.width !== Math.round(w * dpr) || this.cv.height !== Math.round(h * dpr)) { this.cv.width = Math.round(w * dpr); this.cv.height = Math.round(h * dpr); this.imgKey = ""; }
+    return { w, h, dpr };
+  },
+  x(t) { const [a, b] = this.view; return (t - a) / (b - a) * this.cv.clientWidth; },
+  t(x) { const [a, b] = this.view; return Math.max(0, Math.min(this.r.duration, a + x / Math.max(1, this.cv.clientWidth) * (b - a))); },
+  barLen() { const b = this.r.bars || []; return b.length > 1 ? (b[b.length - 1] - b[0]) / (b.length - 1) : 2; },
+  zoomed() { return this.r && this.view[1] - this.view[0] < this.r.duration - 1e-6; },
+  setView(v0, span) {
+    const dur = this.r.duration;
+    span = Math.max(Math.min(Math.max(3, 4 * this.barLen()), dur), Math.min(dur, span));
+    v0 = Math.max(0, Math.min(dur - span, v0));
+    if (v0 !== this.view[0] || v0 + span !== this.view[1]) { this.view = [v0, v0 + span]; this.draw(); }
+  },
+  zoom(f, atX) {
+    if (!this.r) return;
+    const w = this.cv.clientWidth; atX = atX == null ? w / 2 : atX;
+    const [a, b] = this.view, t = a + atX / w * (b - a), span = (b - a) / f;
+    this.setView(t - atX / w * span, span);
+  },
+  follow() {
+    const [a, b] = this.view, t = this.playhead;
+    if (this.zoomed() && !this.drag && !this.pan && t != null && !(a <= t && t <= b)) this.setView(t - (b - a) * .1, b - a);
+  },
+  barOf(t) { const bars = this.r.bars || []; let lo = 0, hi = bars.length; while (lo < hi) { const m = (lo + hi) >> 1; if (bars[m] <= t + 1e-3) lo = m + 1; else hi = m; } return lo; },
+  snap(t, beats) {
+    const bars = this.r.bars || [];
+    if (bars.length < 2) return t;
+    if (beats) { const beat = this.barLen() / 4; return Math.max(0, bars[0] + Math.round((t - bars[0]) / beat) * beat); }
+    let i = 0; while (i < bars.length && bars[i] < t) i++;
+    const near = bars.slice(Math.max(0, i - 1), i + 1).filter(b => b >= 0);  // never onto a bar before 0:00
+    return near.length ? near.reduce((p, b) => Math.abs(b - t) < Math.abs(p - t) ? b : p) : t;
+  },
+  cueAt(x) {
+    if (!this.r) return null;
+    let best = null;
+    for (const c of this.r.cues) { const d = Math.abs(this.x(c.time) - x); if (d <= GRAB && (!best || d < best[0])) best = [d, c]; }
+    return best ? best[1] : null;
+  },
+
+  render(W, H) {
+    // the waveform as one picture: section shading, phrase lines and a three-band colored wave (Serato's colors)
+    const r = this.r, dur = r.duration, [v0, v1] = this.view, span = v1 - v0;
+    const img = new ImageData(W, H), px = img.data;
+    const put = (x, y0, y1, c) => { for (let y = y0; y < y1; y++) { const o = (y * W + x) * 4; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255; } };
+    const col = new Array(W);
+    for (let x = 0; x < W; x++) col[x] = [5, 6, 8];
+    const X = t => Math.floor((t - v0) / span * W);
+    const blocks = r.blocks || [];
+    blocks.forEach(([start, label], i) => {
+      const end = i + 1 < blocks.length ? blocks[i + 1][0] : dur;
+      for (let x = Math.max(0, X(start)); x < Math.min(W, X(end)); x++) col[x] = SECTION[label] || col[x];
+    });
+    for (let x = 0; x < W; x++) put(x, 0, H, col[x]);
+    const bars = r.bars || [], dpr = W / this.cv.clientWidth;
+    if (bars.length > 1) {
+      const bl = this.barLen(), bpx = bl / span * W / dpr;
+      if (bpx >= 14) for (const b of bars) {
+        const x = X(b); if (x > 0 && x < W) put(x, 0, H, [29, 34, 48]);
+        if (bpx >= 48) for (const k of [1, 2, 3]) { const xb = X(b + k * bl / 4); if (xb > 0 && xb < W) { put(xb, 0, 6 * dpr, [42, 48, 64]); put(xb, H - 6 * dpr, H, [42, 48, 64]); } }
+      }
+    }
+    const lines = blocks.length ? blocks.map(b => b[0]) : bars.filter((_, i) => i % 8 === 0);
+    lines.forEach((s, i) => { const x = X(s); if (x > 0 && x < W) put(x, 0, H, i % 4 === 0 ? [50, 58, 76] : [35, 41, 55]); });
+    const wf = r.waveform, peak = wf.peak, n = peak.length, c0 = v0 / dur * n, per = span / dur * n / W;
+    const mid = (H - 1) / 2, half = H / 2 - 2;
+    for (let x = 0; x < W; x++) {
+      let pk, sh;
+      if (per >= 1) {
+        const lo = Math.min(n - 1, Math.max(0, Math.floor(c0 + x * per))), hi = Math.max(lo + 1, Math.min(n, Math.floor(c0 + (x + 1) * per)));
+        pk = 0; for (let i = lo; i < hi; i++) if (peak[i] > pk) pk = peak[i];
+        sh = this.cum.map(a => (a[hi] - a[lo]) / (hi - lo));
+      } else {
+        const pos = Math.max(0, Math.min(n - 1, c0 + (x + .5) * per - .5)), i = Math.floor(pos), f = pos - i, j = Math.min(n - 1, i + 1);
+        pk = peak[i] * (1 - f) + peak[j] * f;
+        sh = ["low", "mid", "high"].map(k => wf[k][i] * (1 - f) + wf[k][j] * f);
+      }
+      let m = [sh[0] * 1, sh[1] * .9, sh[2] * 1.6];
+      const mx = Math.max(m[0], m[1], m[2], 1e-6);
+      m = m.map(v => Math.min(1, Math.max(0, v / mx)) ** 1.6);
+      const lv = .45 + .55 * Math.sqrt(pk), wh = .22 + .45 * pk ** 3;
+      const rgb = [255 * m[0] + 96 * m[1] + 96 * m[2], 82 * m[0] + 224 * m[1] + 150 * m[2], 82 * m[0] + 128 * m[1] + 255 * m[2]]
+        .map(v => Math.min(255, (1 - wh) * Math.min(255, v) * lv + wh * 255));
+      const amp = pk * half;
+      put(x, Math.max(0, Math.ceil(mid - amp - .5)), Math.min(H, Math.floor(mid + amp + .5) + 1), rgb);
+    }
+    return img;
+  },
+
+  draw() {
+    const { w, h, dpr } = this.size(), g = this.cv.getContext("2d");
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = "#08080A"; g.fillRect(0, 0, this.cv.width, this.cv.height);
+    if (!this.r || w < 10) return;
+    const top = RULER, bottom = h - FOOT;
+    const key = `${this.key}|${this.view}|${this.cv.width}|${this.cv.height}`;
+    if (key !== this.imgKey) { this.img = this.render(this.cv.width, Math.round((bottom - top) * dpr)); this.imgKey = key; }
+    g.putImageData(this.img, 0, Math.round(top * dpr));
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.font = "11px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif";
+    // bar numbers along the bottom, as often as they fit
+    const bars = this.r.bars || [], [v0, v1] = this.view;
+    const bpx = w * this.barLen() / (v1 - v0);
+    const step = [1, 2, 4, 8, 16].find(k => bpx * k >= 44) || 32;
+    g.textBaseline = "top";
+    for (let i = 0; i < bars.length; i += step) {
+      const x = this.x(bars[i]); if (x < -40 || x > w) continue;
+      g.fillStyle = "#6C6C76"; g.fillRect(x, bottom, 1, 4);
+      g.fillStyle = i % 32 === 0 ? "#A6A6AF" : "#6C6C76"; g.fillText(String(i + 1), x + 4, bottom + 3);
+    }
+    if (this.zoomed()) {
+      const dur = this.r.duration;
+      g.fillStyle = "#1c2130"; g.fillRect(0, h - 3, w, 3);
+      g.fillStyle = "#5b6b8c"; g.fillRect(v0 / dur * w, h - 3, Math.max(6, (v1 - v0) / dur * w), 3);
+      this.label(g, `${(dur / (v1 - v0)).toFixed(1)}x  ·  0 resets`, w - 8, RULER + 6, "right", "#A6A6AF");
+    }
+    // saved loops
+    for (const lp of this.r.loops || []) {
+      const x0 = this.x(lp.time), x1 = this.x(lp.end), y = h - FOOT - 7;
+      g.fillStyle = "#27AAE1"; g.fillRect(x0, y, Math.max(2, x1 - x0), 5);
+      g.textBaseline = "bottom"; g.fillText(`${lp.name} · ${Math.round((lp.end - lp.time) / this.barLen())} bars`, x0 + 3, y - 1);
+    }
+    // the cue flags, in two lanes so flags close together don't cover each other
+    g.font = "bold 11px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif";
+    g.textBaseline = "middle";
+    const ends = [];
+    for (const c of [...this.r.cues].sort((a, b) => a.time - b.time)) {
+      const x = this.x(c.time), col = screen(c.color), text = `${c.pad + 1}   ${c.name}`;
+      const x2 = x + 7 + g.measureText(text).width + 7;
+      let lane = ends.findIndex(e => x > e + 3);
+      if (lane < 0 && ends.length < 2) { lane = ends.length; ends.push(0); }
+      else if (lane < 0) lane = ends[0] <= ends[1] ? 0 : 1;
+      ends[lane] = x2;
+      const y = 3 + lane * LANE, active = this.drag === c || this.sel === c;
+      if (this.sel === c) { g.fillStyle = "#fff"; g.fillRect(x - 2.5, y, 5, h - FOOT - y); }
+      g.fillStyle = col; g.fillRect(x - (active ? 1.5 : 1), y, active ? 3 : 2, h - FOOT - y);
+      g.beginPath(); g.moveTo(x - 1, y); g.lineTo(x2 - 4, y); g.quadraticCurveTo(x2, y, x2, y + 4); g.lineTo(x2, y + 13); g.quadraticCurveTo(x2, y + 17, x2 - 4, y + 17); g.lineTo(x - 1, y + 17); g.closePath(); g.fill();
+      g.fillStyle = contrast(col); g.fillText(text, x + 7, y + 9);
+    }
+    // where it's playing
+    if (this.playhead != null && playFrom != null) {
+      const x = this.x(this.playhead);
+      g.fillStyle = "#fff"; g.fillRect(x - 1, RULER - 2, 2, h - FOOT - RULER + 2);
+      g.beginPath(); g.moveTo(x - 6, RULER - 6); g.lineTo(x + 6, RULER - 6); g.lineTo(x, RULER + 2); g.fill();
+    }
+    // under the mouse
+    if (this.hover && !this.pan) {
+      const { x, text } = this.hover;
+      g.strokeStyle = "#F4F4F6"; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x + .5, RULER); g.lineTo(x + .5, h - FOOT); g.stroke(); g.setLineDash([]);
+      this.label(g, text, x > w - 260 ? x - 6 : x + 6, RULER + 6, x > w - 260 ? "right" : "left", "#F4F4F6");
+    }
+    if (this.flash) this.label(g, this.flash, w / 2, RULER + 10, "center", "#F4F4F6");
+  },
+  label(g, text, x, y, align, color) {
+    g.font = "11.5px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif";
+    const tw = g.measureText(text).width, x0 = align === "right" ? x - tw : align === "center" ? x - tw / 2 : x;
+    g.fillStyle = "rgba(11,13,17,.92)"; g.strokeStyle = "#3a4050";
+    g.beginPath(); g.roundRect(x0 - 6, y - 3, tw + 12, 20, 5); g.fill(); g.stroke();
+    g.fillStyle = color; g.textBaseline = "top"; g.textAlign = "left"; g.fillText(text, x0, y + 1);
+  },
+  say(text) { this.flash = text; this.draw(); clearTimeout(this._ft); this._ft = setTimeout(() => { this.flash = ""; this.draw(); }, 2200); },
+
+  // -------- editing: the same rules as the QueSet window
+  types() { return opts ? opts.cue_types : {}; },
+  setTime(c, t) {
+    c.time = Math.round(t * 1e4) / 1e4;
+    c.position_ms = Math.round(t * 1000 + (this.r.offset_ms || 0));
+    c.bar = this.barOf(t);
+    for (const lp of this.r.loops || []) if (lp.kind === c.kind) {  // the intro and outro loops start where their cue is
+      const len = lp.end - lp.time;
+      lp.time = c.time; lp.end = Math.min(this.r.duration, c.time + len); lp.bar = c.bar;
+    }
+  },
+  renumber() { [...this.r.cues].sort((a, b) => a.time - b.time).forEach((c, i) => c.pad = i); this.relabel(); },
+  relabel() {  // Drop 1 / Drop 2 in time order, Bar 81 for a phrase cue on bar 81; a name you typed stays
+    const types = this.types(), cues = [...this.r.cues].sort((a, b) => a.time - b.time), count = {}, seen = {};
+    for (const c of cues) count[c.kind] = (count[c.kind] || 0) + 1;
+    for (const c of cues) {
+      seen[c.kind] = (seen[c.kind] || 0) + 1;
+      if (c.custom) continue;
+      const base = (types[c.kind] || {}).name || c.kind;
+      c.name = c.kind === "phrase" ? `${base} ${c.bar}` : count[c.kind] > 1 ? `${base} ${seen[c.kind]}` : base;
+    }
+  },
+  snapshot() { return JSON.stringify([this.r.cues, this.r.loops || null]); },
+  push(state) {
+    const s = undoStacks.get(this.key) || [];
+    s.push(state || this.snapshot()); if (s.length > 50) s.shift();
+    undoStacks.set(this.key, s);
+  },
+  undo() {
+    const s = undoStacks.get(this.key);
+    if (!this.r || !s || !s.length) return this.say("Nothing to undo.");
+    const [cues, loops] = JSON.parse(s.pop());
+    this.r.cues = cues; if (loops) this.r.loops = loops;
+    this.sel = null; this.edited();
+  },
+  edited() {
+    this.draw();
+    pads(this.r.cues, true, false);
+    api("/api/edit", { key: this.key, cues: this.r.cues, loops: this.r.loops || null }).then(r => { said(r); poll(); });
+  },
+  nudge(step, beats) {
+    const c = this.sel, bars = this.r && this.r.bars || [];
+    if (!c || bars.length < 2) return;
+    let t;
+    if (beats) t = this.snap(c.time + step * this.barLen() / 4, true);
+    else {
+      let i = 0; while (i < bars.length && bars[i] < c.time - 1e-3) i++;
+      const on = i < bars.length && Math.abs(bars[i] - c.time) < 1e-3, j = on ? i + step : (step > 0 ? i : i - 1);
+      if (j < 0 || j >= bars.length || bars[j] < 0) return;
+      t = bars[j];
+    }
+    t = Math.max(0, Math.min(this.r.duration, t));
+    if (t === c.time) return;
+    this.push(); this.setTime(c, t); this.renumber();
+    if (this.zoomed()) { const [a, b] = this.view, sp = b - a; if (!(a + sp * .05 <= t && t <= b - sp * .05)) this.setView(t - sp / 2, sp); }
+    this.edited();
+  },
+  add(kind, t) {
+    if (this.r.cues.length >= 8) return this.say("All 8 pads are used. Right-click a cue to delete one first.");
+    this.push();
+    const c = { pad: 0, kind, color: (this.types()[kind] || {}).color || "00CCCC", name: "" };
+    this.setTime(c, t);
+    this.r.cues.push(c); this.sel = c; this.renumber(); this.edited();
+  },
+  remove(c) { this.push(); this.sel = null; this.r.cues = this.r.cues.filter(x => x !== c); this.renumber(); this.edited(); },
+  retype(c, kind) { this.push(); c.kind = kind; c.color = this.types()[kind].color; delete c.custom; this.relabel(); this.edited(); },
+  rename(c) {
+    ask("Rename cue", "Name shown on the pad:", c.name).then(name => {
+      name = (name || "").replace(/[\x00-\x1f\x7f]/g, "").trim();
+      if (!name) return;
+      this.push(); c.name = name.slice(0, 30); c.custom = true; this.edited();
+    });
+  },
+};
+
+const cv = wave.cv;
+let press = null;
+cv.addEventListener("mousedown", e => {
+  if (!wave.r || e.button !== 0) return;
+  cv.focus();
+  const x = e.offsetX;
+  press = { x, moved: false };
+  wave.drag = wave.cueAt(x); wave.sel = wave.drag; wave.pan = null;
+  if (wave.drag) { wave.drag._from = wave.drag.time; wave.before = wave.snapshot(); }
+  else if (wave.zoomed()) wave.pan = { x, view: [...wave.view] };
+  wave.draw();
+});
+window.addEventListener("mousemove", e => {
+  if (!wave.r) return;
+  const rect = cv.getBoundingClientRect(), x = e.clientX - rect.left;
+  if (press && Math.abs(x - press.x) >= 3) press.moved = true;
+  if (wave.pan && !wave.drag) {
+    if (press && press.moved) { const [a, b] = wave.pan.view; cv.style.cursor = "grabbing"; wave.setView(a - (x - wave.pan.x) / rect.width * (b - a), b - a); }
+    return;
+  }
+  if (wave.drag && press) {
+    const t = wave.snap(wave.t(x), e.shiftKey);
+    wave.setTime(wave.drag, t);
+    wave.hover = { x: wave.x(t), text: `${fmt(t)}  ·  bar ${wave.drag.bar}  (Shift = beats)` };
+    wave.draw();
+    return;
+  }
+  if (e.target !== cv) { if (wave.hover) { wave.hover = null; wave.draw(); } return; }
+  const over = wave.cueAt(x), t = wave.t(x), bar = wave.barOf(t);
+  cv.style.cursor = over ? "ew-resize" : "crosshair";
+  wave.hover = { x, text: over ? `${over.name}  ·  drag or ←/→ to move, right-click for more` : (bar ? `${fmt(t)}  ·  bar ${bar}` : fmt(t)) };
+  wave.draw();
+});
+cv.addEventListener("mouseleave", () => { if (!press) { wave.hover = null; wave.draw(); } });
+window.addEventListener("mouseup", e => {
+  if (!press || !wave.r) { press = null; return; }
+  const p = press; press = null;
+  cv.style.cursor = "crosshair";
+  if (wave.pan) { wave.pan = null; if (!p.moved) play(wave.t(p.x)); return; }
+  const c = wave.drag; wave.drag = null; wave.hover = null;
+  if (!c) { if (!p.moved) play(wave.t(p.x)); return; }
+  if (c.time === c._from) { wave.draw(); play(c.time); return; }  // a click on a flag plays from the cue
+  wave.push(wave.before); wave.renumber(); wave.edited();
+});
+cv.addEventListener("dblclick", e => { if (wave.r && !wave.cueAt(e.offsetX)) wave.add("phrase", wave.snap(wave.t(e.offsetX), e.shiftKey)); });
+cv.addEventListener("wheel", e => {
+  if (!wave.r) return;
+  e.preventDefault();
+  const d = e.deltaY < 0 ? 1 : -1;
+  if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { const [a, b] = wave.view; wave.setView(a + (e.deltaX || -d * 40) / 40 * (b - a) * .15, b - a); }
+  else wave.zoom(d > 0 ? 1.5 : 1 / 1.5, e.offsetX);
+}, { passive: false });
+cv.addEventListener("contextmenu", e => {
+  e.preventDefault();
+  if (!wave.r) return;
+  const c = wave.cueAt(e.offsetX), types = wave.types();
+  if (!c) {
+    const t = wave.snap(wave.t(e.offsetX), e.shiftKey), full = wave.r.cues.length >= 8;
+    menu(e.clientX, e.clientY, [{ head: `Bar ${wave.barOf(t)}  ·  ${fmt(t)}` }, "-", { head: "Add cue here" + (full ? "  (all 8 pads used)" : "") },
+      ...KIND_ORDER.filter(k => types[k]).map(k => ({ label: types[k].name, swatch: screen(types[k].color), disabled: full, run: () => wave.add(k, t) })),
+      "-", { label: "Undo  (Ctrl+Z)", run: () => wave.undo() }]);
+    return;
+  }
+  wave.sel = c; wave.draw();
+  menu(e.clientX, e.clientY, [{ head: `Pad ${c.pad + 1}: ${c.name}` }, "-",
+    { label: "Rename…", run: () => wave.rename(c) },
+    { head: "Change type" },
+    ...KIND_ORDER.filter(k => types[k]).map(k => ({ label: types[k].name, swatch: screen(types[k].color), run: () => wave.retype(c, k) })),
+    "-", { label: "Delete cue  (Del)", run: () => wave.remove(c) },
+    { label: "Undo  (Ctrl+Z)", run: () => wave.undo() }]);
+});
+cv.addEventListener("keydown", e => {
+  if (!wave.r) return;
+  const k = e.key;
+  if (k === "ArrowLeft" || k === "ArrowRight") { e.preventDefault(); wave.nudge(k === "ArrowRight" ? 1 : -1, e.shiftKey); }
+  else if ((k === "Delete" || k === "Backspace") && wave.sel) { e.preventDefault(); wave.remove(wave.sel); }
+  else if (k === "+" || k === "=") wave.zoom(1.5);
+  else if (k === "-") wave.zoom(1 / 1.5);
+  else if (k === "0") wave.setView(0, wave.r.duration);
+  else if (k === "Home") wave.setView(0, wave.view[1] - wave.view[0]);
+  else if (k === "End") wave.setView(Infinity, wave.view[1] - wave.view[0]);
+});
+if ("ResizeObserver" in window) new ResizeObserver(() => wave.draw()).observe($("#wavebox"));
+
+// ------------------------------------------------------------------ keys for the whole page
+document.addEventListener("keydown", e => {
+  const typing = e.target.matches("input, select, textarea");
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && ["1", "2", "3", "4"].includes(e.key) && EMBED) {
+    // DJ Suite's tab keys work in here too
+    e.preventDefault(); parent.postMessage({ segue: "key", n: +e.key }, suiteOrigin()); return;
+  }
+  if (typing || $(".scrim")) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); wave.undo(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") { e.preventDefault(); pick("folder"); }
+  else if (e.key === " ") { e.preventDefault(); if (playFrom != null) stopAudio(); else if (lastPlay != null) play(lastPlay); }
+  else if (e.key === "Escape") { stopAudio(); closeMenu(); }
+});
+function suiteOrigin() { try { return document.referrer ? new URL(document.referrer).origin : "*"; } catch (e) { return "*"; } }
+
+// ------------------------------------------------------------------ menus and dialogs
+function closeMenu() { const m = $(".menu"); if (m) m.remove(); }
+function menu(x, y, items) {
+  closeMenu();
+  const m = document.createElement("div");
+  m.className = "menu"; m.setAttribute("role", "menu");
+  for (const it of items) {
+    if (it === "-") { m.append(document.createElement("hr")); continue; }
+    if (it.head) { const d = document.createElement("div"); d.className = "lbl"; d.textContent = it.head; m.append(d); continue; }
+    const b = document.createElement("button");
+    b.setAttribute("role", "menuitem");
+    if (it.swatch) { const s = document.createElement("span"); s.className = "sw"; s.style.background = it.swatch; b.append(s); }
+    b.append(document.createTextNode(it.label)); b.disabled = !!it.disabled;
+    if (it.title) b.title = it.title;
+    b.onclick = () => { closeMenu(); it.run(); };
+    m.append(b);
+  }
+  document.body.append(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(6, Math.min(x, innerWidth - r.width - 6)) + "px";
+  m.style.top = Math.max(6, Math.min(y, innerHeight - r.height - 6)) + "px";
+}
+document.addEventListener("mousedown", e => { if (!e.target.closest(".menu")) closeMenu(); });
+window.addEventListener("blur", closeMenu);
+
+function dialog(html, wire) {
+  return new Promise(resolve => {
+    const s = document.createElement("div");
+    s.className = "scrim";
+    s.innerHTML = `<div class="dlg" role="dialog" aria-modal="true">${html}</div>`;
+    document.body.append(s);
+    const done = v => { s.remove(); resolve(v); };
+    s.addEventListener("mousedown", e => { if (e.target === s) done(null); });
+    s.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); done(null); } });
+    s.querySelectorAll("[data-v]").forEach(b => b.onclick = () => done(b.dataset.v));
+    if (wire) wire(s, done);
+    const f = s.querySelector("[autofocus]") || s.querySelector(".btn.main");
+    if (f) f.focus();
+  });
+}
+function ask(title, text, value) {
+  return dialog(`<h3>${esc(title)}</h3><p>${esc(text)}</p><input type="text" id="ask" maxlength="30" style="width:100%" autofocus value="${esc(value)}">` +
+    `<div class="btns"><button class="btn" data-v="">Cancel</button><button class="btn main" id="ask-ok">OK</button></div>`, (s, done) => {
+    const i = s.querySelector("#ask"); i.select();
+    s.querySelector("#ask-ok").onclick = () => done(i.value);
+    i.onkeydown = e => { if (e.key === "Enter") done(i.value); };
+  });
+}
+
+// ------------------------------------------------------------------ adding tracks
+async function pick(what) {
+  toast(what === "folder" ? "Choose a folder in the window that opened…" : "Choose tracks in the window that opened…");
+  const r = await api("/api/pick", { what });
+  said(r); poll();
+}
+function addMenu() {
+  const b = $("#add").getBoundingClientRect(), recent = (st && st.recent) || [];
+  menu(b.left, b.bottom + 4, [
+    { label: "Folder…   Ctrl+O", run: () => pick("folder") },
+    { label: "Files…", run: () => pick("files") },
+    { label: "SoundCloud playlists…", run: soundcloud },
+    { label: "Type or paste a folder…", run: typeFolder },
+    "-", { head: recent.length ? "Recent folders" : "No recent folders yet" },
+    ...recent.map(f => ({ label: f, title: f, run: () => act("/api/add", { folders: [f] }) })),
+  ]);
+}
+async function typeFolder() {
+  const f = await ask("Add a folder", "The folder's path, like D:\\Music\\House (subfolders are included):", "");
+  if (f && f.trim()) act("/api/add", { folders: [f.trim().replace(/^"|"$/g, "")] });
+}
+async function soundcloud() {
+  const r = await api("/api/soundcloud");
+  if (!r.ok) return said(r);
+  const items = r.playlists.map((p, i) => `<label><input type="checkbox" value="${i}" ${i === 0 ? "checked" : ""}><span>${esc(p.name)}</span><small>${esc(p.note)}</small></label>`).join("");
+  const v = await dialog(`<h3>Add SoundCloud tracks</h3><p>Only tracks Serato has analyzed can get cues (load them in Serato once, or select them there and click Analyze Files).</p>` +
+    `<div class="pick">${items}</div><div class="btns"><button class="btn" data-v="">Cancel</button><button class="btn main" id="sc-ok">Add</button></div>`, (s, done) => {
+    s.querySelector("#sc-ok").onclick = () => done([...s.querySelectorAll("input:checked")].map(i => +i.value));
+  });
+  if (v && v.length) act("/api/soundcloud", { picks: v });
+}
+$("#add").onclick = addMenu;
+$("#empty-folder").onclick = () => pick("folder");
+$("#empty-files").onclick = () => pick("files");
+$("#empty-again").onclick = () => act("/api/add", { folders: [st.recent[0]] });
+
+// ------------------------------------------------------------------ analyzing and writing
+$("#analyze").onclick = () => act(st && st.busy ? "/api/stop" : "/api/analyze", {});
+$("#write-all").onclick = async () => {
+  const total = rows.length, done = rows.filter(r => r.dot === "done").length;
+  if (done && done < total) {
+    const v = await dialog(`<h3>Write all</h3><p>${done} of the ${total} tracks already have QueSet cues.</p><p>Hotcues are replaced (loops are kept); Undo last write puts them back.</p>` +
+      `<div class="btns"><button class="btn" data-v="">Cancel</button><button class="btn" data-v="all">Write all ${total} again</button><button class="btn main" data-v="new">Only the ${total - done} not written yet</button></div>`);
+    if (v) writeCues(null, v === "new", true);
+  } else writeCues(null);
+};
+$("#write-sel").onclick = () => writeCues([...sel]);
+$("#wait-cancel").onclick = () => act("/api/wait/cancel", {});
+$("#undo").onclick = async () => {
+  const v = await dialog(`<h3>Undo last write</h3><p>Put back the hotcues the tracks had before the last write?</p><div class="btns"><button class="btn" data-v="">Cancel</button><button class="btn main" data-v="yes">Put them back</button></div>`);
+  if (v) act("/api/undo", {});
+};
+async function writeCues(keys, onlyNew, confirmed) {
+  const n = keys ? keys.length : rows.length;
+  if (!confirmed) {
+    const v = await dialog(`<h3>Write cues</h3><p>Write hotcues to ${n} track${n === 1 ? "" : "s"}?</p><p>Their current hotcues are replaced (loops are kept). Undo last write puts them back.</p>` +
+      `<div class="btns"><button class="btn" data-v="">Cancel</button><button class="btn main" data-v="yes">Write</button></div>`);
+    if (!v) return;
+  }
+  const body = { keys, only_new: !!onlyNew };
+  let r = await api("/api/write", body);
+  if (r.serato) {
+    const sc = r.soundcloud;
+    const v = await dialog(`<h3>Serato DJ Pro is open</h3><p>QueSet can wait and write the cues the moment you close Serato. Keep this open; you can carry on in Serato until then.</p>` +
+      (sc ? "<p>SoundCloud tracks have to wait: Serato keeps their cues in memory and would save over the new ones when it closes.</p>"
+          : "<p>Or write now: Serato reads the new cues when it loads a track. Don't write to a track that's loaded on a deck, Serato can save over it when you eject it.</p>") +
+      `<div class="btns"><button class="btn" data-v="">Cancel</button>${sc ? "" : '<button class="btn" data-v="now">Write now</button>'}<button class="btn main" data-v="wait">Write when Serato closes</button></div>`);
+    if (!v) return;
+    r = await api("/api/write", { ...body, when: v });
+  }
+  said(r); poll();
+}
+
+// ------------------------------------------------------------------ settings
+$("#opts").onclick = async () => {
+  opts = await api("/api/options");
+  const o = opts, colors = Object.entries(o.colors);
+  const sel = (id, vals, v) => `<select id="${id}">${vals.map(([t, x]) => `<option value="${x}" ${String(x) === String(v) ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+  const loopVals = [["None", 0], ["4 bars", 4], ["8 bars", 8], ["16 bars", 16], ["32 bars", 32]];
+  const rowsHtml = KIND_ORDER.filter(k => o.cue_types[k]).map(k => `<span>${esc(o.cue_types[k].help)}</span><input type="text" maxlength="30" data-k="${k}" value="${esc(o.cue_types[k].name)}">` +
+    `<select data-c="${k}">${colors.map(([n, h]) => `<option value="${h}" ${h === o.cue_types[k].color ? "selected" : ""}>● ${n}</option>`).join("")}</select>`).join("");
+  const v = await dialog(`<h3>Cues</h3>
+    <label>Pads to fill ${sel("o-max", [1, 2, 3, 4, 5, 6, 7, 8].map(n => [n, n]), o.max_cues)}</label>
+    <label><input type="checkbox" id="o-fill" ${o.fill_phrases ? "checked" : ""}> Fill spare pads with phrase starts, every ${sel("o-sp", [["8", 8], ["16", 16], ["32", 32]], o.phrase_spacing_bars)} bars</label>
+    <label>Saved loops: intro ${sel("o-il", loopVals, o.intro_loop_bars)} outro ${sel("o-ol", loopVals, o.outro_loop_bars)}</label>
+    <label><input type="checkbox" id="o-grid" ${o.use_serato_grid ? "checked" : ""}> Use Serato's beat grid when the track has one</label>
+    <div class="grid"><span class="h">Cue</span><span class="h">Name</span><span class="h">Color</span>${rowsHtml}</div>
+    <p class="muted" style="margin-top:14px">Watched folders, Compare with my cues and updates are in the QueSet window (the open-window button at the top right).</p>
+    <div class="btns"><button class="btn" data-v="">Cancel</button><button class="btn main" id="o-save">Save</button></div>`, (s, done) => {
+    s.querySelector("#o-save").onclick = () => {
+      const types = {};
+      s.querySelectorAll("[data-k]").forEach(i => types[i.dataset.k] = { name: i.value });
+      s.querySelectorAll("[data-c]").forEach(i => types[i.dataset.c].color = i.value);
+      done({ max_cues: +s.querySelector("#o-max").value, fill_phrases: s.querySelector("#o-fill").checked, phrase_spacing_bars: +s.querySelector("#o-sp").value,
+        intro_loop_bars: +s.querySelector("#o-il").value, outro_loop_bars: +s.querySelector("#o-ol").value, use_serato_grid: s.querySelector("#o-grid").checked, cue_types: types });
+    };
+  });
+  if (v) { const r = await act("/api/options", v); opts = await api("/api/options"); if (!cur) legend(); }
+};
+$("#window").onclick = () => act("/api/window", {});
+
+// ------------------------------------------------------------------ go
+showDetail();
+poll();
+</script>
+</body>
+</html>

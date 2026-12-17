@@ -26,4 +26,4 @@ if not exist "%VENV%\Scripts\pythonw.exe" (
         exit /b 1
     )
 )
-start "" "%VENV%\Scripts\pythonw.exe" main.py
+start "" "%VENV%\Scripts\pythonw.exe" main.py %*
