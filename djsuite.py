@@ -35,7 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 HERE = Path(__file__).resolve().parent
 # DJ Suite carries its own copies of the tools, next to this file: segue/, fxbox/ and queset/
 # (with queset/dist/QueSet/QueSet.exe once it's built). The suite uses those first. Each one

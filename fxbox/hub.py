@@ -26,13 +26,17 @@ import threading
 import time
 import traceback
 import webbrowser
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.32"
+VERSION = "4.33"
+STATUS_WAIT = 1.0     # seconds the page's status question may wait for a change (4.33)
+STATUS_LOOK = 0.1     # seconds between two looks while it waits
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 # UTF-8 (arrows and names show right), and it never grows past ~1.5 MB: the
@@ -881,6 +885,32 @@ class Hub:
         st["uptime"] = int(time.time() - self.started_at) if self.running and self.started_at else 0
         return st
 
+    @staticmethod
+    def status_key(st):
+        """A short fingerprint of what the page shows. The beat's fraction and the seconds
+        running are left out: they move on their own and the page draws them itself."""
+        k = dict(st)
+        k.pop("uptime", None)
+        k.pop("key", None)
+        try:
+            k["beat"] = int(k.get("beat") or 0)
+        except (TypeError, ValueError):
+            pass
+        return format(zlib.crc32(json.dumps(k, sort_keys=True, default=str).encode()), "08x")
+
+    def status_wait(self, after, most=STATUS_WAIT, every=STATUS_LOOK):
+        """4.33: the status, once it differs from the one the page already has (after), or
+        after `most` seconds anyway. The page used to ask 7 times a second; now it asks again
+        only when something changed (a pad, a knob, the next beat), so it answers sooner and
+        the window does far less. Only reads: the pads and Serato never wait on this."""
+        end = time.monotonic() + most
+        while True:
+            st = self.status()
+            st["key"] = key = self.status_key(st)
+            if key != after or time.monotonic() >= end:
+                return st
+            time.sleep(every)
+
     def problems(self):
         """Plain one-line messages for the status area at the top of the hub.
         Empty list = all good."""
@@ -1304,7 +1334,11 @@ def make_handler(hub, shutdown):
                 elif p == "/state":
                     self._send(200, hub.pad_state())
                 elif p == "/api/status":
-                    self._send(200, hub.status())
+                    q = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                    if "after" in q:               # the page: wait for a change (4.33)
+                        self._send(200, hub.status_wait(q["after"][0][:16]))
+                    else:
+                        self._send(200, hub.status())
                 elif p == "/api/whoami":
                     # 4.29: lets other apps (Segue, the DJ Suite) tell fxbox apart
                     self._send(200, {"app": "fxbox", "version": VERSION})

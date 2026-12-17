@@ -1425,6 +1425,47 @@ def test_lpd8_colours_never_crash():
         assert set(out) == set(lpd8.COLOUR_KEYS) and all(len(v) == 8 for v in out.values())
 
 
+def test_status_waits_for_a_change():
+    """4.33: the page's status question waits for a change (or a second) instead of the
+    page asking 7 times a second. A change answers at once; the beat's fraction and the
+    seconds running don't count as changes; a plain /api/status still answers at once."""
+    import hub, json, threading, urllib.request
+    from http.server import ThreadingHTTPServer
+    st = {"mode": "OFF", "beat": 3.2, "held": [], "uptime": 5}
+
+    class FakeHub(hub.Hub):
+        def __init__(self):
+            pass
+
+        def status(self):
+            return dict(st)
+    h = FakeHub()
+    key = h.status_key(st)
+    assert key == h.status_key(dict(st, beat=3.9, uptime=9))    # moves on its own: no change
+    assert key != h.status_key(dict(st, beat=4.0))               # the next beat is one
+    assert key != h.status_key(dict(st, held=[1]))               # so is a pad
+    t = time.monotonic()
+    out = h.status_wait("someoldkey", most=5)                    # the page is behind: at once
+    assert out["key"] == key and time.monotonic() - t < 1.0
+    t = time.monotonic()
+    h.status_wait(key, most=0.3, every=0.02)                     # nothing changes: gives up
+    assert 0.25 <= time.monotonic() - t < 3.0
+    threading.Timer(0.2, lambda: st.update(held=[5])).start()
+    t = time.monotonic()
+    out = h.status_wait(key, most=10, every=0.02)                # a pad: answers right after
+    assert out["held"] == [5] and time.monotonic() - t < 5.0
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), hub.make_handler(h, lambda: None))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        plain = json.loads(urllib.request.urlopen(base + "/api/status", timeout=5).read())
+        assert "key" not in plain and plain["held"] == [5]
+        first = json.loads(urllib.request.urlopen(base + "/api/status?after=", timeout=5).read())
+        assert first["key"] == h.status_key(st)
+    finally:
+        srv.shutdown(); srv.server_close()
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 # the slow ones: they render seconds of audio through the demo engine
 SLOW = {"test_beat_finder", "test_every_pad", "test_knobs_extremes", "test_render"}

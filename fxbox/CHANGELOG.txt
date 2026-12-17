@@ -3,6 +3,18 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.33  (17 Dec 2026)  -  Lighter on the laptop
+-----------------------------------------------------
+  - The page asked fxbox for news 7 times a second. Now it asks once and
+    fxbox answers as soon as something changes (a pad, a knob, the next
+    beat), or after a second. Pad hits show up sooner, and the window
+    does far less work.
+  - The LIVE dot breathes a few times when fxbox goes live, then glows
+    still. Breathing for the whole gig kept the window redrawing 60
+    times a second. With the FX tab open the window now uses about a
+    seventh of the CPU it did.
+  - Nothing about the pads, the drums or the MIDI to Serato changed.
+
 VERSION 4.32  (17 Dec 2026)  -  The DJ Suite look
 -------------------------------------------------
   - fxbox uses the same colors, text and corners as the DJ Suite, Segue and

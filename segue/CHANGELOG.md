@@ -3,6 +3,10 @@
 Each section becomes that version's release notes on GitHub, and the app shows it once after
 updating. Write in plain words, one line per change, newest version first.
 
+## 1.6.4
+
+- **Lighter on the laptop:** the green dot in the title bar breathes a few times when Segue starts watching Serato, then stays lit. Breathing for the whole gig kept the window redrawing 60 times a second; with Live open the window now uses about a tenth of the CPU it did.
+
 ## 1.6.3
 
 - **The DJ Suite look:** Segue uses the same colors, text and rounded corners as the DJ Suite, fxbox and QueSet, so they feel like one app. Violet stays Segue's own color. Nothing about how it works changed.

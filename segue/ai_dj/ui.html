@@ -180,12 +180,12 @@
   body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
   .bar h1, .now .t, .row .bpm, .now .bpm-big { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
 
-  /* Live dot breathes while Serato is being watched: a ring that grows and fades. Only its
-     size and opacity change, which the graphics card does by itself, so the panel isn't
-     redrawn 60 times a second while it just sits there. */
+  /* Live dot breathes when Segue starts watching Serato: a ring that grows and fades, a few
+     times, then it stays lit. Even a ring that only changes size and opacity keeps the window
+     making a new frame 60 times a second while it moves, so it can't move for a whole gig. */
   .live.on { position: relative; box-shadow: none; }
   .live.on::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
-    box-shadow: 0 0 0 2px rgba(48,209,88,.35); animation: breathe 2.4s ease-in-out infinite; }
+    box-shadow: 0 0 0 2px rgba(48,209,88,.35); animation: breathe 2.4s ease-in-out 4; }
   @keyframes breathe { 50% { transform: scale(1.55); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) {
     .live.on { box-shadow: 0 0 0 3px rgba(48,209,88,.18); }

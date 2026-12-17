@@ -34,9 +34,9 @@ DJ Suite is its own project, and this repo (`DJ-Suite`) is the one home for all 
 
 | Folder | What | Version | Runs on its own with |
 |---|---|---|---|
-| (top) | the suite window: `djsuite.py`, `shell.html` | 0.3.0 | `DJ Suite.bat` |
-| `segue/` | Segue (live mix suggestions, set builder) | 1.6.3 | `python -m ai_dj` in `segue` |
-| `fxbox/` | fxbox (Serato FX and stems from the LPD8) | 4.32 | `fxbox hub.bat` in `fxbox` |
+| (top) | the suite window: `djsuite.py`, `shell.html` | 0.3.1 | `DJ Suite.bat` |
+| `segue/` | Segue (live mix suggestions, set builder) | 1.6.4 | `python -m ai_dj` in `segue` |
+| `fxbox/` | fxbox (Serato FX and stems from the LPD8) | 4.33 | `fxbox hub.bat` in `fxbox` |
 | `queset/` | QueSet (phrase hotcues) | bug check 3 | `queset\run_queset.bat`, or `queset\dist\QueSet\QueSet.exe` once built |
 
 The suite starts and shows these copies. A copy it finds somewhere else (an older fxbox on the Desktop,
@@ -57,8 +57,9 @@ Settings (picked folders, QueSet.exe, the autostart switch) and a log are in `%A
 
 - suite: `python -m pytest tests` (42 tests)
 - Segue: `cd segue` then `python -m unittest discover -s tests -t .` (259 tests)
-- fxbox: `cd fxbox` then `python tests.py` (54 tests)
+- fxbox: `cd fxbox` then `python tests.py` (55 tests)
 - QueSet: `cd queset` then `python -m pytest tests` (145 tests; needs its requirements and Tk)
 
-**Changes.** 0.3.0: Segue, fxbox and QueSet all live in this repo and ship as one DJ Suite download.
+**Changes.** 0.3.1: much lighter on CPU while the window is open (Segue's and fxbox's pages stop redrawing all the time).
+0.3.0: Segue, fxbox and QueSet all live in this repo and ship as one DJ Suite download.
 0.2.0: heavy bug check, lighter on CPU, cleaner window. 0.1.1: bug check of the suite itself.
