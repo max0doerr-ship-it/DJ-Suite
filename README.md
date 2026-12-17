@@ -9,7 +9,12 @@ Segue, fxbox and QueSet in one window, with four tabs:
 | FX | Serato's effects and stems from the LPD8 | fxbox |
 | Cues | opens QueSet in its own window | QueSet |
 
-Double-click `DJ Suite.bat` (needs Python, which fxbox and Segue already use).
+**Install.** Download `DJ-Suite-Setup.exe` from the latest release and double-click it. It installs DJ Suite
+for you (no admin password) into `%LOCALAPPDATA%\Programs\DJ Suite`, puts DJ Suite in the Start menu and on the
+Desktop, and sets up the Python parts fxbox needs. DJ Suite runs on Python, which fxbox and Segue already use;
+if it isn't there, the setup offers to install it. Windows may say "Windows protected your PC" the first time
+(the setup isn't signed): press **More info**, then **Run anyway**. Without installing: unzip
+`DJ-Suite-windows.zip` and double-click `DJ Suite.bat`.
 
 **Live safety.** Every tool keeps running as its own program. The suite only shows them, and starts one
 that isn't running (with "Start tools with the suite" on). It never stops one: closing the suite, or the
@@ -34,7 +39,7 @@ DJ Suite is its own project, and this repo (`DJ-Suite`) is the one home for all 
 
 | Folder | What | Version | Runs on its own with |
 |---|---|---|---|
-| (top) | the suite window: `djsuite.py`, `shell.html` | 0.3.0 | `DJ Suite.bat` |
+| (top) | the suite window: `djsuite.py`, `shell.html`, its updater `suite_update.py` | 0.4.0 | `DJ Suite.bat` |
 | `segue/` | Segue (live mix suggestions, set builder) | 1.6.3 | `python -m ai_dj` in `segue` |
 | `fxbox/` | fxbox (Serato FX and stems from the LPD8) | 4.32 | `fxbox hub.bat` in `fxbox` |
 | `queset/` | QueSet (phrase hotcues) | bug check 3 | `queset\run_queset.bat`, or `queset\dist\QueSet\QueSet.exe` once built |
@@ -48,17 +53,27 @@ off inside DJ Suite, so nothing is ever pulled in from the old `AI-DJ`, `fxbox` 
 repos are left as they were and keep working for the stand-alone apps.
 
 **Releases.** When `main` gets a new `VERSION` in `djsuite.py`, GitHub Actions tests every part, builds
-QueSet.exe and publishes `DJ-Suite-windows.zip` (the whole `DJ Suite` folder). So merging a version bump
-into `main` is shipping. There's no one-click updater for the suite yet: download the new zip.
+QueSet.exe and publishes `DJ-Suite-Setup.exe` (built from `installer/dj-suite.iss` with Inno Setup) and
+`DJ-Suite-windows.zip` (the same `DJ Suite` folder). So merging a version bump into `main` is shipping.
+
+**Updating.** DJ Suite looks for a new release when it opens and every six hours (one small question to
+GitHub). When there is one, a strip under the tabs says so; it hides while Serato is open. Nothing is
+downloaded until you press **Update**. The download is checked against GitHub's size and SHA-256 before it
+ever runs. It installs only while fxbox, Segue and QueSet are all closed (and Serato): DJ Suite never closes
+a tool to update. If something is running, it waits and installs the next time you open DJ Suite with
+nothing running (after a restart, say), then opens DJ Suite again by itself. The setup itself also refuses
+to install over a running tool, and never closes programs. A git checkout never updates itself.
 
 Settings (picked folders, QueSet.exe, the autostart switch) and a log are in `%APPDATA%\DJ Suite`.
 
 **Tests** (all run on every pull request, Windows and Linux):
 
-- suite: `python -m pytest tests` (42 tests)
+- suite: `python -m pytest tests` (64 tests, the updater included)
+- setup (Windows): build with Inno Setup (`iscc installer\dj-suite.iss`), then `installer\test-installer.ps1 -Setup dist\DJ-Suite-Setup.exe`
 - Segue: `cd segue` then `python -m unittest discover -s tests -t .` (259 tests)
 - fxbox: `cd fxbox` then `python tests.py` (54 tests)
 - QueSet: `cd queset` then `python -m pytest tests` (145 tests; needs its requirements and Tk)
 
-**Changes.** 0.3.0: Segue, fxbox and QueSet all live in this repo and ship as one DJ Suite download.
+**Changes.** 0.4.0: one-click setup (`DJ-Suite-Setup.exe`) and an Update button that never interrupts a
+set. 0.3.0: Segue, fxbox and QueSet all live in this repo and ship as one DJ Suite download.
 0.2.0: heavy bug check, lighter on CPU, cleaner window. 0.1.1: bug check of the suite itself.
