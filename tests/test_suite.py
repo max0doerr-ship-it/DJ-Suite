@@ -198,3 +198,79 @@ def test_asks_who_only_once_per_newcomer(tmp_path, monkeypatch):
         srv.shutdown()
         srv.server_close()
     assert s.tool("fxbox")["state"] in ("stopped", "missing")  # gone: forgotten, asked again next time
+
+
+def slow_server(delay):
+    """A tool that is there but slow to answer (busy, or still loading)."""
+    import time as _t
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            _t.sleep(delay)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"app": "fxbox"}')
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_a_slow_tool_is_never_started_twice(tmp_path, monkeypatch):
+    fx = tmp_path / "fxbox"
+    fx.mkdir()
+    (fx / "hub.py").write_text("")
+    (fx / "fxbox.py").write_text("")
+    spawned = []
+    monkeypatch.setattr(djsuite, "spawn", lambda *a, **k: spawned.append(a))
+    srv = slow_server(1.5)  # longer than the suite waits for an answer
+    try:
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1])
+        s.settings["fxbox_dir"] = str(fx)
+        assert s.tool("fxbox")["state"] == "starting"  # not "stopped": the page mustn't reload
+        s.start("fxbox")
+        s.autostart()
+        assert not any("hub.py" in " ".join(a[0]) for a in spawned)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_a_known_tool_that_is_slow_once_stays_running(tmp_path, monkeypatch):
+    srv, _ = serve({"/api/whoami": (200, b'{"app": "fxbox"}')})
+    try:
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1])
+        assert s.tool("fxbox")["state"] == "running"
+        s.known.clear()  # as if the suite had to ask again, and fxbox was busy
+        monkeypatch.setattr(djsuite, "who", lambda port, timeout=0.8: None)
+        assert s.tool("fxbox")["state"] == "starting"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_whoami_that_isnt_json_falls_back_to_older_pages():
+    srv, _ = serve({"/api/whoami": (200, b"<html>"), "/api/status": (200, b'{"running": true}')})
+    try:
+        assert djsuite.who(srv.server_address[1]) == "fxbox"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_a_stranger_on_the_port_is_asked_again_later(tmp_path, monkeypatch):
+    answers = {}
+    srv, _ = serve(answers)
+    try:
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1])
+        assert s.tool("fxbox")["state"] == "blocked"
+        answers["/api/whoami"] = (200, b'{"app": "fxbox"}')  # fxbox took the port over between two looks
+        assert s.tool("fxbox")["state"] == "blocked"  # not asked again straight away
+        s.known_at[srv.server_address[1]] -= djsuite.RECHECK_OTHER + 1
+        assert s.tool("fxbox")["state"] == "running"
+    finally:
+        srv.shutdown()
+        srv.server_close()

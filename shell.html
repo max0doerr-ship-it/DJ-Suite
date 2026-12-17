@@ -125,6 +125,7 @@ const loaded = { segue: "", fxbox: "" };  // the URL each frame has loaded, once
 // It comes back in well under a second when you open the tab again.
 const UNLOAD_AFTER = 3 * 60 * 1000;
 const hiddenSince = { segue: 0, fxbox: 0 };
+const shownNote = { segue: "", fxbox: "" };
 const viewOf = t => t === "live" || t === "sets" ? "segue" : t;
 
 function moveInk() {
@@ -148,10 +149,14 @@ function tellSegue(mode) {
   const f = $("#segue-frame");
   if (f.contentWindow && loaded.segue) f.contentWindow.postMessage({ segue: "mode", mode }, new URL(loaded.segue).origin);
 }
+const originOf = name => loaded[name] ? new URL(loaded[name]).origin : "";
 window.addEventListener("message", e => {
-  if (!loaded.segue || e.origin !== new URL(loaded.segue).origin) return;
-  const m = e.data && e.data.segue === "mode" ? e.data.mode : "";
-  if (e.data && e.data.segue === "key") return show(["live", "sets", "fx", "cues"][e.data.n - 1] || tab);
+  if (!e.data || !e.origin) return;
+  // Ctrl+1..4 pressed inside Segue or fxbox: both pass the key up the same way
+  if (e.data.segue === "key" && (e.origin === originOf("segue") || e.origin === originOf("fxbox")))
+    return show(["live", "sets", "fx", "cues"][e.data.n - 1] || tab);
+  if (e.origin !== originOf("segue")) return;
+  const m = e.data.segue === "mode" ? e.data.mode : "";
   if (m === "sets" && tab !== "sets") show("sets", true);
   else if (m && m !== "sets" && tab === "sets") show("live", true);
 });
@@ -175,7 +180,7 @@ function paintTool(name, t) {
   const frame = $(`#${name}-frame`), cover = $(`#${name}-cover`);
   if (t.state === "running") {
     const idle = hiddenSince[name] && Date.now() - hiddenSince[name] > UNLOAD_AFTER;
-    if (idle && loaded[name]) { loaded[name] = ""; frame.classList.remove("ready"); frame.src = "about:blank"; }
+    if (idle && loaded[name]) unload(name, frame);
     else if (!idle && loaded[name] !== t.url) {
       loaded[name] = t.url; frame.classList.remove("ready"); frame.src = t.url;
       frame.onload = () => {
@@ -186,14 +191,22 @@ function paintTool(name, t) {
     cover.hidden = true;
     return;
   }
-  if (loaded[name]) { loaded[name] = ""; frame.classList.remove("ready"); frame.src = "about:blank"; }  // it stopped: come back fresh when it's up
+  if (loaded[name]) unload(name, frame);  // it stopped: come back fresh when it's up
   cover.hidden = false;
   $(`#${name}-h`).textContent = NAMES[name];
   $(`#${name}-p`).textContent = WORDS[t.state](NAMES[name], t.blocked_by);
   $(`#${name}-start`).disabled = t.state === "starting" || t.state === "missing";
   $(`#${name}-start`).textContent = t.state === "starting" ? "Starting…" : `Start ${NAMES[name]}`;
   $(`#${name}-pick`).hidden = t.state !== "missing";
-  if (t.note) $(`#${name}-note`).textContent = t.note;
+  // the suite's own note about this tool: shown while it lasts, cleared once it's gone
+  // (a message from Find… stays: it isn't the suite's note)
+  const n = $(`#${name}-note`);
+  if (t.note) { n.textContent = t.note; n.className = "note"; }
+  else if (n.textContent && n.textContent === shownNote[name]) n.textContent = "";
+  shownNote[name] = t.note || "";
+}
+function unload(name, frame) {
+  loaded[name] = ""; frame.onload = null; frame.classList.remove("ready"); frame.src = "about:blank";
 }
 function paint(s) {
   st = s;
