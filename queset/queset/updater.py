@@ -32,8 +32,16 @@ except ImportError:
     BUILD = 0
 
 
+def in_dj_suite(exe_dir: Path | None = None) -> bool:
+    """This QueSet.exe sits inside DJ Suite (DJ Suite/queset/dist/QueSet/QueSet.exe, next to
+    djsuite.py a few folders up). DJ Suite updates QueSet together with Segue and fxbox, so this
+    copy must never install builds from the stand-alone QueSet repo."""
+    here = (exe_dir or install_dir()).resolve()
+    return any((p / "djsuite.py").is_file() for p in [here, *list(here.parents)[:4]])
+
+
 def is_installed_build() -> bool:
-    return bool(getattr(sys, "frozen", False)) and os.name == "nt"
+    return bool(getattr(sys, "frozen", False)) and os.name == "nt" and not in_dj_suite()
 
 
 def install_dir() -> Path:

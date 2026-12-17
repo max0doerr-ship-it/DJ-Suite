@@ -1400,6 +1400,24 @@ def test_second_copy_cant_take_the_port():
         srv.shutdown(); srv.server_close()
 
 
+def test_inside_dj_suite_update_never_pulls_the_fxbox_repo():
+    import tempfile
+    import hub
+    with tempfile.TemporaryDirectory() as d:
+        own = os.path.join(d, "fxbox")
+        os.mkdir(own)
+        assert not hub.in_dj_suite(own)
+        open(os.path.join(d, "djsuite.py"), "w").close()
+        assert hub.in_dj_suite(own)
+    old = hub.in_dj_suite
+    hub.in_dj_suite = lambda here=None: True
+    try:
+        msg, restart = hub.do_update()
+        assert msg == hub.SUITE_UPDATE and restart is False
+    finally:
+        hub.in_dj_suite = old
+
+
 def test_lpd8_colours_never_crash():
     import lpd8
     for bad in ("red", 5, [1], {"fx_rest": "x"}, {"fx_rest": [None] * 8}, None):

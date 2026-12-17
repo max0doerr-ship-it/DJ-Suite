@@ -367,6 +367,15 @@ class TestUpdater(unittest.TestCase):
             return buf.getvalue()
         self.u._get = fake_get
 
+    def test_inside_dj_suite_never_updates_from_the_segue_repo(self):
+        (self.app.parent / "djsuite.py").write_text("")
+        def no_network(url, accept):
+            raise AssertionError("asked GitHub")
+        self.u._get = no_network
+        self.assertFalse(self.u.check_and_update())
+        self.assertEqual(self.u.status["state"], "suite")
+        self.assertEqual((self.app / "ai_dj" / "app.py").read_text(), "old")
+
     def test_public_repo_needs_no_key(self):
         self._release("v99.0.0")
         self.assertTrue(self.u.check_and_update())

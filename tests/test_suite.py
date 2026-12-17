@@ -13,6 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import djsuite  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def no_bundled_tools(tmp_path_factory, monkeypatch):
+    """Most tests are about finding tools elsewhere: hide DJ Suite's own copies from them."""
+    monkeypatch.setattr(djsuite, "BUNDLE", tmp_path_factory.mktemp("empty-bundle"))
+
+
 def serve(answers):
     """A fake tool: GET path -> (code, body). Records every POST."""
     posts = []
@@ -539,3 +545,80 @@ def test_something_else_grabbing_a_tools_port_between_looks_is_noticed(tmp_path,
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+# ------------------------------------------------------------------ DJ Suite's own copies
+
+def _bundle(root: Path) -> Path:
+    (root / "segue" / "ai_dj").mkdir(parents=True)
+    for f in ("__init__.py", "app.py"):
+        (root / "segue" / "ai_dj" / f).write_text("")
+    (root / "fxbox").mkdir()
+    for f in ("hub.py", "fxbox.py"):
+        (root / "fxbox" / f).write_text("")
+    (root / "queset").mkdir()
+    for f in ("main.py", "run_queset.bat"):
+        (root / "queset" / f).write_text("")
+    return root
+
+
+def test_the_real_repo_carries_all_three_tools():
+    root = Path(djsuite.__file__).resolve().parent
+    assert djsuite.is_segue_dir(root / "segue")
+    assert djsuite.is_fxbox_dir(root / "fxbox")
+    assert (root / "queset" / "main.py").is_file() and (root / "queset" / "run_queset.bat").is_file()
+
+
+def test_bundled_copies_come_first(tmp_path, monkeypatch):
+    b = _bundle(tmp_path / "DJ Suite")
+    monkeypatch.setattr(djsuite, "BUNDLE", b)
+    other = tmp_path / "elsewhere" / "fxbox"
+    other.mkdir(parents=True)
+    (other / "hub.py").write_text("")
+    (other / "fxbox.py").write_text("")
+    st = {"fxbox_dir": str(other)}
+    assert djsuite.find_segue(st) == b / "segue"
+    assert djsuite.find_fxbox(st) == b / "fxbox"
+    assert djsuite.find_other_fxbox(st) == other
+    exe = b / "queset" / "dist" / "QueSet" / "QueSet.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    saved = tmp_path / "old" / "QueSet.exe"
+    saved.parent.mkdir()
+    saved.write_bytes(b"")
+    assert djsuite.find_queset({"queset_exe": str(saved)}) == exe
+    assert djsuite.queset_source() == b / "queset" / "run_queset.bat"
+
+
+def test_bundled_fxbox_takes_the_old_settings_once(tmp_path):
+    b = _bundle(tmp_path / "DJ Suite")
+    old = tmp_path / "AI PROJECTS" / "fxbox"
+    old.mkdir(parents=True)
+    for f in ("hub.py", "fxbox.py"):
+        (old / f).write_text("")
+    (old / "settings.json").write_text('{"bpm": 128}')
+    djsuite.bring_fxbox_settings(b / "fxbox", {"fxbox_dir": str(old)})
+    assert (b / "fxbox" / "settings.json").read_text() == '{"bpm": 128}'
+    assert (old / "settings.json").read_text() == '{"bpm": 128}'  # the old fxbox keeps its own
+    (old / "settings.json").write_text('{"bpm": 90}')
+    djsuite.bring_fxbox_settings(b / "fxbox", {"fxbox_dir": str(old)})
+    assert (b / "fxbox" / "settings.json").read_text() == '{"bpm": 128}'  # never overwritten
+
+
+def test_suite_starts_its_own_fxbox_and_segue(tmp_path, monkeypatch):
+    b = _bundle(tmp_path / "DJ Suite")
+    monkeypatch.setattr(djsuite, "BUNDLE", b)
+    spawned = []
+    monkeypatch.setattr(djsuite, "spawn", lambda cmd, cwd, env=None: spawned.append((cmd, cwd)) or _Alive())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port())
+    s.start("fxbox")
+    s.start("segue")
+    assert [c for _, c in spawned] == [b / "fxbox", b / "segue"]
+    assert str(b / "fxbox" / "hub.py") in spawned[0][0]
+
+
+class _Alive:
+    returncode = None
+
+    def poll(self):
+        return None

@@ -22,6 +22,7 @@ import argparse
 import http.client
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -34,8 +35,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 HERE = Path(__file__).resolve().parent
+# DJ Suite carries its own copies of the tools, next to this file: segue/, fxbox/ and queset/
+# (with queset/dist/QueSet/QueSet.exe once it's built). The suite uses those first. Each one
+# still runs on its own from its folder, exactly as before.
+BUNDLE = HERE
 PORT = 8770  # the suite's own page
 SEGUE_PORT = 8766  # Segue 1.6+ (Segue up to 1.5 used 8765, the same as fxbox)
 FXBOX_PORT = 8765
@@ -120,7 +125,28 @@ def is_fxbox_dir(p: Path) -> bool:
     return (p / "hub.py").is_file() and (p / "fxbox.py").is_file()
 
 
+def bundled(name: str) -> Path | None:
+    """DJ Suite's own copy of a tool: Segue's or fxbox's folder, or QueSet.exe once built."""
+    if name == "segue":
+        p = BUNDLE / "segue"
+        return p if is_segue_dir(p) else None
+    if name == "fxbox":
+        p = BUNDLE / "fxbox"
+        return p if is_fxbox_dir(p) else None
+    p = BUNDLE / "queset" / "dist" / "QueSet" / "QueSet.exe"
+    return p if p.is_file() else None
+
+
+def queset_source() -> Path | None:
+    """QueSet's launcher in DJ Suite's queset folder, for when QueSet.exe hasn't been built:
+    it sets up QueSet's Python parts the first time, then opens it."""
+    p = BUNDLE / "queset" / "run_queset.bat"
+    return p if p.is_file() and (BUNDLE / "queset" / "main.py").is_file() else None
+
+
 def find_segue(settings: dict) -> Path | None:
+    if bundled("segue"):
+        return bundled("segue")
     cands = [settings.get("segue_dir")]
     if os.environ.get("LOCALAPPDATA"):
         cands.append(Path(os.environ["LOCALAPPDATA"]) / "Segue")
@@ -131,6 +157,11 @@ def find_segue(settings: dict) -> Path | None:
 
 
 def find_fxbox(settings: dict) -> Path | None:
+    return bundled("fxbox") or find_other_fxbox(settings)
+
+
+def find_other_fxbox(settings: dict) -> Path | None:
+    """An fxbox folder outside DJ Suite: the one picked before, or one on the Desktop."""
     cands: list = [settings.get("fxbox_dir")]
     for d in _desktops():
         cands += [d / "AI PROJECTS" / "fxbox", d / "AI Projects" / "fxbox", d / "fxbox"]
@@ -149,6 +180,8 @@ def find_fxbox(settings: dict) -> Path | None:
 
 def find_queset(settings: dict, max_depth: int = 3) -> Path | None:
     """QueSet.exe: the one picked before, or the first found in the usual places."""
+    if bundled("queset"):
+        return bundled("queset")
     saved = settings.get("queset_exe")
     if saved and Path(saved).is_file():
         return Path(saved)
@@ -284,6 +317,21 @@ def serato_open(names: set[str]) -> bool:
 
 
 # ------------------------------------------------------------------ starting a tool
+
+def bring_fxbox_settings(folder: Path, settings: dict) -> None:
+    """The first time DJ Suite's own fxbox starts, it takes the settings of the fxbox Max used
+    before (copied: that fxbox folder is left exactly as it was, and still works on its own)."""
+    dst = folder / "settings.json"
+    if dst.exists():
+        return
+    try:
+        old = find_other_fxbox(settings)
+        if old and old.resolve() != folder.resolve() and (old / "settings.json").is_file():
+            shutil.copy2(old / "settings.json", dst)
+            log(f"copied fxbox settings from {old}")
+    except OSError as exc:
+        log(f"couldn't copy fxbox settings: {exc}")
+
 
 def pythonw() -> str:
     """The console-less Python next to this one, so nothing flashes up."""
@@ -445,7 +493,9 @@ class Suite:
             "app": "djsuite", "version": VERSION,
             "segue": self.tool("segue"),
             "fxbox": self.tool("fxbox"),
-            "queset": {"path": str(q) if q else "", "running": "queset.exe" in names,
+            # No QueSet.exe anywhere: DJ Suite's own QueSet still opens, from its code (Windows).
+            "queset": {"path": str(q or (queset_source() if os.name == "nt" else None) or ""),
+                       "running": "queset.exe" in names,
                        "looking": bool(self._queset_search and self._queset_search.is_alive())},
             "serato": serato_open(names),
             "autostart": self.settings.get("autostart", True),
@@ -474,6 +524,7 @@ class Suite:
                     if not folder:
                         self.note[name] = "fxbox's folder wasn't found. Pick it."
                         return self.tool(name)
+                    bring_fxbox_settings(folder, self.settings)
                     self.procs[name] = spawn([pythonw(), str(folder / "hub.py"), "--no-browser", "--port",
                                               str(self.ports[name])], folder)
                 self.starting[name] = time.time()
@@ -495,6 +546,8 @@ class Suite:
 
     def open_queset(self) -> dict:
         q = self.queset_path(look=True)
+        if not q and queset_source() and os.name == "nt":
+            return self._open_queset_source()
         if not q:
             if self._queset_search and self._queset_search.is_alive():
                 return {"ok": False, "message": "Still looking for QueSet.exe. Try again in a moment."}
@@ -507,6 +560,21 @@ class Suite:
             self._names_at = 0
             log(f"opened QueSet: {q}")
             return {"ok": True, "message": "QueSet is opening in its own window."}
+        except Exception as exc:
+            return {"ok": False, "message": f"Couldn't open QueSet: {exc}"}
+
+    def _open_queset_source(self) -> dict:
+        """No QueSet.exe built yet: open DJ Suite's own QueSet from its Python code. Its launcher
+        sets QueSet's parts up the first time, in a window of its own so Max sees it working."""
+        if focus_window("QueSet"):
+            return {"ok": True, "message": "QueSet is already open."}
+        bat = queset_source()
+        try:
+            subprocess.Popen(["cmd", "/c", str(bat)], cwd=str(bat.parent), close_fds=True,
+                             stdin=subprocess.DEVNULL, creationflags=0x10 | 0x200)  # own console, own group
+            log(f"opened QueSet from {bat}")
+            return {"ok": True, "message": "QueSet is opening in its own window (the first time it sets "
+                                           "itself up, which takes a minute or two)."}
         except Exception as exc:
             return {"ok": False, "message": f"Couldn't open QueSet: {exc}"}
 
@@ -587,9 +655,10 @@ def ask_path(what: str) -> str:
     return result[0] if result and isinstance(result[0], str) else ""
 
 
-def focus_window(title_start: str) -> None:
+def focus_window(title_start: str) -> bool:
+    """Bring a window whose title starts with this to the front. True if there was one."""
     if os.name != "nt":
-        return
+        return False
     try:
         import ctypes
         import ctypes.wintypes as wt
@@ -611,8 +680,10 @@ def focus_window(title_start: str) -> None:
         for h in found:
             user32.ShowWindow(h, 9)  # SW_RESTORE
             user32.SetForegroundWindow(h)
+        return bool(found)
     except Exception as exc:
         log(f"focus {title_start}: {exc}")
+        return False
 
 
 # ------------------------------------------------------------------ the suite's own page

@@ -1202,7 +1202,7 @@ async function tickOnce() {
 }
 const UPD = {
   up_to_date: v => `Up to date · v${v}`, updated: v => `Updated to v${v}. Close and reopen Segue`,
-  needs_key: () => "Paste your update key to turn on", offline: v => `Couldn't check · v${v}`, failed: v => `Update didn't install, will try again · v${v}`, off: v => `v${v}`,
+  needs_key: () => "Paste your update key to turn on", offline: v => `Couldn't check · v${v}`, failed: v => `Update didn't install, will try again · v${v}`, off: v => `v${v}`, suite: v => `v${v} · updates with DJ Suite`,
 };
 function renderUpdate(u) {
   if (!u) return;

@@ -1447,8 +1447,20 @@ def git(*args, timeout=60):
     return r.returncode, r.stdout.decode(errors="replace").strip()
 
 
+def in_dj_suite(here=None):
+    """This copy is the one inside DJ Suite (the DJ-Suite repo's fxbox folder, next to
+    djsuite.py). DJ Suite updates fxbox together with Segue and QueSet, so fxbox's own
+    Update must not pull the stand-alone fxbox repo into it."""
+    return os.path.isfile(os.path.join(os.path.dirname(here or HERE), "djsuite.py"))
+
+
+SUITE_UPDATE = "fxbox updates with DJ Suite: update DJ Suite to get a newer fxbox"
+
+
 def check_for_update(hub):
     """Once at hub start: git fetch, and note if GitHub has something newer."""
+    if in_dj_suite():
+        return
     try:
         if not os.path.isdir(os.path.join(HERE, ".git")):
             return
@@ -1469,6 +1481,8 @@ def do_update(progress=lambda step, text, frac=None: None):
     """git pull --ff-only, then pip install if requirements.txt changed.
     Returns (message, restart_needed). settings.json is never in git.
     progress(step, text, fraction) tells the hub page how far it got."""
+    if in_dj_suite():
+        return SUITE_UPDATE, False
     progress("download", "Downloading the update from GitHub")
     if not os.path.isdir(os.path.join(HERE, ".git")):
         return "Couldn't update: this fxbox folder isn't linked to GitHub", False

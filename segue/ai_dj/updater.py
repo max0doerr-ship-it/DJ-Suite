@@ -30,7 +30,8 @@ PAYLOAD = b"::PAYLOAD::"
 APP_DIR = Path(__file__).resolve().parent.parent
 KEY_FILE = APP_DIR / "update-key.txt"
 
-# What the last check found, shown in the panel: up_to_date, updated, needs_key, offline, off
+# What the last check found, shown in the panel: up_to_date, updated, needs_key, offline, off,
+# suite (this copy is part of DJ Suite, which updates all its tools together)
 status: dict = {"state": "off", "version": __version__}
 
 
@@ -102,8 +103,18 @@ def _version_tuple(v: str) -> tuple[int, ...]:
     return tuple(int(p) for p in v.lstrip("v").split(".") if p.isdigit())
 
 
+def in_dj_suite() -> bool:
+    """This copy is the one inside DJ Suite (the DJ-Suite repo's segue folder, next to djsuite.py).
+    DJ Suite updates Segue together with fxbox and QueSet, so Segue mustn't install releases from
+    the stand-alone Segue repo over it."""
+    return (APP_DIR.parent / "djsuite.py").is_file()
+
+
 def check_and_update() -> bool:
     """Returns True if a newer version was installed (the caller should restart)."""
+    if in_dj_suite():
+        status.update(state="suite")
+        return False
     if not REPO or (APP_DIR / ".git").exists():  # never overwrite a developer checkout
         status.update(state="off")
         return False

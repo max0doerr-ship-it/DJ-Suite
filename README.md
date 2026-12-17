@@ -28,10 +28,37 @@ stops, its window says so and reconnects by itself; fxbox and Segue are not affe
 started that is still loading (Segue reads the whole Serato library first) is never started a second time,
 however long it takes.
 
+## One app, one repo
+
+DJ Suite is its own project, and this repo (`DJ-Suite`) is the one home for all of it:
+
+| Folder | What | Version | Runs on its own with |
+|---|---|---|---|
+| (top) | the suite window: `djsuite.py`, `shell.html` | 0.3.0 | `DJ Suite.bat` |
+| `segue/` | Segue (live mix suggestions, set builder) | 1.6.3 | `python -m ai_dj` in `segue` |
+| `fxbox/` | fxbox (Serato FX and stems from the LPD8) | 4.32 | `fxbox hub.bat` in `fxbox` |
+| `queset/` | QueSet (phrase hotcues) | bug check 3 | `queset\run_queset.bat`, or `queset\dist\QueSet\QueSet.exe` once built |
+
+The suite starts and shows these copies. A copy it finds somewhere else (an older fxbox on the Desktop,
+a QueSet.exe you picked) is only used when DJ Suite's own copy isn't there. The first time DJ Suite's
+fxbox starts, it copies `settings.json` from the fxbox you used before; that old folder is left as it was.
+
+**Updates.** DJ Suite updates as one app. Segue's, fxbox's and QueSet's own updaters switch themselves
+off inside DJ Suite, so nothing is ever pulled in from the old `AI-DJ`, `fxbox` or `queset` repos. Those
+repos are left as they were and keep working for the stand-alone apps.
+
+**Releases.** When `main` gets a new `VERSION` in `djsuite.py`, GitHub Actions tests every part, builds
+QueSet.exe and publishes `DJ-Suite-windows.zip` (the whole `DJ Suite` folder). So merging a version bump
+into `main` is shipping. There's no one-click updater for the suite yet: download the new zip.
+
 Settings (picked folders, QueSet.exe, the autostart switch) and a log are in `%APPDATA%\DJ Suite`.
-Tests: `python -m pytest tests` (38 tests, standard library plus pytest).
 
-**Changes.** 0.2.0: heavy bug check, lighter on CPU, cleaner window (see the pull request). 0.1.1: bug check of the suite itself.
+**Tests** (all run on every pull request, Windows and Linux):
 
-Segue and fxbox live in their own repos (`AI-DJ`, `fxbox`). QueSet's code is in the `queset` folder here
-(it still runs on its own: `queset\run_queset.bat`, tests: `python -m pytest queset/tests`).
+- suite: `python -m pytest tests` (42 tests)
+- Segue: `cd segue` then `python -m unittest discover -s tests -t .` (259 tests)
+- fxbox: `cd fxbox` then `python tests.py` (54 tests)
+- QueSet: `cd queset` then `python -m pytest tests` (145 tests; needs its requirements and Tk)
+
+**Changes.** 0.3.0: Segue, fxbox and QueSet all live in this repo and ship as one DJ Suite download.
+0.2.0: heavy bug check, lighter on CPU, cleaner window. 0.1.1: bug check of the suite itself.
