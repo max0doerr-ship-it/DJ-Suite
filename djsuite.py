@@ -19,6 +19,7 @@ like fxbox does.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import socket
@@ -33,7 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 HERE = Path(__file__).resolve().parent
 PORT = 8770  # the suite's own page
 SEGUE_PORT = 8766  # Segue 1.6+ (Segue up to 1.5 used 8765, the same as fxbox)
@@ -46,6 +47,15 @@ LOG = APP_DIR / "djsuite.log"
 # well above a minute, or a minimised suite would stop itself mid-gig.
 NO_PING_QUIT = 180.0
 RECHECK_OTHER = 15.0  # seconds before asking again who an unknown program on a tool's port is
+RECHECK_KNOWN = 30.0  # seconds before making sure a tool's port still has that tool on it
+START_GRACE = 45.0  # seconds a tool the suite started may take to answer, if it can't be watched
+FIND_AGAIN = 30.0  # seconds before looking for a missing tool's folder again (disk work)
+PROGRAMS_EVERY = 4.0  # seconds between two looks at the list of running programs (Serato, QueSet)
+
+# Straight to this computer: a system or VPN proxy must never stand between the suite and the
+# tools (urllib would otherwise send 127.0.0.1 through a proxy set in Windows or HTTP_PROXY, and
+# fxbox and Segue would look like strangers). It also skips the proxy lookup on every request.
+_direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def log(msg: str) -> None:
@@ -181,7 +191,7 @@ def who(port: int, timeout: float = 0.8) -> str | None:
     Older Segue and fxbox have no /api/whoami, so their own pages give them away."""
     def get(path):
         req = urllib.request.Request(f"http://127.0.0.1:{port}{path}")
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _direct.open(req, timeout=timeout) as r:
             return json.loads(r.read(300_000) or b"{}")
 
     try:
@@ -190,20 +200,20 @@ def who(port: int, timeout: float = 0.8) -> str | None:
         return app if app in ("segue", "fxbox", "djsuite") else "other"
     except (urllib.error.HTTPError, ValueError):
         pass  # no /api/whoami, or not JSON: try the older pages
+    except http.client.HTTPException:
+        return "other"  # it answered, but not like a web page: not one of ours
     except OSError:
         return None  # nothing there, or it didn't answer in time
-    try:
-        d = get("/api/status")
-        if isinstance(d, dict) and ("running" in d or "starting" in d):
-            return "fxbox"
-    except (OSError, ValueError):
-        pass
-    try:
-        d = get("/api/state?mode=live")
-        if isinstance(d, dict) and "suggestions" in d:
-            return "segue"
-    except (OSError, ValueError):
-        pass
+    except Exception:
+        return "other"
+    for path, looks_like in (("/api/status", lambda d: "running" in d or "starting" in d),
+                             ("/api/state?mode=live", lambda d: "suggestions" in d)):
+        try:
+            d = get(path)
+            if isinstance(d, dict) and looks_like(d):
+                return "fxbox" if path == "/api/status" else "segue"
+        except Exception:
+            pass
     return "other"
 
 
@@ -216,23 +226,43 @@ def port_open(port: int, timeout: float = 0.25) -> bool:
         return False
 
 
+_TOOLHELP: tuple | None = None
+
+
+def _toolhelp():
+    """Windows' process list functions, set up once (not on every look)."""
+    global _TOOLHELP
+    if _TOOLHELP is None:
+        import ctypes
+        import ctypes.wintypes as wt
+
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
+                        ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wt.DWORD),
+                        ("cntThreads", wt.DWORD), ("th32ParentProcessID", wt.DWORD),
+                        ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD),
+                        ("szExeFile", ctypes.c_wchar * 260)]
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+        k32.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
+        k32.Process32FirstW.argtypes = k32.Process32NextW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        k32.Process32FirstW.restype = k32.Process32NextW.restype = wt.BOOL
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        _TOOLHELP = (k32, PROCESSENTRY32W)
+    return _TOOLHELP
+
+
 def running_programs() -> set[str]:
     """Lower-case names of the running .exe files (Windows; empty elsewhere)."""
     if os.name != "nt":
         return set()
+    try:
+        k32, PROCESSENTRY32W = _toolhelp()
+    except Exception as exc:
+        log(f"can't list programs: {exc}")
+        return set()
     import ctypes
-    import ctypes.wintypes as wt
-
-    class PROCESSENTRY32W(ctypes.Structure):
-        _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
-                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wt.DWORD),
-                    ("cntThreads", wt.DWORD), ("th32ParentProcessID", wt.DWORD),
-                    ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
-
-    k32 = ctypes.windll.kernel32
-    k32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
-    k32.Process32FirstW.argtypes = k32.Process32NextW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-    k32.CloseHandle.argtypes = [ctypes.c_void_p]
     snap = k32.CreateToolhelp32Snapshot(0x2, 0)
     if not snap or snap == ctypes.c_void_p(-1).value:
         return set()
@@ -282,33 +312,55 @@ class Suite:
         self.settings_file = settings_file or SETTINGS
         self.settings = load_settings(self.settings_file)
         self.ports = {"segue": segue_port, "fxbox": fxbox_port}
-        self.lock = threading.Lock()
+        self.lock = threading.Lock()  # one start at a time
+        self.probe = threading.Lock()  # one look at the ports at a time (two windows, or a poll and a click)
         self.starting: dict[str, float] = {}  # tool -> when the suite started it
         self.note: dict[str, str] = {}
         self.last_ping = time.time()
         self._queset: Path | None = None
         self._queset_looked = 0.0
+        self._queset_search: threading.Thread | None = None
         self._names: set[str] = set()
         self._names_at = 0.0
+        self._found: dict[str, tuple[float, Path | None]] = {}  # tool -> (when looked, folder)
+        self._picking = threading.Lock()  # one Find window at a time
         self.known: dict[int, str] = {}  # port -> who answered there last time
         self.known_at: dict[int, float] = {}
         self.procs: dict[str, subprocess.Popen] = {}  # tools the suite started, to spot an early crash
 
     # -- state
     def programs(self) -> set[str]:
-        if time.time() - self._names_at > 1.5:
+        if time.time() - self._names_at > PROGRAMS_EVERY:
             self._names, self._names_at = running_programs(), time.time()
         return self._names
 
     def queset_path(self, look: bool = False) -> Path | None:
         # Searching folders costs disk time: once at the start, then only when asked (Cues tab),
-        # at most every 10 minutes while it isn't found.
+        # at most every 10 minutes while it isn't found. The search runs on its own, so the
+        # window never waits for a slow disk or OneDrive.
         if self._queset and self._queset.is_file():
             return self._queset
         if self._queset_looked == 0 or (look and time.time() - self._queset_looked > 600):
             self._queset_looked = time.time()
-            self._queset = find_queset(self.settings)
+            if not (self._queset_search and self._queset_search.is_alive()):
+                self._queset_search = threading.Thread(target=self._look_for_queset, daemon=True)
+                self._queset_search.start()
         return self._queset
+
+    def _look_for_queset(self) -> None:
+        try:
+            self._queset = find_queset(self.settings)
+        except Exception as exc:  # a folder that vanished mid-search, and the like
+            log(f"looking for QueSet: {exc}")
+
+    def folder(self, name: str) -> Path | None:
+        """Where Segue or fxbox lives. Remembered for a while: a stopped tool's tab asks every
+        couple of seconds, and looking through the Desktop each time is wasted disk work."""
+        at, found = self._found.get(name, (0.0, None))
+        if time.time() - at > FIND_AGAIN or (found and not found.is_dir()):
+            found = find_segue(self.settings) if name == "segue" else find_fxbox(self.settings)
+            self._found[name] = (time.time(), found)
+        return found
 
     def who(self, port: int) -> str | None:
         """Who's on a port, asking only when something changed: a quick "is anything there"
@@ -318,19 +370,30 @@ class Suite:
             self.known.pop(port, None)
             return None
         k = self.known.get(port)
-        # Ask again about a stranger now and then: fxbox or Segue may have taken the port over
-        # between two looks (a quick restart), and "blocked" would otherwise stay forever.
-        if k is None or (k == "other" and time.time() - self.known_at.get(port, 0) > RECHECK_OTHER):
+        # Ask again now and then: fxbox or Segue may have taken a stranger's port over between
+        # two looks (a quick restart), and "blocked" would otherwise stay forever; or a tool
+        # crashed and something else grabbed its port before the next look.
+        age = time.time() - self.known_at.get(port, 0)
+        if k is None or age > (RECHECK_OTHER if k == "other" else RECHECK_KNOWN):
             w = who(port)
             if w is None:
                 # Something is listening but didn't answer in time (busy, or still starting up).
                 # Never call that "nothing there": the page would reload and Start would launch a
-                # second copy mid-gig.
+                # second copy mid-gig. A tool that was there stays "running" while it's busy.
                 return k or "busy"
             self.known[port], self.known_at[port] = w, time.time()
         return self.known[port]
 
+    def _alive(self, name: str) -> bool:
+        """A copy the suite started that is still running (loading, and not answering yet)."""
+        p = self.procs.get(name)
+        return p is not None and p.poll() is None
+
     def tool(self, name: str) -> dict:
+        with self.probe:
+            return self._tool(name)
+
+    def _tool(self, name: str) -> dict:
         port = self.ports[name]
         w = self.who(port)
         folder = ""
@@ -342,16 +405,24 @@ class Suite:
             state = "starting"  # something is on its port and hasn't answered yet
         elif w is not None:
             state = "blocked"  # another program sits on its port
-        elif time.time() - self.starting.get(name, 0) < 45 and not self._died(name):
+        elif self._alive(name):
+            # Still loading (Segue reads the whole Serato library before it opens its port,
+            # which can take minutes). Never "stopped" while it lives: Start would then launch a
+            # second copy, and a second Segue closes the first one when it's ready.
+            state = "starting"
+        elif time.time() - self.starting.get(name, 0) < START_GRACE and not self._died(name):
             state = "starting"
         else:
+            self._died(name)
             self.starting.pop(name, None)
-            found = find_segue(self.settings) if name == "segue" else find_fxbox(self.settings)
+            found = self.folder(name)
             folder = str(found) if found else ""
             state = "stopped" if found else "missing"
+        since = self.starting.get(name)
         return {"state": state, "port": port, "folder": folder,
                 "url": f"http://127.0.0.1:{port}/?embed=1", "note": self.note.get(name, ""),
-                "blocked_by": w if state == "blocked" else ""}
+                "blocked_by": w if state == "blocked" else "",
+                "starting_for": int(time.time() - since) if state == "starting" and since else 0}
 
     def _died(self, name: str) -> bool:
         """A tool the suite started that closed again before it answered: say so, with where to look."""
@@ -359,6 +430,7 @@ class Suite:
         if p is None or p.poll() is None:
             return False
         self.procs.pop(name, None)
+        self.starting.pop(name, None)
         self.note[name] = ("Segue closed right after starting. Its log, segue.log, is in Segue's folder."
                            if name == "segue" else
                            "fxbox closed right after starting. Double-click \"fxbox hub (show errors).bat\" "
@@ -373,7 +445,8 @@ class Suite:
             "app": "djsuite", "version": VERSION,
             "segue": self.tool("segue"),
             "fxbox": self.tool("fxbox"),
-            "queset": {"path": str(q) if q else "", "running": "queset.exe" in names},
+            "queset": {"path": str(q) if q else "", "running": "queset.exe" in names,
+                       "looking": bool(self._queset_search and self._queset_search.is_alive())},
             "serato": serato_open(names),
             "autostart": self.settings.get("autostart", True),
         }
@@ -384,18 +457,20 @@ class Suite:
         with self.lock:
             if port_open(self.ports[name]):  # anything at all on its port: never start a second copy
                 return self.tool(name)
+            if self._alive(name):  # the copy started before is still loading
+                return self.tool(name)
             if time.time() - self.starting.get(name, 0) < 15:
                 return self.tool(name)  # already on its way
             try:
+                self._found.pop(name, None)  # look again: it may have been moved or installed
+                folder = self.folder(name)
                 if name == "segue":
-                    folder = find_segue(self.settings)
                     if not folder:
                         self.note[name] = "Segue isn't installed in the usual place. Pick its folder."
                         return self.tool(name)
                     self.procs[name] = spawn([pythonw(), "-m", "ai_dj", "--headless", "--port", str(self.ports[name])],
                                              folder, {"SEGUE_NO_CONSOLE": "1"})
                 else:
-                    folder = find_fxbox(self.settings)
                     if not folder:
                         self.note[name] = "fxbox's folder wasn't found. Pick it."
                         return self.tool(name)
@@ -413,11 +488,16 @@ class Suite:
         if not self.settings.get("autostart", True):
             return
         for name in ("fxbox", "segue"):
-            self.start(name)  # start() leaves a tool that is already there alone
+            try:
+                self.start(name)  # start() leaves a tool that is already there alone
+            except Exception as exc:
+                log(f"autostart {name}: {exc}")
 
     def open_queset(self) -> dict:
         q = self.queset_path(look=True)
         if not q:
+            if self._queset_search and self._queset_search.is_alive():
+                return {"ok": False, "message": "Still looking for QueSet.exe. Try again in a moment."}
             return {"ok": False, "message": "QueSet.exe wasn't found. Press Find QueSet and pick it."}
         if "queset.exe" in self.programs():
             focus_window("QueSet")
@@ -432,32 +512,52 @@ class Suite:
 
     def pick(self, what: str) -> dict:
         """Let Max point to QueSet.exe, or Segue's or fxbox's folder, with Windows' own dialog."""
-        path = ask_path(what)
+        if what not in ("queset", "segue", "fxbox"):
+            return {"ok": False, "message": "Unknown"}
+        if not self._picking.acquire(blocking=False):
+            return {"ok": False, "message": "A Find window is already open (it may be behind this one)."}
+        try:
+            path = ask_path(what)
+        finally:
+            self._picking.release()
         if not path:
             return {"ok": False, "message": ""}
         p = Path(path)
         if what == "queset":
-            if p.name.lower() != "queset.exe":
+            if p.name.lower() != "queset.exe" or not p.is_file():
                 return {"ok": False, "message": "That isn't QueSet.exe."}
-            self.settings["queset_exe"] = str(p)
+            key = "queset_exe"
             self._queset = p
         elif what == "segue":
+            if not is_segue_dir(p) and is_segue_dir(p / "Segue"):
+                p = p / "Segue"  # picked the folder Segue is in: that's fine too
             if not is_segue_dir(p):
                 return {"ok": False, "message": "That folder doesn't have Segue in it (an ai_dj folder)."}
-            self.settings["segue_dir"] = str(p)
-        elif what == "fxbox":
+            key = "segue_dir"
+        else:
+            if not is_fxbox_dir(p) and is_fxbox_dir(p / "fxbox"):
+                p = p / "fxbox"
             if not is_fxbox_dir(p):
                 return {"ok": False, "message": "That folder doesn't have fxbox in it (hub.py)."}
-            self.settings["fxbox_dir"] = str(p)
-        else:
-            return {"ok": False, "message": "Unknown"}
+            key = "fxbox_dir"
+        self.settings[key] = str(p)
+        self._found.pop(what, None)
         self.note.pop(what, None)
-        save_settings(self.settings, self.settings_file)
+        try:
+            save_settings(self.settings, self.settings_file)
+        except OSError as exc:
+            log(f"saving settings: {exc}")
+            return {"ok": True, "message": f"Using {p} (couldn't save it for next time: {exc.strerror or exc})"}
         return {"ok": True, "message": f"Saved: {p}"}
 
-    def set_autostart(self, on: bool) -> None:
+    def set_autostart(self, on: bool) -> dict:
         self.settings["autostart"] = bool(on)
-        save_settings(self.settings, self.settings_file)
+        try:
+            save_settings(self.settings, self.settings_file)
+        except OSError as exc:
+            log(f"saving settings: {exc}")
+            return {"ok": False, "message": "Couldn't save that setting."}
+        return {"ok": True}
 
 
 def ask_path(what: str) -> str:
@@ -522,6 +622,11 @@ def make_handler(suite: Suite):
     icon = (HERE / "icon.ico").read_bytes() if (HERE / "icon.ico").is_file() else b""
 
     class H(BaseHTTPRequestHandler):
+        # Keep-alive: the window asks for the status every few seconds over one connection,
+        # instead of a new connection (and a new thread) each time.
+        protocol_version = "HTTP/1.1"
+        timeout = 60  # an idle connection is let go after a minute
+
         def log_message(self, *a):
             pass
 
@@ -530,9 +635,27 @@ def make_handler(suite: Suite):
                 body = json.dumps(body).encode()
             self.send_response(code)
             self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(body)
+
+        def _safely(self, route) -> None:
+            """Any surprise inside the suite becomes an answer the page can show, never a
+            dropped connection (which the page would read as "the suite stopped")."""
+            try:
+                route()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                self.close_connection = True  # the window went away mid-answer
+            except Exception as exc:
+                log(f"{self.command} {self.path}: {type(exc).__name__}: {exc}")
+                self.close_connection = True
+                try:
+                    self._send(500, {"ok": False, "error": "internal",
+                                     "message": f"Something went wrong in the suite: {exc}"})
+                except OSError:
+                    pass
 
         def _local(self) -> bool:
             """Only this computer's own pages (a web page pointing its name at 127.0.0.1 can't)."""
@@ -540,6 +663,12 @@ def make_handler(suite: Suite):
             return host in ("127.0.0.1", "localhost", "::1")
 
         def do_GET(self):
+            self._safely(self._get)
+
+        def do_POST(self):
+            self._safely(self._post)
+
+        def _get(self):
             if not self._local():
                 return self._send(403, {"error": "forbidden"})
             p = urlparse(self.path).path
@@ -554,13 +683,20 @@ def make_handler(suite: Suite):
                 return self._send(200, suite.status(look_for_queset="cues=1" in (urlparse(self.path).query or "")))
             return self._send(404, {"error": "not found"})
 
-        def do_POST(self):
+        def _post(self):
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = -1
+            if not 0 <= n <= 10_000:  # read nothing we can't account for: the connection closes
+                self.close_connection = True
+                return self._send(400, {"error": "bad length"})
+            raw = self.rfile.read(n)  # always read it, so a kept-alive connection stays in step
             # JSON only: a plain web form from some site can't send that to us
             if not self._local() or "application/json" not in (self.headers.get("Content-Type") or ""):
                 return self._send(403, {"error": "forbidden"})
             try:
-                n = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(min(n, 10_000)) or b"{}")
+                body = json.loads(raw or b"{}")
             except ValueError:
                 return self._send(400, {"error": "bad json"})
             if not isinstance(body, dict):
@@ -574,8 +710,7 @@ def make_handler(suite: Suite):
             if p == "/api/pick" and tool in ("queset", "segue", "fxbox"):
                 return self._send(200, suite.pick(tool))
             if p == "/api/autostart":
-                suite.set_autostart(bool(body.get("on")))
-                return self._send(200, {"ok": True})
+                return self._send(200, suite.set_autostart(bool(body.get("on"))))
             return self._send(404, {"error": "not found"})
 
     return H
@@ -612,6 +747,27 @@ class _Server(ThreadingHTTPServer):
         super().server_bind()
 
 
+def window_gone(suite: Suite, now: float, last_tick: float) -> bool:
+    """Has the window stopped asking? A long gap since the last look means the computer slept
+    (lid closed) or the clock jumped: the window hasn't had a chance to ask yet, so that silence
+    isn't taken for a closed window."""
+    if now - last_tick > 20:
+        suite.last_ping = now
+    return now - suite.last_ping > NO_PING_QUIT
+
+
+def _cant_start(msg: str) -> int:
+    """Say why the suite didn't open. With pythonw there's no console, so a box on screen."""
+    log(msg)
+    if os.name == "nt" and not os.environ.get("DJSUITE_NO_POPUP"):
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, msg, "DJ Suite", 0x30 | 0x40000)  # warning, on top
+        except Exception:
+            pass
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="DJ Suite: Segue, fxbox and QueSet in one window")
     ap.add_argument("--port", type=int, default=PORT)
@@ -620,18 +776,24 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     url = f"http://127.0.0.1:{a.port}/"
 
-    w = who(a.port)
+    w = who(a.port, timeout=3)
     if w == "djsuite":  # already running: just show it
         if not a.no_window:
             open_window(url)
         return 0
     if w is not None:
-        log(f"port {a.port} is in use by another program")
-        return 1
+        return _cant_start(f"Another program is using port {a.port}, so DJ Suite can't open. "
+                           "fxbox and Segue are not affected.")
 
     suite = Suite()
-    srv = _Server(("127.0.0.1", a.port), make_handler(suite))
-    srv.daemon_threads = True
+    try:
+        srv = _Server(("127.0.0.1", a.port), make_handler(suite))
+    except OSError as exc:
+        if who(a.port, timeout=3) == "djsuite":  # opened twice at the same moment: show the other one
+            if not a.no_window:
+                open_window(url)
+            return 0
+        return _cant_start(f"DJ Suite couldn't open port {a.port} ({exc}). fxbox and Segue are not affected.")
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     log(f"DJ Suite {VERSION} at {url}")
     if not a.no_autostart:
@@ -640,10 +802,14 @@ def main(argv: list[str] | None = None) -> int:
         open_window(url)
     suite.last_ping = time.time() + 30  # give the window time to open
     try:
+        tick = time.time()
         while True:
             time.sleep(2)
+            now = time.time()
+            gone = window_gone(suite, now, tick)
+            tick = now
             # The window is gone: the suite's page stops. Segue and fxbox keep running.
-            if not a.no_window and time.time() - suite.last_ping > NO_PING_QUIT:
+            if not a.no_window and gone:
                 log("window closed: stopping the suite (Segue and fxbox keep running)")
                 break
     except KeyboardInterrupt:
