@@ -7,130 +7,197 @@
 <link rel="icon" href="/icon.ico">
 <style>
   :root {
-    --bg: #111214; --panel: #1A1A1D; --panel-2: #222226; --line: #2C2C31; --text: #F2F2F4; --text-2: #A1A1A8; --text-3: #6E6E76;
-    --accent: #0A84FF; --accent-2: #3395FF; --ok: #30D158; --warn: #FFD60A; --bad: #FF453A;
+    --bg: #0B0B0E; --panel: #131317; --panel-2: #1C1C22; --line: rgba(255, 255, 255, .07); --line-2: rgba(255, 255, 255, .12);
+    --text: #F4F4F6; --text-2: #A6A6AF; --text-3: #6C6C76;
+    --live: #2E8BFF; --sets: #B45CFF; --fx: #FF6A2B; --cues: #2FD67B;
+    --ok: #30D158; --warn: #FFD60A; --bad: #FF453A;
+    --tab: var(--live);
     --spring: cubic-bezier(.2, .9, .25, 1.15);
   }
+  body[data-tab="sets"] { --tab: var(--sets); }
+  body[data-tab="fx"] { --tab: var(--fx); }
+  body[data-tab="cues"] { --tab: var(--cues); }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
   body { display: flex; flex-direction: column; }
   button { font: inherit; color: inherit; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--tab); outline-offset: 2px; }
+  svg { display: block; }
 
-  /* ---- top bar */
-  .top { height: 48px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 12px 0 14px;
-    background: var(--panel); border-bottom: 1px solid var(--line); user-select: none; }
-  .brand { font-weight: 650; letter-spacing: .2px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-  .brand .mark { width: 18px; height: 18px; border-radius: 6px; flex: none;
-    background: conic-gradient(from 200deg, #0A84FF, #BF5AF2, #FF375F, #FFD60A, #30D158, #0A84FF); }
-  .brand .ver { color: var(--text-3); font-weight: 500; font-size: 11px; }
-  .tabs { position: relative; display: flex; gap: 2px; background: #0D0D0F; padding: 3px; border-radius: 10px; }
-  .tab { position: relative; z-index: 1; border: 0; background: none; color: var(--text-2); font-weight: 600;
-    padding: 6px 14px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 7px; }
+  /* ---- top bar: dark glass, with a thin line in the open tab's color */
+  .top { position: relative; height: 54px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 14px 0 16px;
+    background: linear-gradient(180deg, #17171C, #111115); user-select: none; z-index: 2; }
+  .top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--tab) 30%, var(--tab) 70%, transparent); opacity: .4; transition: background .4s; }
+  .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .brand .mark { position: relative; width: 26px; height: 26px; border-radius: 8px; flex: none;
+    background: conic-gradient(from 210deg, var(--live), var(--sets), #FF375F, var(--fx), #FFD60A, var(--cues), var(--live));
+    }
+  .brand .mark::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #111115;
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .85); }
+  .brand .name { font-weight: 700; font-size: 14px; letter-spacing: .2px; }
+  .brand .ver { color: var(--text-3); font-weight: 600; font-size: 10px; letter-spacing: .4px; padding: 2px 6px;
+    border: 1px solid var(--line-2); border-radius: 6px; }
+
+  .tabs { position: relative; display: flex; gap: 2px; background: rgba(0, 0, 0, .45); padding: 4px; border-radius: 12px;
+    border: 1px solid var(--line); }
+  .tab { --c: var(--live); position: relative; z-index: 1; border: 0; background: none; color: var(--text-2); font-weight: 650;
+    padding: 7px 14px 7px 11px; border-radius: 9px; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: color .2s; }
+  .tab[data-tab="sets"] { --c: var(--sets); } .tab[data-tab="fx"] { --c: var(--fx); } .tab[data-tab="cues"] { --c: var(--cues); }
+  .tab .ico { width: 16px; height: 16px; color: var(--text-3); transition: color .2s, filter .2s; }
   .tab:hover { color: var(--text); }
-  .tab[aria-selected="true"] { color: var(--text); }
-  .tab kbd { font-family: inherit; font-size: 10px; line-height: 1; color: var(--text-3); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
-  .ink { position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 8px; background: #2C2C31;
-    transition: transform .28s var(--spring), width .28s var(--spring); }
+  .tab:hover .ico { color: var(--c); }
+  .tab[aria-selected="true"] { color: #fff; }
+  .tab[aria-selected="true"] .ico { color: var(--c); }
+  .tab kbd { font-family: inherit; font-size: 10px; line-height: 1; color: var(--text-3); border: 1px solid var(--line-2);
+    border-radius: 4px; padding: 2px 4px; margin-left: 2px; }
+  .ink { position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: 9px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--tab) 18%, #26262C), color-mix(in srgb, var(--tab) 8%, #1E1E23));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tab) 35%, transparent);
+    transition: transform .32s var(--spring), width .32s var(--spring), background .3s, box-shadow .3s; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); flex: none; }
-  .dot.running { background: var(--ok); box-shadow: 0 0 6px rgba(48, 209, 88, .55); }
+  .tab .dot { position: absolute; top: 5px; left: 22px; width: 6px; height: 6px; box-shadow: 0 0 0 2px #0F0F12; }
+  .dot.running { background: var(--ok); }
   .dot.starting { background: var(--warn); animation: pulse 1s ease-in-out infinite alternate; }
   .dot.stopped, .dot.missing, .dot.blocked { background: var(--bad); }
   @keyframes pulse { to { opacity: .35; } }
   .spacer { flex: 1; min-width: 0; }
-  .chip { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; padding: 4px 10px;
-    border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; }
-  .toggle { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .chip { display: flex; align-items: center; gap: 7px; color: var(--text-2); font-size: 12px; font-weight: 600; padding: 5px 11px 5px 9px;
+    background: rgba(255, 255, 255, .03); border: 1px solid var(--line-2); border-radius: 999px; white-space: nowrap; transition: border-color .3s, color .3s; }
+  .chip.on { color: var(--text); border-color: rgba(48, 209, 88, .45); background: rgba(48, 209, 88, .08); }
+  .chip .ico { width: 14px; height: 14px; }
+  .toggle { display: flex; align-items: center; gap: 9px; color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .toggle input { position: absolute; opacity: 0; pointer-events: none; }
-  .toggle .track { width: 30px; height: 18px; border-radius: 9px; background: #3A3A3F; position: relative; transition: background .18s; flex: none; }
-  .toggle .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
-    background: #fff; transition: transform .2s var(--spring); }
-  .toggle input:checked + .track { background: var(--accent); }
-  .toggle input:checked + .track::after { transform: translateX(12px); }
-  .toggle input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
-  @media (max-width: 860px) { .toggle .words, .tab kbd, .brand .ver { display: none; } }
-  @media (max-width: 640px) { .brand .name { display: none; } .tab { padding: 6px 10px; } }
+  .toggle .track { width: 32px; height: 19px; border-radius: 10px; background: #34343A; position: relative; transition: background .2s, box-shadow .2s; flex: none; }
+  .toggle .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); transition: transform .22s var(--spring); }
+  .toggle input:checked + .track { background: var(--tab); }
+  .toggle input:checked + .track::after { transform: translateX(13px); }
+  .toggle input:focus-visible + .track { outline: 2px solid var(--tab); outline-offset: 2px; }
+  @media (max-width: 900px) { .toggle .words, .tab kbd, .brand .ver { display: none; } }
+  @media (max-width: 660px) { .brand .name { display: none; } .tab { padding: 7px 10px 7px 9px; } .chip span:last-child { display: none; } }
 
   /* ---- the Serato warning: a strip under the bar, never on top of the tools' buttons */
-  .warnbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 14px; font-size: 12px;
-    background: #2E2500; color: #FFE58A; border-bottom: 1px solid #5A4800; }
+  .warnbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 9px 16px; font-size: 12px;
+    background: linear-gradient(90deg, #3A2C00, #241C00); color: #FFE58A; border-bottom: 1px solid #5A4800; }
   .warnbar[hidden] { display: none; }
   .warnbar b { color: #FFF1B8; }
+  .warnbar .ico { width: 16px; height: 16px; flex: none; color: var(--warn); }
 
   /* ---- the tools */
   .stage { position: relative; flex: 1; min-height: 0; }
   .view { position: absolute; inset: 0; display: none; }
   .view.on { display: block; }
-  iframe { width: 100%; height: 100%; border: 0; background: var(--bg); display: block; opacity: 0; transition: opacity .2s ease; }
+  iframe { width: 100%; height: 100%; border: 0; background: var(--bg); display: block; opacity: 0; transition: opacity .25s ease; }
   iframe.ready { opacity: 1; }
-  .cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 20px; overflow: auto; }
+  /* The covers: a still glow in the tool's color (nothing moves, so it costs nothing while it waits) */
+  .cover { --c: var(--live); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; overflow: auto;
+    background:
+      radial-gradient(60% 55% at 50% 40%, color-mix(in srgb, var(--c) 9%, transparent), transparent 70%),
+      var(--bg); }
+  [data-view="segue"] .cover { --c: var(--tab); }
+  [data-view="fx"] .cover { --c: var(--fx); }
+  [data-view="cues"] .cover { --c: var(--cues); }
   .cover[hidden] { display: none; }
-  .card { width: min(540px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 26px 28px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
-  .card .head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-  .card h2 { margin: 0; font-size: 18px; }
-  .badge { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--panel-2); color: var(--text-2); }
-  .badge.starting { color: var(--warn); }
-  .badge.stopped, .badge.missing, .badge.blocked { color: var(--bad); }
-  .card p { margin: 0 0 16px; color: var(--text-2); }
+  .card { position: relative; width: min(560px, 100%); padding: 30px 32px 28px; border-radius: 20px;
+    background: linear-gradient(180deg, rgba(30, 30, 36, .92), rgba(19, 19, 23, .92));
+    border: 1px solid var(--line-2); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .7), 0 0 0 1px rgba(0, 0, 0, .4); }
+  .card::before { content: ""; position: absolute; left: 24px; right: 24px; top: -1px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--c, var(--tab)), transparent); opacity: .6; }
+  .card .head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+  .logo { width: 46px; height: 46px; border-radius: 14px; flex: none; display: grid; place-items: center; color: #fff;
+    background: linear-gradient(145deg, var(--c), color-mix(in srgb, var(--c) 45%, #000));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+  .logo .ico { width: 24px; height: 24px; }
+  .card h2 { margin: 0; font-size: 20px; font-weight: 750; letter-spacing: .2px; }
+  .card .sub { color: var(--text-3); font-size: 12px; margin-top: 1px; }
+  .badge { margin-left: auto; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; letter-spacing: .3px;
+    background: var(--panel-2); color: var(--text-2); border: 1px solid var(--line-2); display: inline-flex; align-items: center; gap: 6px; }
+  .badge:empty { display: none; }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .badge.running, .badge.ready { color: var(--ok); border-color: rgba(48, 209, 88, .35); background: rgba(48, 209, 88, .08); }
+  .badge.starting { color: var(--warn); border-color: rgba(255, 214, 10, .35); background: rgba(255, 214, 10, .07); }
+  .badge.stopped, .badge.missing, .badge.blocked { color: #FF6961; border-color: rgba(255, 69, 58, .35); background: rgba(255, 69, 58, .08); }
+  .card p { margin: 0 0 20px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
   .card .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  .btn { border: 0; border-radius: 9px; padding: 9px 16px; font-weight: 600; cursor: pointer;
-    background: #2C2C31; color: var(--text); transition: transform .12s, background .15s; display: inline-flex; align-items: center; gap: 8px; }
-  .btn:hover { background: #3A3A3F; }
+  .btn { border: 1px solid var(--line-2); border-radius: 11px; padding: 10px 18px; font-weight: 650; cursor: pointer;
+    background: rgba(255, 255, 255, .05); color: var(--text); transition: transform .12s, background .15s, box-shadow .2s, filter .15s;
+    display: inline-flex; align-items: center; gap: 8px; }
+  .btn:hover { background: rgba(255, 255, 255, .1); }
   .btn:active { transform: scale(.97); }
-  .btn.main { background: var(--accent); color: #fff; }
-  .btn.main:hover { background: var(--accent-2); }
-  .btn[disabled] { opacity: .5; cursor: default; transform: none; }
+  .btn .ico { width: 15px; height: 15px; }
+  .btn.main { border-color: transparent; color: #fff;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--c, var(--tab)) 88%, #fff), var(--c, var(--tab)));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+  .btn.main:hover { filter: brightness(1.08); }
+  .btn[disabled] { opacity: .55; cursor: default; transform: none; filter: none; }
   .btn[hidden] { display: none; }
-  .spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); border-top-color: #fff;
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); border-top-color: #fff;
     animation: spin .8s linear infinite; flex: none; }
   .spin[hidden] { display: none; }
+  .spin:not([hidden]) + .ico { display: none; }
   @keyframes spin { to { transform: rotate(1turn); } }
-  .note { margin-top: 12px; font-size: 12px; color: var(--warn); }
+  .note { margin-top: 14px; font-size: 12px; color: var(--warn); }
   .note:empty { display: none; }
   .note.ok { color: var(--ok); }
-  .hint { margin-top: 12px; font-size: 12px; color: var(--text-3); }
+  .hint { margin-top: 14px; font-size: 12px; color: var(--text-3); }
   .hint:empty { display: none; }
-  .path { font: 11px/1.4 Consolas, monospace; color: var(--text-3); word-break: break-all; margin-top: 12px; }
-  .tips { margin: 16px 0 0; padding: 0 0 0 18px; color: var(--text-2); }
-  .tips li { margin: 4px 0; }
+  .path { font: 11px/1.4 "Cascadia Mono", Consolas, monospace; color: var(--text-3); word-break: break-all; margin-top: 14px;
+    padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); }
+  .tips { margin: 18px 0 0; padding: 0; list-style: none; color: var(--text-2); display: grid; gap: 8px; }
+  .tips li { display: flex; gap: 10px; align-items: flex-start; }
+  .tips li::before { content: ""; flex: none; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--c); }
 
   /* ---- the suite itself stopped (the tools keep running) */
-  .offline { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
-    background: rgba(10, 10, 12, .82); backdrop-filter: blur(4px); }
+  .offline { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 24px;
+    background: rgba(8, 8, 10, .78); backdrop-filter: blur(6px); }
+  .offline .card { --c: var(--warn); }
   .offline[hidden] { display: none; }
 
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 </style>
+
 </head>
-<body>
+<body data-tab="live">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-live" viewBox="0 0 24 24"><path d="M2 12h3l2.5-6 4 13 3.5-10 2 3H22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sets" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h8"/><circle cx="4" cy="6" r="1.3" fill="currentColor"/><circle cx="4" cy="12" r="1.3" fill="currentColor"/><circle cx="4" cy="18" r="1.3" fill="currentColor"/></g></symbol>
+  <symbol id="i-fx" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><path d="M12 12 16.5 7.5"/><path d="M12 1.5v1.8M22.5 12h-1.8M1.5 12h1.8M4.6 4.6l1.3 1.3M19.4 4.6l-1.3 1.3"/></g></symbol>
+  <symbol id="i-cues" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2.5 4L16 12H5"/></g></symbol>
+  <symbol id="i-deck" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 3a9 9 0 0 1 9 9" stroke-linecap="round" opacity=".5"/></g></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></g></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></g></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></g></symbol>
+</svg>
 <div class="top">
   <div class="brand" id="brand" title="DJ Suite"><span class="mark"></span><span class="name">DJ Suite</span><span class="ver" id="ver"></span></div>
   <div class="tabs" id="tabs" role="tablist" aria-label="Tools">
     <span class="ink" id="ink"></span>
-    <button class="tab" role="tab" data-tab="live" title="Segue: what mixes well next (Ctrl+1)"><span class="dot" data-dot="segue"></span>Live<kbd>1</kbd></button>
-    <button class="tab" role="tab" data-tab="sets" title="Segue: play a set you made (Ctrl+2)"><span class="dot" data-dot="segue"></span>Sets<kbd>2</kbd></button>
-    <button class="tab" role="tab" data-tab="fx" title="fxbox: effects and stems from the LPD8 (Ctrl+3)"><span class="dot" data-dot="fxbox"></span>FX<kbd>3</kbd></button>
-    <button class="tab" role="tab" data-tab="cues" title="QueSet: phrase hotcues (Ctrl+4)"><span class="dot" data-dot="queset"></span>Cues<kbd>4</kbd></button>
+    <button class="tab" role="tab" data-tab="live" title="Segue: what mixes well next (Ctrl+1)"><svg class="ico"><use href="#i-live"/></svg><span class="dot" data-dot="segue"></span>Live<kbd>1</kbd></button>
+    <button class="tab" role="tab" data-tab="sets" title="Segue: play a set you made (Ctrl+2)"><svg class="ico"><use href="#i-sets"/></svg><span class="dot" data-dot="segue"></span>Sets<kbd>2</kbd></button>
+    <button class="tab" role="tab" data-tab="fx" title="fxbox: effects and stems from the LPD8 (Ctrl+3)"><svg class="ico"><use href="#i-fx"/></svg><span class="dot" data-dot="fxbox"></span>FX<kbd>3</kbd></button>
+    <button class="tab" role="tab" data-tab="cues" title="QueSet: phrase hotcues (Ctrl+4)"><svg class="ico"><use href="#i-cues"/></svg><span class="dot" data-dot="queset"></span>Cues<kbd>4</kbd></button>
   </div>
   <div class="spacer"></div>
   <label class="toggle" title="Start fxbox and Segue when the suite opens, if they aren't running. The suite never stops them.">
     <input type="checkbox" id="autostart"><span class="track"></span><span class="words">Start tools with the suite</span>
   </label>
-  <div class="chip" title="Serato DJ Pro"><span class="dot" id="serato-dot"></span><span id="serato-text">Serato</span></div>
+  <div class="chip" id="serato-chip" title="Serato DJ Pro"><svg class="ico"><use href="#i-deck"/></svg><span class="dot" id="serato-dot"></span><span id="serato-text">Serato</span></div>
 </div>
-<div class="warnbar" id="warn" role="status" hidden></div>
+<div class="warnbar" id="warn" role="status" hidden><svg class="ico"><use href="#i-warn"/></svg><span id="warn-text"></span></div>
 
 <div class="stage">
   <div class="view" data-view="segue" role="tabpanel">
     <iframe id="segue-frame" title="Segue"></iframe>
     <div class="cover" id="segue-cover"><div class="card">
-      <div class="head"><h2>Segue</h2><span class="badge" id="segue-badge"></span></div>
+      <div class="head"><span class="logo"><svg class="ico"><use href="#i-live"/></svg></span><div><h2>Segue</h2><div class="sub">Live mix suggestions and sets</div></div><span class="badge" id="segue-badge"></span></div>
       <p id="segue-p">Checking…</p>
       <div class="row">
-        <button class="btn main" id="segue-start"><span class="spin" hidden></span><span class="label">Start Segue</span></button>
-        <button class="btn" id="segue-pick" hidden>Find Segue's folder</button>
+        <button class="btn main" id="segue-start"><span class="spin" hidden></span><svg class="ico"><use href="#i-play"/></svg><span class="label">Start Segue</span></button>
+        <button class="btn" id="segue-pick" hidden><svg class="ico"><use href="#i-folder"/></svg>Find Segue's folder</button>
       </div>
       <div class="hint" id="segue-hint"></div>
       <div class="note" id="segue-note"></div>
@@ -139,11 +206,11 @@
   <div class="view" data-view="fx" role="tabpanel">
     <iframe id="fxbox-frame" title="fxbox"></iframe>
     <div class="cover" id="fxbox-cover"><div class="card">
-      <div class="head"><h2>fxbox</h2><span class="badge" id="fxbox-badge"></span></div>
+      <div class="head"><span class="logo"><svg class="ico"><use href="#i-fx"/></svg></span><div><h2>fxbox</h2><div class="sub">Serato effects and stems from the LPD8</div></div><span class="badge" id="fxbox-badge"></span></div>
       <p id="fxbox-p">Checking…</p>
       <div class="row">
-        <button class="btn main" id="fxbox-start"><span class="spin" hidden></span><span class="label">Start fxbox</span></button>
-        <button class="btn" id="fxbox-pick" hidden>Find fxbox's folder</button>
+        <button class="btn main" id="fxbox-start"><span class="spin" hidden></span><svg class="ico"><use href="#i-play"/></svg><span class="label">Start fxbox</span></button>
+        <button class="btn" id="fxbox-pick" hidden><svg class="ico"><use href="#i-folder"/></svg>Find fxbox's folder</button>
       </div>
       <div class="hint" id="fxbox-hint"></div>
       <div class="note" id="fxbox-note"></div>
@@ -151,9 +218,9 @@
   </div>
   <div class="view" data-view="cues" role="tabpanel">
     <div class="cover"><div class="card">
-      <div class="head"><h2>QueSet</h2><span class="badge" id="queset-badge"></span></div>
+      <div class="head"><span class="logo"><svg class="ico"><use href="#i-cues"/></svg></span><div><h2>QueSet</h2><div class="sub">Phrase hotcues for Serato</div></div><span class="badge" id="queset-badge"></span></div>
       <p>Finds the phrases in your tracks and writes named, colored hotcues for Serato. It opens in its own window for now; it becomes a proper tab here later.</p>
-      <div class="row"><button class="btn main" id="queset-open">Open QueSet</button><button class="btn" id="queset-pick">Find QueSet</button></div>
+      <div class="row"><button class="btn main" id="queset-open"><svg class="ico"><use href="#i-open"/></svg><span class="label">Open QueSet</span></button><button class="btn" id="queset-pick"><svg class="ico"><use href="#i-folder"/></svg>Find QueSet</button></div>
       <div class="path" id="queset-path"></div>
       <ul class="tips">
         <li>Cues are written into the files. If Serato is open, QueSet waits and writes them as soon as Serato closes.</li>
@@ -165,7 +232,7 @@
 </div>
 
 <div class="offline" id="offline" hidden><div class="card" role="alert">
-  <div class="head"><h2>DJ Suite stopped</h2></div>
+  <div class="head"><span class="logo"><svg class="ico"><use href="#i-plug"/></svg></span><div><h2>DJ Suite stopped</h2><div class="sub">Your tools are still running</div></div></div>
   <p>fxbox and Segue keep running on their own; nothing you're playing is affected. Double-click <b>DJ Suite</b> to open it again. This window reconnects by itself when it's back.</p>
 </div></div>
 
@@ -215,6 +282,7 @@ function moveInk() {
 function show(t, fromSegue) {
   if (!TABS.includes(t)) return;
   tab = t;
+  document.body.dataset.tab = t;
   try { localStorage.setItem("suite-tab", t); } catch (e) { /* private mode or full: just don't remember */ }
   document.querySelectorAll(".tab").forEach(b => {
     const on = b.dataset.tab === t;
@@ -292,7 +360,7 @@ function paintTool(name, t) {
       frame.src = t.url;
     }
     setFlag(cover, "hidden", !!loaded[name]);  // until the page is there, the cover says it's coming
-    if (!loaded[name]) { setText($(`#${name}-p`), `${NAMES[name]} is running. Its page loads when you open this tab.`); setText($(`#${name}-badge`), BADGE.running); setClass($(`#${name}-badge`), "badge"); }
+    if (!loaded[name]) { setText($(`#${name}-p`), `${NAMES[name]} is running. Its page loads when you open this tab.`); setText($(`#${name}-badge`), BADGE.running); setClass($(`#${name}-badge`), "badge running"); }
     return;
   }
   if (loaded[name]) unload(name, frame);  // it stopped: come back fresh when it's up
@@ -327,16 +395,17 @@ function paint(s) {
   const qState = q.running ? "running" : q.path ? "" : q.looking ? "starting" : "missing";
   document.querySelectorAll('[data-dot="queset"]').forEach(d => setClass(d, "dot " + qState));
   setText($("#queset-badge"), q.running ? "Open" : q.path ? "Ready" : q.looking ? "Looking…" : "Not found");
-  setClass($("#queset-badge"), "badge " + (q.running ? "" : q.path ? "" : q.looking ? "starting" : "missing"));
+  setClass($("#queset-badge"), "badge " + (q.running ? "running" : q.path ? "ready" : q.looking ? "starting" : "missing"));
   setText($("#queset-path"), q.path || (q.looking ? "Looking for QueSet.exe…" : "QueSet.exe not found yet"));
-  setText($("#queset-open"), q.running ? "Show QueSet" : "Open QueSet");
+  setText($("#queset-open .label"), q.running ? "Show QueSet" : "Open QueSet");
   setClass($("#serato-dot"), "dot " + (s.serato ? "running" : ""));
   setText($("#serato-text"), s.serato ? "Serato open" : "Serato closed");
+  setClass($("#serato-chip"), "chip" + (s.serato ? " on" : ""));
   if (document.activeElement !== $("#autostart")) setFlag($("#autostart"), "checked", !!s.autostart);
   // Serato only looks for MIDI ports when it starts, so fxbox has to be running first.
   const w = $("#warn"), warn = s.serato && s.fxbox.state !== "running";
   setFlag(w, "hidden", !warn);
-  if (warn) w.innerHTML = s.fxbox.state === "starting"
+  if (warn) $("#warn-text").innerHTML = s.fxbox.state === "starting"
     ? "<b>fxbox is starting while Serato is open.</b>&nbsp;Serato only sees fxbox's MIDI port if fxbox was running first: restart Serato once fxbox is up."
     : "<b>fxbox isn't running.</b>&nbsp;Serato only sees fxbox's MIDI port if fxbox starts first. Start fxbox, then restart Serato.";
 }
