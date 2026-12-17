@@ -1,0 +1,1007 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Segue Sets">
+<link rel="icon" href="/icon.ico">
+<title>Segue Sets</title>
+<style>
+  /* Set builder: plan a set from the tracks you've played in Serato, then play it from
+     Segue's Sets tab. Same look as the panel: violet accent, Bahnschrift numbers. */
+  :root {
+    --bg: #f4f4f6; --card: #ffffff; --card-2: #f0f0f3; --text: #18181b; --text-2: #63636b; --text-3: #9d9da6;
+    --sep: rgba(24,24,40,.10); --accent: #6c4dff; --accent-ink: #ffffff; --accent-soft: rgba(108,77,255,.11);
+    --good: #1f9d55; --ok: #b58105; --bad: #d93d42;
+    --num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0B0B0E; --card: #131317; --card-2: #1C1C22; --text: #F4F4F6; --text-2: #A6A6AF; --text-3: #8A8A93;
+      --sep: rgba(255,255,255,.08); --accent: #A78BFA; --accent-ink: #0c0c0e; --accent-soft: rgba(157,134,255,.16);
+      --good: #30D158; --ok: #FFD60A; --bad: #FF453A; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0B0B0E; --card: #131317; --card-2: #1C1C22; --text: #F4F4F6; --text-2: #A6A6AF; --text-3: #8A8A93;
+    --sep: rgba(255,255,255,.08); --accent: #A78BFA; --accent-ink: #0c0c0e; --accent-soft: rgba(157,134,255,.16);
+    --good: #30D158; --ok: #FFD60A; --bad: #FF453A; color-scheme: dark;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+         -webkit-font-smoothing: antialiased; display: flex; flex-direction: column; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  header { flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--sep); }
+  .mark { width: 20px; height: 20px; border-radius: 50%; flex: none;
+          background: conic-gradient(from 25deg, hsl(85 80% 58%), hsl(150 80% 58%), hsl(210 80% 58%), hsl(270 80% 58%), hsl(330 80% 58%), hsl(30 80% 58%), hsl(55 80% 58%) 300deg, transparent 0);
+          -webkit-mask: radial-gradient(circle, transparent 5px, #000 5.5px); mask: radial-gradient(circle, transparent 5px, #000 5.5px); }
+  header h1 { font-family: var(--num); font-size: 18px; font-weight: 700; letter-spacing: .02em; }
+  header h1 span { color: var(--text-2); font-weight: 400; }
+  .source { margin-left: auto; color: var(--text-2); font-size: 12.5px; text-align: right; min-width: 0; }
+  .btn { border: 1px solid var(--sep); background: var(--card); border-radius: 8px; padding: 7px 12px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+  .btn:hover { background: var(--card-2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pane { min-height: 0; display: flex; flex-direction: column; }
+  .pane + .pane { border-left: 1px solid var(--sep); }
+  .pane-head { flex: none; padding: 14px 20px 10px; display: grid; gap: 10px; }
+  .pane-head h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--text-2); font-weight: 700;
+                  display: flex; justify-content: space-between; align-items: baseline; }
+  .pane-head h2 b { font-family: var(--num); color: var(--text-3); letter-spacing: 0; }
+  .scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 20px; --gutter: 20px; }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .search { flex: 1; min-width: 140px; border: 1px solid var(--sep); background: var(--card); border-radius: 8px; padding: 7px 10px; outline: none; }
+  .search:focus, .name:focus, select:focus { border-color: var(--accent); }
+  select { border: 1px solid var(--sep); background: var(--card); border-radius: 8px; padding: 7px 8px; outline: none; }
+  .chip { border: 1px solid var(--sep); background: transparent; border-radius: 6px; padding: 6px 10px; font-size: 12.5px; color: var(--text-2); }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+  .list { display: grid; gap: 3px; }
+  .row { position: relative; display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 8px; padding: 7px 8px 7px 13px; overflow: hidden; }
+  .row::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: hsl(var(--hue) 75% 55%); }
+  .row.in-set { opacity: .45; }
+  .key { flex: none; width: 40px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: #fff;
+         font-family: var(--num); font-size: 13px; font-weight: 700; }
+  .key.lite { color: rgba(0,0,0,.78); }
+  .key.none { background: var(--card-2); color: var(--text-3); }
+  .meta { flex: 1; min-width: 0; }
+  .art { flex: none; width: 32px; height: 32px; border-radius: 6px; object-fit: cover; background: var(--card-2); }
+  .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .a { color: var(--text-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nums { flex: none; text-align: right; font-family: var(--num); font-variant-numeric: tabular-nums; }
+  .nums .bpm { font-weight: 600; }
+  .nums .e { font-size: 11.5px; color: var(--text-2); }
+  .score { flex: none; width: 30px; text-align: right; font-family: var(--num); font-weight: 600; color: var(--text-2); }
+  .score.best { color: var(--accent); }
+  .score small { display: block; height: 3px; border-radius: 2px; margin-top: 3px; background: linear-gradient(90deg, var(--accent) calc(var(--p) * 1%), rgba(118,118,128,.22) 0); }
+  .icon { flex: none; width: 30px; height: 30px; border-radius: 7px; border: 0; background: transparent; color: var(--text-2); display: grid; place-items: center; }
+  .icon:hover { background: var(--card-2); color: var(--text); }
+  .icon.add { color: var(--accent); }
+  .icon.add:hover { background: var(--accent-soft); }
+  .icon:disabled { visibility: hidden; }
+  .num { flex: none; width: 34px; text-align: right; color: var(--text-3); font-family: var(--num); font-size: 12px; line-height: 1.2; }
+  .num small { display: block; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .icon.play { color: #ff5500; }
+  .icon.play:hover { background: rgba(255,85,0,.12); color: #ff5500; }
+  .row.playing { box-shadow: inset 0 0 0 1.5px #ff5500; }
+  .src { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #ff5500; }
+
+  .set-row { cursor: grab; }
+  .set-row.dragging { opacity: .4; }
+  .set-row.drop-above { box-shadow: 0 -2px 0 var(--accent); }
+  .set-row .ctl { display: flex; gap: 0; }
+  .tx { display: flex; align-items: center; gap: 7px; padding: 0 12px 0 58px; height: 22px; font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .tx i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .q-smooth { background: var(--good); } .q-ok { background: var(--ok); } .q-rough, .q-clash { background: var(--bad); }
+  .tx.bad { color: var(--bad); }
+  .name { font-size: 18px; font-weight: 700; border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 4px 8px; margin-left: -9px; outline: none; min-width: 0; flex: 1; }
+  .name:hover { border-color: var(--sep); }
+  .summary { display: flex; gap: 12px; color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+  .summary span { display: inline-flex; align-items: center; gap: 5px; }
+  .summary i { width: 7px; height: 7px; border-radius: 50%; }
+  .curve { background: var(--card); border-radius: 10px; padding: 10px 12px 8px; }
+  .curve svg { display: block; width: 100%; height: 56px; overflow: visible; }
+  .curve .line { fill: none; stroke: var(--accent); stroke-width: 2; }
+  .curve .fill { fill: var(--accent-soft); }
+  .curve .legend { display: flex; justify-content: space-between; color: var(--text-3); font-size: 11px; margin-top: 4px; font-family: var(--num); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .note { font-size: 12.5px; color: var(--text-2); }
+  .note.ok { color: var(--good); }
+  .note.err { color: var(--bad); }
+
+  .empty { text-align: center; color: var(--text-2); padding: 40px 16px; line-height: 1.5; }
+  .empty b { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
+  .empty .btn { margin-top: 14px; }
+  .more { text-align: center; color: var(--text-3); font-size: 12.5px; padding: 10px; }
+  .drop { position: fixed; inset: 0; background: var(--accent-soft); border: 3px dashed var(--accent); display: grid; place-items: center;
+          font-size: 18px; font-weight: 700; color: var(--accent); z-index: 10; pointer-events: none; }
+
+  /* SoundCloud preview: the official embed player, opened as a drawer under the track you
+     pressed play on. 166px is the height where it draws its waveform. The drawer floats over
+     an empty slot in the list, so redrawing the list never reloads (and stops) the player. */
+  .player { position: absolute; left: var(--gutter); right: var(--gutter); top: 0; z-index: 2; display: flex; align-items: stretch; gap: 8px; padding: 8px;
+            background: var(--card); border: 1px solid #ff5500; border-top: 0; border-radius: 0 0 10px 10px; }
+  .player.away { visibility: hidden; }
+  .player.mixing { border-top: 1px solid #ff5500; border-radius: 10px; }
+  .slot { margin-top: -6px; }
+  .row.playing:has(+ .slot) { border-radius: 8px 8px 0 0; }
+  .pl-body { flex: 1; min-width: 0; display: grid; gap: 6px; }
+  .player iframe { width: 100%; height: 166px; border: 0; border-radius: 8px; background: var(--card-2); display: block; }
+  .player.has-wave iframe { height: 116px; }
+  /* Serato's own waveform of the track, with its beatgrid and cue points; click to jump. */
+  .wave { position: relative; height: 64px; border-radius: 8px; background: var(--card-2); cursor: pointer; overflow: hidden; touch-action: none; }
+  .wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .wave .head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); pointer-events: none; }
+  .wave .hover { position: absolute; top: 4px; padding: 1px 5px; border-radius: 4px; background: var(--text); color: var(--bg); font: 600 11px var(--num);
+                 transform: translateX(-50%); pointer-events: none; white-space: nowrap; }
+  .wave .tag { position: absolute; top: 3px; padding: 0 4px; border-radius: 3px; font: 700 9.5px var(--num); letter-spacing: .04em; color: #fff; pointer-events: none; }
+  .player.mixing .pl-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .player.mixing iframe { height: 116px; }
+  .player.mixing .mixnote { grid-column: 1 / -1; }
+  .mixnote { font-size: 12px; color: var(--text-2); }
+  .mixnote b { color: var(--text); }
+  .txplay { margin-left: auto; border: 0; background: transparent; color: #ff5500; font-size: 11.5px; font-weight: 600; padding: 2px 6px; border-radius: 5px; display: inline-flex; gap: 4px; align-items: center; }
+  .txplay:hover { background: rgba(255,85,0,.12); }
+  .autofill { background: var(--card); border-radius: 10px; padding: 12px; margin-top: 12px; display: grid; gap: 10px; }
+  .autofill .opts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .autofill label { display: flex; gap: 6px; align-items: center; color: var(--text-2); font-size: 12.5px; }
+  .wave-legend { display: flex; gap: 12px; font-size: 11px; color: var(--text-3); }
+  .player .side { flex: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+  .player a.icon { text-decoration: none; }
+
+  .tabs { display: none; }
+  @media (max-width: 760px) {
+    header { padding: 10px 16px; flex-wrap: wrap; }
+    .source { flex-basis: 100%; text-align: left; margin-left: 0; order: 3; }
+    main { grid-template-columns: minmax(0, 1fr); }
+    .pane + .pane { border-left: 0; }
+    main[data-tab="tracks"] #setpane, main[data-tab="set"] #libpane { display: none; }
+    .pane-head { padding: 12px 16px 8px; }
+    .scroll { padding: 0 16px 16px; --gutter: 16px; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; flex: none; border-top: 1px solid var(--sep); background: var(--card); padding-bottom: env(safe-area-inset-bottom); }
+    .tabs button { border: 0; background: none; padding: 12px; font-weight: 600; color: var(--text-2); border-top: 2px solid transparent; margin-top: -1px; }
+    .tabs button.on { color: var(--text); border-top-color: var(--accent); }
+    .set-row { cursor: default; }
+    div.art { display: none; }  /* no cover: give the title the room on a phone */
+    img.art { width: 28px; height: 28px; }
+    .player.mixing .pl-body { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="mark"></span><h1>Segue <span>Sets</span></h1>
+  <div class="source" id="source">Loading…</div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+</header>
+<main id="main" data-tab="tracks">
+  <section class="pane" id="libpane">
+    <div class="pane-head">
+      <h2><span id="lib-title">Your tracks</span><b id="lib-count"></b></h2>
+      <div class="tools">
+        <input class="search" id="search" type="search" placeholder="Search title or artist" autocomplete="off">
+        <select id="sort" aria-label="Sort">
+          <option value="fit">Best next</option>
+          <option value="bpm">BPM</option>
+          <option value="key">Key</option>
+          <option value="energy">Energy</option>
+          <option value="name">Title</option>
+          <option value="most">Most played</option>
+          <option value="fresh">Least played</option>
+        </select>
+        <button class="chip" id="fits" title="Only tracks whose key and BPM work after the last track of the set">Fits next</button>
+      </div>
+    </div>
+    <div class="scroll"><div class="list" id="lib"></div></div>
+  </section>
+  <section class="pane" id="setpane">
+    <div class="pane-head">
+      <div class="tools">
+        <input class="name" id="name" value="" placeholder="Name this set" maxlength="80" aria-label="Set name">
+        <select id="sets" aria-label="Your sets"></select>
+      </div>
+      <div class="summary" id="summary"></div>
+    </div>
+    <div class="scroll">
+      <div id="curve"></div>
+      <div class="list" id="set" style="margin-top:10px"></div>
+      <div class="actions" style="margin-top:14px">
+        <button class="btn" id="autofill-open" title="Fill the set with tracks that mix well, to a length and shape you pick">Build for me</button>
+        <button class="btn" id="smooth" title="Reorder for the smoothest transitions, keeping your opener">Smooth order</button>
+        <button class="btn primary" id="send"></button>
+        <button class="btn" id="delete">Delete set</button>
+      </div>
+      <div class="autofill" id="autofill" hidden>
+        <b>Build a set for me</b>
+        <div class="opts">
+          <label>Length <select id="af-len"><option value="30">30 min</option><option value="60" selected>1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option></select></label>
+          <label>Shape <select id="af-shape">
+            <option value="warmup">Warm up: starts slow, gets a bit faster</option>
+            <option value="build">Build: climbs all the way to a peak</option>
+            <option value="peak">Peak time: fast and full on</option>
+            <option value="steady">Steady: stays near the first track</option>
+          </select></label>
+        </div>
+        <div class="opts"><button class="btn primary" id="af-go">Build it</button><button class="btn" id="af-cancel">Cancel</button>
+          <span class="note">Keeps what's already in the set and adds after it.</span></div>
+      </div>
+      <p class="note" id="note" style="margin-top:10px"></p>
+    </div>
+  </section>
+</main>
+<div class="player" id="player" hidden>
+  <div class="pl-body">
+    <div class="wave" id="pl-wave" hidden title="Click to jump there"><canvas></canvas><div class="head" id="pl-head" hidden></div><div class="hover" id="pl-hover" hidden></div></div>
+    <div class="mixnote" id="pl-mix" hidden></div>
+    <iframe id="pl-frame" title="SoundCloud preview" allow="autoplay; encrypted-media"></iframe>
+    <iframe id="pl-frame2" title="SoundCloud preview of the next track" allow="autoplay; encrypted-media" hidden></iframe>
+  </div>
+  <div class="side">
+    <button class="icon" id="pl-close" title="Stop and close the preview"></button>
+    <a class="icon" id="pl-open" target="_blank" rel="noopener" title="Open the preview in a new tab (if it doesn't play here)"></a>
+  </div>
+</div>
+<nav class="tabs" id="tabs"><button data-tab="tracks" class="on">Tracks</button><button data-tab="set">Set</button></nav>
+<div class="drop" id="drop" hidden>Drop your Segue tracks file</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+// ---------------------------------------------------------------- matching
+// The same rules Segue uses for live suggestions (ai_dj/matching.py), with its default
+// settings: BPM within 6% (half/double time counts), energy within 2.
+const NOTE = {C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11};
+const MAJ = {0: 8, 7: 9, 2: 10, 9: 11, 4: 12, 11: 1, 6: 2, 1: 3, 8: 4, 3: 5, 10: 6, 5: 7};
+const MIN = {9: 8, 4: 9, 11: 10, 6: 11, 1: 12, 8: 1, 3: 2, 10: 3, 5: 4, 0: 5, 7: 6, 2: 7};
+function camelot(t) {
+  const k = String(t.camelot || t.key || "").trim().replace("♯", "#").replace("♭", "b");
+  let m = k.match(/^(\d{1,2})\s*([ABab])$/);
+  if (m && +m[1] >= 1 && +m[1] <= 12) return [+m[1], m[2].toUpperCase()];
+  m = k.match(/^(\d{1,2})\s*([mdMD])$/);
+  if (m && +m[1] >= 1 && +m[1] <= 12) return [(+m[1] + 6) % 12 + 1, m[2].toLowerCase() === "m" ? "A" : "B"];
+  m = k.match(/^([A-Ga-g])\s*([#b]?)\s*(m|min|minor|maj|major)?$/i);
+  if (!m) return null;
+  const pc = ((NOTE[m[1].toUpperCase()] + ({"#": 1, b: -1}[m[2]] || 0)) % 12 + 12) % 12;
+  const minor = ["m", "min", "minor"].includes((m[3] || "").toLowerCase());
+  return [(minor ? MIN : MAJ)[pc], minor ? "A" : "B"];
+}
+const camStr = t => { const c = camelot(t); return c ? c[0] + c[1] : ""; };
+function keyScore(a, b) {
+  const ca = camelot(a), cb = camelot(b);
+  if (!ca || !cb) return null;
+  let step = ((cb[0] - ca[0]) % 12 + 12) % 12; step = Math.min(step, 12 - step);
+  if (ca[0] === cb[0] && ca[1] === cb[1]) return 1;
+  if (ca[1] === cb[1] && step === 1) return 0.9;
+  if (ca[0] === cb[0]) return 0.85;
+  if (ca[1] === cb[1] && step === 2) return 0.5;
+  if (ca[1] !== cb[1] && step === 1) return 0.4;
+  return 0;
+}
+const num = v => (v = parseFloat(v)) > 0 ? v : null;
+function bpmScore(a, b) {
+  const fa = num(a.bpm), fb = num(b.bpm);
+  if (!fa || !fb) return null;
+  const diff = Math.min(...[0.5, 1, 2].map(m => Math.abs(fb * m - fa) / fa * 100));
+  return diff > 6 ? 0 : 1 - diff / 6 * 0.7;
+}
+const energy = t => { const e = parseInt(t.energy); return e >= 1 && e <= 10 ? e : null; };
+function energyScore(a, b) {
+  const ea = energy(a), eb = energy(b);
+  if (ea == null || eb == null) return null;
+  const d = Math.abs(ea - eb);
+  return d > 2 ? 0 : 1 - d / 3;
+}
+const genreTokens = g => new Set(String(g || "").toLowerCase().split(/[^a-z0-9]+/).filter(x => x && x !== "and" && x !== "music"));
+function genreScore(a, b) {
+  const ta = genreTokens(a.genre), tb = genreTokens(b.genre);
+  if (!ta.size || !tb.size) return null;
+  const same = ta.size === tb.size && [...ta].every(x => tb.has(x));
+  return same ? 1 : [...ta].some(x => tb.has(x)) ? 0.6 : 0;
+}
+const WEIGHTS = {key: 3, bpm: 3, energy: 2, genre: 1};
+// How well b follows a: {score 0..1, clash: key or BPM doesn't work}.
+function pair(a, b) {
+  const parts = {key: keyScore(a, b), bpm: bpmScore(a, b), energy: energyScore(a, b), genre: genreScore(a, b)};
+  const known = {key: !!camelot(a), bpm: !!num(a.bpm), energy: energy(a) != null, genre: genreTokens(a.genre).size > 0};
+  let total = 0, weight = 0;
+  for (const [c, w] of Object.entries(WEIGHTS)) {
+    let v = parts[c];
+    if (v == null) { if (!known[c]) continue; v = 0.6; }
+    total += v * w; weight += w;
+  }
+  const clash = parts.key === 0 || parts.bpm === 0;
+  return {score: weight ? total / weight : 0, clash, parts};
+}
+const quality = p => p.clash ? "clash" : p.score >= 0.8 ? "smooth" : p.score >= 0.6 ? "ok" : "rough";
+const QUAL = {smooth: "Smooth", ok: "OK", rough: "Rough", clash: "Clash"};
+function moveText(a, b) {
+  const bits = [], ca = camelot(a), cb = camelot(b), fa = num(a.bpm), fb = num(b.bpm);
+  if (ca && cb) bits.push(ca[0] === cb[0] && ca[1] === cb[1] ? "same key" : `${ca[0]}${ca[1]} → ${cb[0]}${cb[1]}`);
+  if (fa && fb) {
+    const m = [0.5, 1, 2].reduce((x, y) => Math.abs(fb * y - fa) < Math.abs(fb * x - fa) ? y : x);
+    const d = Math.round((fb * m - fa) * 10) / 10;
+    bits.push(Math.abs(d) < 0.1 ? "same BPM" : `${d > 0 ? "+" : ""}${d} BPM${m !== 1 ? (m === 2 ? " (half time)" : " (double time)") : ""}`);
+  }
+  const ea = energy(a), eb = energy(b);
+  if (ea != null && eb != null && ea !== eb) bits.push(`energy ${eb > ea ? "+" : ""}${eb - ea}`);
+  return bits.join(" · ");
+}
+const norm = s => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const ident = t => norm(t.title) + "\u0000" + norm(t.artist);
+
+// Reorder for the best total flow, keeping the opener: greedy pass, then swaps and moves
+// while they help. A clash costs a full point so one is only kept when nothing else fits.
+function smoothOrder(tracks) {
+  const n = tracks.length;
+  if (n < 3) return tracks;
+  const S = tracks.map(a => tracks.map(b => { const p = pair(a, b); return p.score - (p.clash ? 1 : 0); }));
+  const left = new Set(tracks.map((_, i) => i).slice(1)), order = [0];
+  while (left.size) {
+    const last = order[order.length - 1];
+    let best = null;
+    for (const j of left) if (best == null || S[last][j] > S[last][best]) best = j;
+    order.push(best); left.delete(best);
+  }
+  const total = o => o.slice(1).reduce((s, j, i) => s + S[o[i]][j], 0);
+  let cur = total(order), improved = true, rounds = 0;
+  while (improved && rounds++ < 50) {
+    improved = false;
+    for (let i = 1; i < n; i++) for (let j = 1; j < n; j++) {
+      if (i === j) continue;
+      const o = order.slice(); const [x] = o.splice(i, 1); o.splice(j, 0, x);
+      const c = total(o);
+      if (c > cur + 1e-9) { order.splice(0, n, ...o); cur = c; improved = true; }
+    }
+  }
+  return order.map(i => tracks[i]);
+}
+
+// Build a set: keep what's there, then keep adding the track that mixes best after the last
+// one while following a tempo shape, until the set is long enough. Your SoundCloud tracks
+// carry no energy tags, so the shape follows BPM (and energy where a track has it).
+const AVG_LEN = 210;  // seconds, for tracks Serato has no length for
+function buildSet(start, minutes, shape) {
+  const pool = library.filter(t => num(t.bpm));
+  if (!pool.length) return start;
+  const bpms = pool.map(t => num(t.bpm)).sort((a, b) => a - b), pct = q => bpms[Math.round(q * (bpms.length - 1))];
+  const out = start.map(setTrack), used = new Set(out.map(ident));
+  if (!out.length) {
+    const want = {warmup: pct(.2), build: pct(.25), peak: pct(.8), steady: pct(.5)}[shape];
+    const first = pool.slice().sort((a, b) => Math.abs(num(a.bpm) - want) - Math.abs(num(b.bpm) - want) || (b.plays || 0) - (a.plays || 0))[0];
+    out.push(setTrack(first)); used.add(ident(first));
+  }
+  const b0 = num(out[0].bpm) || pct(.5), top = Math.max(b0, pct(.9));
+  const target = f => ({warmup: b0 + Math.min(8, top - b0) * f, build: b0 + (top - b0) * f, peak: Math.max(b0, pct(.8)), steady: b0}[shape]);
+  const goal = minutes * 60;
+  let total = out.reduce((a, t) => a + (lenOf(t) || AVG_LEN), 0);
+  while (total < goal - AVG_LEN / 2 && out.length < 80) {
+    const last = out[out.length - 1], want = target(Math.min(1, total / goal));
+    let best = null, bestScore = -Infinity;
+    for (const c of pool) {
+      if (used.has(ident(c))) continue;
+      const p = pair(last, c), b = num(c.bpm);
+      // Tempo distance to the shape, counting half and double time as the same tempo.
+      const off = Math.min(...[b, b * 2, b / 2].map(x => Math.abs(x - want))) / want;
+      const score = p.score - (p.clash ? 0.5 : 0) - off * 6;
+      if (score > bestScore) { bestScore = score; best = c; }
+    }
+    if (!best) break;
+    out.push(setTrack(best)); used.add(ident(best));
+    total += lenOf(best) || AVG_LEN;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- where things are kept
+// 1. Opened from Segue on the DJ computer: tracks come live from Segue, sets save straight
+//    into Segue's Sets tab.
+// 2. Opened as a page on claude.ai (any device): tracks and sets are kept with the page for
+//    your account, and "Send to Segue" saves a set file for Segue to pick up.
+// 3. Opened as a plain file: same as 2, kept in this browser only.
+const CHUNK = 400;
+const pack = t => [t.title, t.artist || "", t.bpm ?? null, t.camelot || camStr(t) || null, t.key || null, t.energy ?? null, t.genre || "", t.stream || null, t.path || null, t.length ?? null, t.plays ?? null];
+const unpack = r => ({title: r[0], artist: r[1], bpm: r[2], camelot: r[3], key: r[4], energy: r[5], genre: r[6], stream: r[7], path: r[8], length: r[9] ?? null, plays: r[10] ?? null});
+
+const SegueStore = {
+  kind: "segue",
+  async init() {
+    const r = await fetch("/api/catalog", {cache: "no-store"});
+    const d = await r.json();
+    if (!d || !d.segue_tracks) throw new Error("not segue");
+    this.catalog = d;
+    return true;
+  },
+  async tracks() { return this.catalog; },
+  async listSets() { return (await (await fetch("/api/sets")).json()).sets || []; },
+  async getSet(id) { const d = await (await fetch("/api/set?id=" + encodeURIComponent(id))).json(); return d.error ? null : d; },
+  async post(action, body) {
+    const r = await fetch("/api/sets/" + action, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    return d;
+  },
+  async putSet(set) { await this.post("save", {set}); },
+  async delSet(id) { await this.post("delete", {id}); },
+};
+
+const DbStore = {
+  kind: "db",
+  async init() {
+    if (!window.claude || !window.claude.use) return false;
+    const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
+    const uid = db && user ? await user.id() : null;
+    if (!uid) return false;
+    this.db = db;
+    this.base = `data/users/${uid}`;
+    this.downloads = await claude.use("downloads");
+    return true;
+  },
+  setsCol() { return this.db.doc(this.base + "/sets").collection("all"); },
+  async tracks() {
+    const meta = await this.db.doc(this.base + "/tracks").get();
+    if (!meta.exists) return null;
+    const m = meta.data(), rows = [];
+    for (let i = 0; i < (m.chunks || 0); i++) {
+      const c = await this.db.doc(this.base + "/tracks").collection("chunks").doc(String(i)).get();
+      if (c.exists) rows.push(...(c.data().rows || []));
+    }
+    return {made: m.made, tracks: rows.map(unpack)};
+  },
+  async saveTracks(file) {
+    const rows = file.tracks.map(pack), chunks = Math.ceil(rows.length / CHUNK);
+    for (let i = 0; i < chunks; i++)
+      await this.db.doc(this.base + "/tracks").collection("chunks").doc(String(i)).set({rows: rows.slice(i * CHUNK, (i + 1) * CHUNK)});
+    await this.db.doc(this.base + "/tracks").set({made: file.made || new Date().toISOString(), chunks, count: rows.length});
+  },
+  async listSets() {
+    const snap = await this.setsCol().get();
+    return snap.docs.map(d => d.data()).map(s => ({id: s.id, name: s.name, updated: s.updated, count: (s.tracks || []).length}))
+      .sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+  },
+  async getSet(id) {
+    const d = await this.setsCol().doc(id).get();
+    return d.exists ? {...d.data(), tracks: (d.data().tracks || []).map(unpack)} : null;
+  },
+  async putSet(set) { await this.setsCol().doc(set.id).set({...set, tracks: set.tracks.map(pack)}); },
+  async delSet(id) { await this.setsCol().doc(id).delete(); },
+};
+
+const LocalStore = {
+  kind: "local",
+  async init() { return true; },
+  read(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
+  write(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { throw new Error("This browser won't keep it. Try the page on claude.ai instead."); } },
+  async tracks() { return this.read("segue-tracks", null); },
+  async saveTracks(file) { this.write("segue-tracks", {made: file.made, tracks: file.tracks}); },
+  async listSets() {
+    return Object.values(this.read("segue-sets", {})).map(s => ({id: s.id, name: s.name, updated: s.updated, count: s.tracks.length}))
+      .sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+  },
+  async getSet(id) { return this.read("segue-sets", {})[id] || null; },
+  async putSet(set) { const all = this.read("segue-sets", {}); all[set.id] = set; this.write("segue-sets", all); },
+  async delSet(id) { const all = this.read("segue-sets", {}); delete all[id]; this.write("segue-sets", all); },
+};
+
+// ---------------------------------------------------------------- state
+let store = LocalStore, library = [], madeAt = null;
+let set = null, sets = [];
+const ui = {q: "", sort: "fit", fits: false, tab: "tracks"};
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const blankSet = () => ({segue_set: 1, id: newId(), name: "", updated: new Date().toISOString(), tracks: []});
+const setTrack = t => ({title: t.title, artist: t.artist || "", bpm: num(t.bpm), key: t.key || null, camelot: t.camelot || camStr(t) || null,
+  energy: energy(t), genre: t.genre || "", stream: t.stream || null, path: t.path || null, length: lenOf(t) || null});
+// Length in seconds and Serato's play count come from Serato's saved metadata for each
+// SoundCloud track; sets saved before that look their tracks up in the library.
+function lenOf(t) {
+  if (num(t.length)) return num(t.length);
+  const id = ident(t), m = library.find(x => ident(x) === id);
+  return m && num(m.length) || null;
+}
+const fmtLen = sec => { const s = Math.round(sec), two = n => String(n).padStart(2, "0");
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s % 3600 / 60))}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`; };
+const playsText = t => t.plays ? `played ${t.plays}×` : "";
+// Covers only when Segue serves the page (they stay on this computer).
+const hasArt = () => store.kind === "segue" && library.some(t => t.art);
+const artOf = t => t.art || (library.find(x => scId(x) && scId(x) === scId(t)) || {}).art;
+const cover = t => !hasArt() ? "" : artOf(t) && scId(t) ? `<img class="art" src="/api/art?sc=${scId(t)}" loading="lazy" alt="">` : `<div class="art"></div>`;
+
+function keyBadge(t) {
+  const c = camelot(t);
+  if (!c) return `<div class="key none">–</div>`;
+  const hue = (c[0] * 30 + 60) % 360, minor = c[1] === "A", lite = hue >= 40 && hue <= 170;
+  return `<div class="key${lite ? " lite" : ""}" style="background:hsl(${hue} ${minor ? 62 : 72}% ${minor ? 52 : 42}%)">${c[0]}${c[1]}</div>`;
+}
+const hueOf = t => { const c = camelot(t); return c ? (c[0] * 30 + 60) % 360 : 220; };
+const fmtBpm = b => num(b) ? Math.round(num(b) * 10) / 10 : "–";
+const srcTag = t => t.stream ? `<span class="src" title="${esc(t.stream)}">${esc(t.stream === "SoundCloud" ? "SC" : t.stream)}</span>` : "";
+const ICON = {
+  add: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+  up: `<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3.5 8.5L7 5l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  down: `<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3.5 5.5L7 9l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  play: `<svg width="14" height="14" viewBox="0 0 14 14"><path d="M4 2.6v8.8L11.2 7z" fill="currentColor"/></svg>`,
+  stop: `<svg width="14" height="14" viewBox="0 0 14 14"><rect x="3.5" y="3.5" width="7" height="7" rx="1.2" fill="currentColor"/></svg>`,
+  open: `<svg width="14" height="14" viewBox="0 0 14 14"><path d="M8 2.5h3.5V6M11.5 2.5L6.5 7.5M10 8.5v3H2.5V4h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  del: `<svg width="14" height="14" viewBox="0 0 14 14"><path d="M4 4l6 6M10 4l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+};
+
+// ---------------------------------------------------------------- preview
+// SoundCloud's embed player plays any public track by its id, with no account or key.
+// Serato logs SoundCloud tracks as '_<track id>.scd', so the id comes from the track's path.
+const scId = t => { const m = t && t.stream === "SoundCloud" && /(\d{3,})(?:\.(?:scd|sc))?$/i.exec(t.path || ""); return m ? m[1] : null; };
+const scPlayer = (id, autoplay = true) => "https://w.soundcloud.com/player/?" + new URLSearchParams({url: "https://api.soundcloud.com/tracks/" + id,
+  auto_play: String(autoplay), visual: "false", color: "#ff5500", show_comments: "false", show_reposts: "false", show_teaser: "false",
+  hide_related: "true", show_user: "true", buying: "false", sharing: "false", download: "false"});
+let previewing = null, previewIn = "lib";
+// Put the (empty) player in the scrolling list it should open in. Moving an iframe reloads
+// it, so this only happens before a new preview starts.
+function dockPlayer(where) {
+  previewIn = where;
+  const box = $(where === "set" ? "#setpane .scroll" : "#libpane .scroll");
+  if ($("#player").parentElement !== box) box.appendChild($("#player"));
+}
+// Line the drawer up with its slot under the track (or transition) after every redraw.
+function placePlayer() {
+  const pl = $("#player");
+  if (pl.hidden) return;
+  const slot = pl.parentElement.querySelector(".slot");
+  pl.classList.toggle("away", !slot);  // e.g. searched it out of view: keeps playing
+  if (!slot) return;
+  slot.style.height = pl.offsetHeight + "px";
+  pl.style.top = slot.offsetTop + "px";
+}
+const slotHere = (where, t) => previewIn === where && previewing && scId(t) === previewing ? `<div class="slot"></div>` : "";
+function preview(t, where = "lib") {
+  stopMix();
+  const id = scId(t);
+  previewing = id && id !== previewing ? id : null;
+  if (previewing) dockPlayer(where);
+  $("#player").hidden = !previewing;
+  $("#pl-frame").src = previewing ? scPlayer(previewing) : "about:blank";  // blank stops the sound
+  if (previewing) $("#pl-open").href = scPlayer(previewing);
+  showWave(null); widget = null; position = 0; pendingSeek = null;
+  if (previewing && store.kind === "segue") { hookWidget(); loadWave(previewing); }
+  renderSet(); renderLibrary();
+  if (previewing) $("#player").parentElement.querySelector(".slot")?.scrollIntoView({block: "nearest", behavior: "smooth"});
+}
+
+// When Segue runs the page, it also sends Serato's saved waveform, beatgrid and cue points
+// for the track (from _Serato_/Metadata/SoundCloud). They're drawn above SoundCloud's player,
+// with a line every 8 bars and likely drops marked; clicking jumps the preview there through
+// SoundCloud's widget API.
+let wave = null, widget = null, position = 0, pendingSeek = null;
+async function loadWave(id) {
+  let m = null;
+  try { m = await (await fetch("/api/track-meta?sc=" + encodeURIComponent(id))).json(); } catch (e) {}
+  if (id !== previewing || !m) return;
+  showWave(m);
+}
+let apiLoading = null;
+function loadApi() {
+  if (window.SC) return Promise.resolve();
+  return apiLoading ||= new Promise((ok, fail) => {
+    const sc = document.createElement("script");
+    sc.src = "https://w.soundcloud.com/player/api.js"; sc.onload = ok;
+    sc.onerror = () => { apiLoading = null; fail(new Error("SoundCloud's player controls didn't load")); };
+    document.head.appendChild(sc);
+  });
+}
+function hookWidget() {
+  const ready = () => {
+    if (!window.SC || !previewing || !$("#pl-frame").src.includes(previewing)) return;
+    const w = SC.Widget($("#pl-frame")), E = SC.Widget.Events;
+    widget = w;  // the player may already be ready; READY fires again if it isn't
+    w.bind(E.READY, () => { widget = w; if (pendingSeek != null) { seek(pendingSeek); pendingSeek = null; } });
+    w.bind(E.PLAY_PROGRESS, e => { position = e.currentPosition / 1000; drawHead(); });
+  };
+  loadApi().then(ready, () => {});
+}
+
+// ---------------------------------------------------------------- transition preview
+// Hear the end of one track run into the start of the next: the outgoing track plays from
+// 40 s before its end, and after 22 s the next one starts with an 8 s crossfade. Two
+// SoundCloud players side by side, driven by the widget API. Not beatmatched.
+let mixing = null, mixRun = 0, mixTimers = [];
+function stopMix() {
+  if (mixing == null) return;
+  mixing = null; mixRun++;
+  mixTimers.forEach(clearTimeout); mixTimers = [];
+  $("#pl-frame2").src = "about:blank"; $("#pl-frame2").hidden = true;
+  $("#pl-frame").src = "about:blank"; $("#pl-mix").hidden = true;
+  $("#player").classList.remove("mixing"); $("#player").hidden = true;
+}
+function playAt(w, ms) {
+  // SoundCloud ignores a seek before playback starts, so seek once it's playing.
+  let done = false;
+  w.bind(SC.Widget.Events.PLAY, () => { if (!done) { done = true; if (ms) w.seekTo(ms); } });
+  w.play();
+}
+async function previewMix(i) {
+  const again = mixing === i;
+  if (previewing) preview(null);
+  stopMix();
+  if (again) return renderSet();
+  const A = set.tracks[i - 1], B = set.tracks[i], run = ++mixRun;
+  mixing = i;
+  dockPlayer("set");
+  $("#player").hidden = false; $("#player").classList.add("mixing");
+  $("#pl-wave").hidden = true; $("#player").classList.remove("has-wave");
+  $("#pl-mix").hidden = false;
+  $("#pl-mix").innerHTML = `<b>${esc(A.title)}</b> into <b>${esc(B.title)}</b>. The end of one, then an 8-second crossfade into the start of the next. Not beatmatched, so it's for hearing the change of vibe.`;
+  $("#pl-open").href = scPlayer(scId(B));
+  renderSet();
+  $("#setpane .slot")?.scrollIntoView({block: "nearest", behavior: "smooth"});
+  try { await loadApi(); } catch (e) { stopMix(); renderSet(); return note("Couldn't load SoundCloud's player controls here. Preview the tracks one by one instead.", "err"); }
+  if (run !== mixRun) return;
+  const fa = $("#pl-frame"), fb = $("#pl-frame2");
+  fb.hidden = false;
+  fa.src = scPlayer(scId(A), false); fb.src = scPlayer(scId(B), false);
+  const wa = SC.Widget(fa), wb = SC.Widget(fb), E = SC.Widget.Events;
+  await Promise.all([wa, wb].map(w => new Promise(ok => w.bind(E.READY, ok))));
+  if (run !== mixRun) return;
+  const later = (ms, fn) => mixTimers.push(setTimeout(() => run === mixRun && fn(), ms));
+  wa.getDuration(dur => {
+    if (run !== mixRun) return;
+    wa.setVolume(100); wb.setVolume(0);
+    playAt(wa, Math.max(0, dur - 40000));
+    later(22000, () => {
+      playAt(wb, 0);
+      const steps = 32;
+      for (let k = 1; k <= steps; k++) later(k * 250, () => { wa.setVolume(100 * (1 - k / steps)); wb.setVolume(100 * k / steps); });
+      later(steps * 250 + 300, () => wa.pause());
+    });
+  });
+}
+function closePlayer() { if (mixing != null) { stopMix(); renderSet(); } else preview(null); }
+function seek(sec) {
+  if (!widget) { pendingSeek = sec; return; }
+  widget.seekTo(Math.max(0, sec) * 1000); widget.play();
+  position = sec; drawHead();
+}
+const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+// Phrase lines every 8 bars from the first beatgrid marker, and drops: 4 bars that start
+// loud right after 4 quieter ones.
+function phrases(m) {
+  const g = m.grid && m.grid[0], bpm = (g && g.bpm) || m.bpm;
+  if (!bpm) return {lines: [], drops: []};
+  const step = 8 * 4 * 60 / bpm, lines = [];
+  for (let t = g ? g.pos % step : 0; t < m.length; t += step) if (t > 1) lines.push(t);
+  const loud = (a, b) => { if (!m.wave) return 0; const i = Math.floor(a / m.length * 240), j = Math.max(i + 1, Math.floor(b / m.length * 240));
+    const w = m.wave.slice(Math.max(0, i), Math.min(240, j)); return w.length ? w.reduce((x, y) => x + y, 0) / w.length : 0; };
+  // Drops can land on any 4-bar boundary; keep the first of any run within 16 bars.
+  const drops = [];
+  for (let t = (g ? g.pos % (step / 2) : 0) + step / 2; t < m.length - step / 4; t += step / 2) {
+    const after = loud(t, t + step / 2), before = loud(t - step / 2, t);
+    if (after > 0.7 && before < after * 0.72 && !drops.some(d => t - d < step * 2)) drops.push(t);
+  }
+  return {lines, drops};
+}
+function showWave(m) {
+  wave = m;
+  $("#pl-wave").hidden = !m; $("#player").classList.toggle("has-wave", !!m);
+  if (m) { wave.ph = phrases(m); drawWave(); }
+}
+function drawWave() {
+  if (!wave) return;
+  const box = $("#pl-wave"), c = box.querySelector("canvas"), r = devicePixelRatio || 1;
+  const W = box.clientWidth, H = box.clientHeight;
+  c.width = W * r; c.height = H * r;
+  const g = c.getContext("2d"); g.scale(r, r);
+  const css = getComputedStyle(document.documentElement), accent = css.getPropertyValue("--accent").trim(), line = css.getPropertyValue("--text-3").trim();
+  const x = t => t / wave.length * W;
+  g.globalAlpha = .45; g.fillStyle = line;
+  wave.ph.lines.forEach(t => g.fillRect(Math.round(x(t)), 0, 1, H));
+  g.globalAlpha = 1; g.fillStyle = accent;
+  if (wave.wave) wave.wave.forEach((v, i) => { const h = Math.max(1, v * (H - 18)); g.fillRect(i * W / 240, (H + 12 - h) / 2, Math.max(1, W / 240 - .6), h); });
+  box.querySelectorAll(".tag").forEach(e => e.remove());
+  const tag = (t, text, color) => { const e = document.createElement("span"); e.className = "tag"; e.textContent = text; e.style.left = x(t) + "px"; e.style.background = color; box.appendChild(e); };
+  wave.ph.drops.forEach(t => tag(t, "DROP", "#ff5500"));
+  wave.cues.forEach(cu => { g.fillStyle = cu.color; g.fillRect(Math.round(x(cu.pos)), 0, 2, H); if (cu.pos > 0.5) tag(cu.pos, String(cu.index + 1), cu.color); });
+  drawHead();
+}
+function drawHead() {
+  if (!wave) return;
+  $("#pl-head").hidden = !position;
+  $("#pl-head").style.left = Math.min(100, position / wave.length * 100) + "%";
+}
+const waveTime = e => { const b = $("#pl-wave").getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)) * wave.length; };
+// Click snaps to a drop, cue or 8-bar line when one is close, so you land on the downbeat.
+function snap(t) {
+  const near = [...wave.ph.drops, ...wave.cues.map(c => c.pos), ...wave.ph.lines].find(p => Math.abs(p - t) < wave.length / 80);
+  return near ?? t;
+}
+$("#pl-wave").addEventListener("pointermove", e => { if (!wave) return; const h = $("#pl-hover"); h.hidden = false; h.style.left = (e.clientX - $("#pl-wave").getBoundingClientRect().left) + "px"; h.textContent = fmtTime(snap(waveTime(e))); });
+$("#pl-wave").addEventListener("pointerleave", () => { $("#pl-hover").hidden = true; });
+$("#pl-wave").addEventListener("click", e => { if (wave) seek(snap(waveTime(e))); });
+addEventListener("resize", drawWave);
+new ResizeObserver(placePlayer).observe($("#player"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", drawWave);
+
+const playBtn = (t, attr) => scId(t)
+  ? `<button class="icon play" ${attr} title="${scId(t) === previewing ? "Stop the preview" : "Preview on SoundCloud"}">${scId(t) === previewing ? ICON.stop : ICON.play}</button>` : "";
+
+function note(text, kind = "") { const n = $("#note"); n.className = "note " + kind; n.textContent = text; }
+
+// ---------------------------------------------------------------- tracks pane
+function renderLibrary() {
+  const box = $("#lib");
+  if (!library.length) {
+    $("#lib-count").textContent = "";
+    box.innerHTML = store.kind === "segue"
+      ? `<div class="empty"><b>No tracks yet</b>Play some SoundCloud tracks in Serato and they show up here.</div>`
+      : `<div class="empty"><b>Add your tracks</b>SoundCloud doesn't let apps browse its catalog, so sets are built from the tracks you've played in Serato.<br><br>In Segue, open the <b style="display:inline;font-size:inherit">Sets</b> tab and press <b style="display:inline;font-size:inherit">Get tracks file</b>. Then load that file here.<br><button class="btn primary" data-load>Load tracks file</button></div>`;
+    return;
+  }
+  const last = set && set.tracks.length ? set.tracks[set.tracks.length - 1] : null;
+  const inSet = new Set((set ? set.tracks : []).map(ident));
+  const q = norm(ui.q);
+  let rows = library.map(t => ({t, p: last ? pair(last, t) : null}));
+  if (q) rows = rows.filter(r => norm(r.t.title + " " + r.t.artist).includes(q));
+  if (ui.fits && last) rows = rows.filter(r => !r.p.clash && !inSet.has(ident(r.t)));
+  const by = {
+    fit: (a, b) => last ? (inSet.has(ident(a.t)) - inSet.has(ident(b.t))) || (a.p.clash - b.p.clash) || b.p.score - a.p.score : 0,
+    bpm: (a, b) => (num(a.t.bpm) || 999) - (num(b.t.bpm) || 999),
+    key: (a, b) => { const x = camelot(a.t), y = camelot(b.t); return (x ? x[0] * 2 + (x[1] === "B") : 99) - (y ? y[0] * 2 + (y[1] === "B") : 99); },
+    energy: (a, b) => (energy(b.t) || 0) - (energy(a.t) || 0),
+    name: (a, b) => a.t.title.localeCompare(b.t.title),
+    most: (a, b) => (b.t.plays || 0) - (a.t.plays || 0),
+    fresh: (a, b) => (a.t.plays || 0) - (b.t.plays || 0),
+  }[ui.sort];
+  rows.sort(by);
+  $("#lib-title").textContent = last && ui.sort === "fit" ? "Best after your last track" : "Your tracks";
+  $("#lib-count").textContent = rows.length.toLocaleString();
+  const shown = rows.slice(0, 250);
+  box.innerHTML = shown.map((r, i) => {
+    const t = r.t, used = inSet.has(ident(t)), pct = r.p ? Math.round(r.p.score * 100) : null;
+    return `<div class="row${used ? " in-set" : ""}${scId(t) && scId(t) === previewing ? " playing" : ""}" style="--hue:${hueOf(t)}">${cover(t)}${keyBadge(t)}
+      <div class="meta"><div class="t">${esc(t.title)}</div><div class="a">${[esc(t.artist), esc(t.genre), num(t.length) ? fmtLen(t.length) : "", playsText(t)].filter(Boolean).join(" · ")}</div></div>
+      ${srcTag(t)}<div class="nums"><div class="bpm">${fmtBpm(t.bpm)}</div><div class="e">${energy(t) ? "E" + energy(t) : ""}</div></div>
+      ${r.p ? `<div class="score${!r.p.clash && i === 0 && ui.sort === "fit" ? " best" : ""}" title="${r.p.clash ? "Key or BPM clash" : pct + "% match"}">${r.p.clash ? "✕" : pct}<small style="--p:${r.p.clash ? 0 : pct}"></small></div>` : ""}
+      ${playBtn(t, `data-play="${library.indexOf(t)}"`)}<button class="icon add" data-add="${library.indexOf(t)}" title="${used ? "Already in the set" : "Add to the set"}"${used ? " disabled" : ""}>${ICON.add}</button></div>${slotHere("lib", t)}`;
+  }).join("") + (rows.length > shown.length ? `<div class="more">${(rows.length - shown.length).toLocaleString()} more. Search to find them.</div>` : "")
+    + (!rows.length ? `<div class="empty"><b>Nothing found</b>${ui.fits ? "Nothing fits after the last track. Turn off Fits next to see everything." : "Try another search."}</div>` : "");
+  placePlayer();
+}
+
+// ---------------------------------------------------------------- set pane
+function curve(tracks) {
+  const useE = tracks.filter(t => energy(t)).length >= tracks.length / 2;
+  const vals = tracks.map(t => useE ? energy(t) : num(t.bpm)).map(v => v || null);
+  const known = vals.filter(v => v != null);
+  if (tracks.length < 2 || known.length < 2) return "";
+  const lo = useE ? 1 : Math.min(...known) - 2, hi = useE ? 10 : Math.max(...known) + 2;
+  const W = 300, H = 56, x = i => i * W / (tracks.length - 1), y = v => H - (v - lo) / (hi - lo) * H;
+  const pts = vals.map((v, i) => v == null ? null : [x(i), y(v)]).filter(Boolean);
+  const line = pts.map(p => p.map(n => n.toFixed(1)).join(",")).join(" ");
+  return `<div class="curve"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="${useE ? "Energy" : "BPM"} across the set">
+    <polygon class="fill" points="${pts[0][0].toFixed(1)},${H} ${line} ${pts[pts.length - 1][0].toFixed(1)},${H}"/>
+    <polyline class="line" points="${line}" vector-effect="non-scaling-stroke"/></svg>
+    <div class="legend"><span>${useE ? "Energy" : "BPM"} across the set</span><span>${useE ? "" : `${Math.round(Math.min(...known))}–${Math.round(Math.max(...known))} BPM`}</span></div></div>`;
+}
+
+function renderSet() {
+  $("#name").value = set.name;
+  $("#tabs [data-tab=set]").textContent = set.tracks.length ? `Set (${set.tracks.length})` : "Set";
+  $("#sets").innerHTML = `<option value="">Your sets…</option>` +
+    sets.map(s => `<option value="${esc(s.id)}"${s.id === set.id ? " selected" : ""}>${esc(s.name || "Untitled set")} (${s.count})</option>`).join("") +
+    `<option value="+">+ New set</option>`;
+  const T = set.tracks;
+  const pairs = T.slice(1).map((t, i) => pair(T[i], t));
+  const counts = {}; pairs.forEach(p => counts[quality(p)] = (counts[quality(p)] || 0) + 1);
+  // Running time if each track played in full: when each starts, and the whole set.
+  const lens = T.map(lenOf), known = lens.filter(Boolean), starts = [];
+  lens.reduce((at, l, i) => (starts[i] = at, at + (l || 0)), 0);
+  const total = known.reduce((a, b) => a + b, 0), allKnown = known.length === T.length;
+  $("#summary").innerHTML = T.length ? `<span>${T.length} track${T.length > 1 ? "s" : ""}</span>` +
+    (total ? `<span title="If every track played in full${allKnown ? "" : `. ${T.length - known.length} without a length aren't counted`}">${allKnown ? "" : "over "}${total >= 3600 ? `${Math.floor(total / 3600)} h ${Math.round(total % 3600 / 60)} min` : `${Math.round(total / 60)} min`}</span>` : "") +
+    ["smooth", "ok", "rough", "clash"].filter(q => counts[q]).map(q => `<span><i class="q-${q}"></i>${counts[q]} ${QUAL[q].toLowerCase()}</span>`).join("") : "";
+  $("#curve").innerHTML = curve(T);
+  $("#set").innerHTML = T.length ? T.map((t, i) => {
+    const p = pairs[i - 1], q = p && quality(p);
+    const canMix = p && scId(T[i - 1]) && scId(t);
+    const tx = p ? `<div class="tx${q === "rough" || q === "clash" ? " bad" : ""}"><i class="q-${q}"></i>${QUAL[q]}${moveText(T[i - 1], t) ? " · " + esc(moveText(T[i - 1], t)) : ""}${canMix
+      ? `<button class="txplay" data-mix="${i}" title="Hear the end of ${esc(T[i - 1].title)} into the start of ${esc(t.title)}">${mixing === i ? ICON.stop + " Stop" : ICON.play + " Hear it"}</button>` : ""}</div>${mixing === i ? `<div class="slot"></div>` : ""}` : "";
+    return tx + `<div class="row set-row${scId(t) && scId(t) === previewing ? " playing" : ""}" draggable="true" data-i="${i}" style="--hue:${hueOf(t)}"><span class="num">${i + 1}${i && lens.slice(0, i).every(Boolean) ? `<small title="Starts at, if every track before it plays in full">${fmtLen(starts[i])}</small>` : ""}</span>${cover(t)}${keyBadge(t)}
+      <div class="meta"><div class="t">${esc(t.title)}</div><div class="a">${[esc(t.artist), lens[i] ? fmtLen(lens[i]) : ""].filter(Boolean).join(" · ")}</div></div>
+      <div class="nums"><div class="bpm">${fmtBpm(t.bpm)}</div><div class="e">${energy(t) ? "E" + energy(t) : ""}</div></div>
+      <div class="ctl">${playBtn(t, `data-play-set="${i}"`)}<button class="icon" data-up="${i}" title="Move up"${i === 0 ? " disabled" : ""}>${ICON.up}</button>
+      <button class="icon" data-down="${i}" title="Move down"${i === T.length - 1 ? " disabled" : ""}>${ICON.down}</button>
+      <button class="icon" data-del="${i}" title="Remove">${ICON.del}</button></div></div>${T.findIndex(x => scId(x) === previewing) === i ? slotHere("set", t) : ""}`;
+  }).join("") : `<div class="empty"><b>Start your set</b>Add an opener from your tracks. After that, the best tracks to follow it are listed first. Or press Build for me.</div>`;
+  $("#smooth").disabled = T.length < 3;
+  $("#send").disabled = !T.length;
+  $("#send").textContent = store.kind === "segue" ? "Saved in Segue" : "Send to Segue";
+  if (store.kind === "segue") $("#send").disabled = true;
+  $("#delete").hidden = !sets.some(s => s.id === set.id);
+  placePlayer();
+}
+
+// ---------------------------------------------------------------- saving
+let saveTimer = null, saving = Promise.resolve();
+function changed(now) {
+  stopMix();  // the pair it was playing may have moved
+  set.updated = new Date().toISOString();
+  renderSet(); renderLibrary();
+  clearTimeout(saveTimer);
+  if (!set.tracks.length) return;
+  saveTimer = setTimeout(save, now ? 0 : 700);
+}
+async function save() {
+  const snapshot = JSON.parse(JSON.stringify({...set, name: set.name.trim() || "Untitled set"}));
+  saving = saving.then(async () => {
+    try {
+      await store.putSet(snapshot);
+      sets = await store.listSets();
+      renderSet();
+      note(store.kind === "segue" ? "Saved. It's in the Sets tab in Segue." : store.kind === "db"
+        ? "Saved here. Open this page on the Segue computer and press Send to Segue." : "Saved in this browser.", "ok");
+    } catch (e) { note(e.message || "Couldn't save the set.", "err"); }
+  });
+  return saving;
+}
+
+async function sendToSegue() {
+  clearTimeout(saveTimer); await save();
+  const out = {...set, name: set.name.trim() || "Untitled set", segue_set: 1};
+  const fname = (out.name.replace(/[^\p{L}\p{N} _-]+/gu, "").trim() || "set") + ".segue-set.json";
+  const data = JSON.stringify(out, null, 1);
+  try {
+    if (store.downloads) await store.downloads.save({filename: fname, data});
+    else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([data], {type: "application/json"})); a.download = fname;
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+    note("Saved to your Downloads. Segue picks it up from there and it shows in its Sets tab. On a phone, send the file to your computer's Downloads folder.", "ok");
+  } catch (e) {
+    if (e && e.code === "declined") return;
+    note("Couldn't save the file" + (e && e.message ? `: ${e.message}` : "."), "err");
+  }
+}
+
+// ---------------------------------------------------------------- tracks file
+async function loadTracksFile(file) {
+  try {
+    if (file.size > 20e6) throw new Error("That file is too big to be a Segue tracks file.");
+    const d = JSON.parse(await file.text());
+    if (!d || !Array.isArray(d.tracks)) throw new Error("That isn't a Segue tracks file. In Segue, open Sets and press Get tracks file.");
+    if (d.segue_set) throw new Error("That's a set file. Open it in Segue's Sets tab to play it.");
+    const tracks = d.tracks.filter(t => t && t.title).map(t => ({...setTrack(t), camelot: t.camelot || camStr(t) || null}));
+    $("#source").textContent = "Saving your tracks…";
+    await store.saveTracks({made: d.made, tracks});
+    library = tracks; madeAt = d.made;
+    showSource(); renderLibrary();
+  } catch (e) { $("#source").textContent = e.message || "Couldn't read that file."; }
+}
+function showSource() {
+  if (store.kind === "segue") { $("#source").textContent = `Live from Segue · ${library.length.toLocaleString()} tracks`; return; }
+  const when = madeAt ? new Date(madeAt) : null;
+  $("#source").innerHTML = library.length
+    ? `${library.length.toLocaleString()} tracks${when && !isNaN(when) ? ` from ${when.toLocaleDateString()}` : ""} · <button class="btn" data-load style="padding:4px 9px;font-size:12px">Update tracks</button>`
+    : `<button class="btn primary" data-load>Load tracks file</button>`;
+}
+
+// ---------------------------------------------------------------- events
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.hasAttribute("data-load")) return $("#file").click();
+  if (b.dataset.mix != null) return previewMix(+b.dataset.mix);
+  if (b.dataset.play != null) return preview(library[+b.dataset.play]);
+  if (b.dataset.playSet != null) return preview(set.tracks[+b.dataset.playSet], "set");
+  if (b.dataset.add != null) {
+    set.tracks.push(setTrack(library[+b.dataset.add]));
+    note(""); changed();
+    if (ui.sort === "fit") $("#lib").parentElement.scrollTop = 0;
+    return;
+  }
+  const T = set.tracks;
+  if (b.dataset.up != null) { const i = +b.dataset.up; [T[i - 1], T[i]] = [T[i], T[i - 1]]; return changed(); }
+  if (b.dataset.down != null) { const i = +b.dataset.down; [T[i + 1], T[i]] = [T[i], T[i + 1]]; return changed(); }
+  if (b.dataset.del != null) { T.splice(+b.dataset.del, 1); return changed(); }
+  if (b.dataset.tab) { ui.tab = b.dataset.tab; $("#main").dataset.tab = ui.tab; document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b)); }
+});
+$("#file").onchange = () => { const f = $("#file").files[0]; if (f) loadTracksFile(f); $("#file").value = ""; };
+$("#search").oninput = () => { ui.q = $("#search").value; renderLibrary(); };
+$("#sort").onchange = () => { ui.sort = $("#sort").value; renderLibrary(); };
+$("#fits").onclick = () => { ui.fits = !ui.fits; $("#fits").classList.toggle("on", ui.fits); renderLibrary(); };
+$("#name").oninput = () => { set.name = $("#name").value; changed(); };
+$("#autofill-open").onclick = () => { $("#autofill").hidden = !$("#autofill").hidden; };
+$("#af-cancel").onclick = () => { $("#autofill").hidden = true; };
+$("#af-go").onclick = () => {
+  if (!library.some(t => num(t.bpm))) return note("Add your tracks first. The set is built from them.", "err");
+  const before = set.tracks.length;
+  set.tracks = buildSet(set.tracks, +$("#af-len").value, $("#af-shape").value);
+  if (!set.name.trim()) set.name = $("#af-shape").selectedOptions[0].textContent.split(":")[0] + " " + $("#af-len").selectedOptions[0].textContent;
+  $("#autofill").hidden = true;
+  note(`Added ${set.tracks.length - before} tracks. Swap, move or remove any of them.`, "ok");
+  changed(true);
+};
+$("#smooth").onclick = () => { set.tracks = smoothOrder(set.tracks); note("Reordered for the smoothest flow. Your opener stayed first."); changed(true); };
+$("#send").onclick = sendToSegue;
+$("#pl-close").innerHTML = ICON.del; $("#pl-open").innerHTML = ICON.open;
+$("#pl-close").onclick = closePlayer;
+// Asks by changing the button instead of confirm(), which some pages (claude.ai) don't show.
+let deleteArmed = 0;
+$("#delete").onclick = async () => {
+  if (Date.now() - deleteArmed > 4000) {
+    deleteArmed = Date.now(); $("#delete").textContent = "Tap again to delete";
+    setTimeout(() => { $("#delete").textContent = "Delete set"; }, 4000);
+    return;
+  }
+  deleteArmed = 0; $("#delete").textContent = "Delete set";
+  try { await store.delSet(set.id); } catch (e) { return note(e.message, "err"); }
+  sets = await store.listSets(); set = blankSet(); note(""); renderSet(); renderLibrary();
+};
+$("#sets").onchange = async () => {
+  const v = $("#sets").value;
+  clearTimeout(saveTimer); await saving;
+  if (v === "+") set = blankSet();
+  else if (v) set = (await store.getSet(v)) || blankSet();
+  set.tracks = (set.tracks || []).map(setTrack);
+  note(""); renderSet(); renderLibrary();
+};
+
+// Drag to reorder (mouse); phones use the arrows.
+let dragFrom = null;
+$("#set").addEventListener("dragstart", e => { const r = e.target.closest(".set-row"); if (!r) return; dragFrom = +r.dataset.i; r.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); });
+$("#set").addEventListener("dragend", () => { dragFrom = null; document.querySelectorAll(".set-row").forEach(r => r.classList.remove("dragging", "drop-above")); });
+$("#set").addEventListener("dragover", e => {
+  if (dragFrom == null) return;
+  e.preventDefault();
+  document.querySelectorAll(".set-row").forEach(r => r.classList.remove("drop-above"));
+  const r = e.target.closest(".set-row"); if (r) r.classList.add("drop-above");
+});
+$("#set").addEventListener("drop", e => {
+  if (dragFrom == null) return;
+  e.preventDefault();
+  const r = e.target.closest(".set-row");
+  let to = r ? +r.dataset.i : set.tracks.length;
+  const [x] = set.tracks.splice(dragFrom, 1);
+  if (to > dragFrom) to--;
+  set.tracks.splice(to, 0, x); dragFrom = null; changed();
+});
+// Drop a tracks file anywhere.
+let dragDepth = 0;
+const isFile = e => [...(e.dataTransfer?.types || [])].includes("Files");
+addEventListener("dragenter", e => { if (isFile(e) && store.kind !== "segue") { dragDepth++; $("#drop").hidden = false; } });
+addEventListener("dragleave", e => { if (isFile(e) && --dragDepth <= 0) { dragDepth = 0; $("#drop").hidden = true; } });
+addEventListener("dragover", e => { if (isFile(e)) e.preventDefault(); });
+addEventListener("drop", e => {
+  if (!isFile(e)) return;
+  e.preventDefault(); dragDepth = 0; $("#drop").hidden = true;
+  const f = e.dataTransfer.files[0]; if (f && store.kind !== "segue") loadTracksFile(f);
+});
+
+// ---------------------------------------------------------------- start
+(async function start() {
+  let ok = false;
+  // Served by Segue: on the computer itself, or on a phone paired over Wi-Fi.
+  if (/^https?:$/.test(location.protocol) && location.pathname === "/builder") {
+    try { ok = await SegueStore.init(); if (ok) store = SegueStore; } catch (e) {}
+  }
+  if (!ok) { try { if (await DbStore.init()) { store = DbStore; ok = true; } } catch (e) {} }
+  if (!ok) store = LocalStore;
+  try {
+    const t = await store.tracks();
+    if (t) { library = (t.tracks || []).filter(x => x && x.title); madeAt = t.made; }
+    sets = await store.listSets();
+  } catch (e) { $("#source").textContent = "Couldn't load your tracks. Reload the page to try again."; }
+  set = sets.length ? (await store.getSet(sets[0].id)) || blankSet() : blankSet();
+  set.tracks = (set.tracks || []).map(setTrack);
+  if (!library.length && store.kind !== "segue") { ui.tab = "tracks"; }
+  showSource(); renderSet(); renderLibrary();
+})();
+</script>
+</body>
+</html>

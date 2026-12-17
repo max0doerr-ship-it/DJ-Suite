@@ -1,0 +1,1194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fxbox</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0B0B0E">
+<style>
+  :root {
+    --bg: #0c0d10; --card: #14161a; --card2: #1a1c21; --edge: #23262c; --edge2: #2f333b; --field: #1d2025;
+    --text: #eef0f3; --dim: #8d939e; --faint: #5b616b;
+    --red: #ff3d5a; --amber: #ffb020; --green: #3ddc84; --blue: #4aa8ff;
+    --vocals: #2f7bff; --melody: #19c98a; --bass: #ff9a1f; --drums: #b04dff;
+    --r: 16px; --mono: "Cascadia Mono", ui-monospace, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  ::selection { background: rgba(255,61,90,.35); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px 40px; }
+  .hidden { display: none !important; }
+
+  /* ---- top bar ---- */
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 14px 0 12px; background: linear-gradient(var(--bg) 80%, rgba(12,13,16,0)); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand svg { width: 30px; height: 30px; display: block; }
+  .logo { font-weight: 800; letter-spacing: .14em; font-size: 15px; } .logo span { color: var(--red); }
+  .ver { color: var(--faint); font-size: 11px; font-weight: 600; border: 1px solid var(--edge2); border-radius: 20px; padding: 1px 8px; }
+  .spacer { flex: 1; }
+  .state { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; color: var(--dim); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; flex-shrink: 0; }
+  .dot.on { background: var(--green); box-shadow: 0 0 10px var(--green); }
+  .dot.err { background: var(--red); }
+
+  button, select, input { font: inherit; color: var(--text); }
+  .btn { background: var(--field); border: 1px solid var(--edge2); border-radius: 9px; height: 34px; padding: 0 13px;
+    cursor: pointer; font-weight: 600; font-size: 13px; transition: border-color .12s, background .12s; white-space: nowrap; }
+  .btn:hover { border-color: #4a4f59; background: #252830; }
+  .btn:focus-visible, select:focus-visible, input:focus-visible, .mode button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .btn.big { height: 40px; font-size: 15px; font-weight: 700; padding: 0 22px; border-radius: 10px; min-width: 110px; }
+  .btn.go { background: var(--green); border-color: var(--green); color: #04140a; }
+  .btn.go:hover { background: #5be59a; }
+  .btn.stop { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn.stop:hover { background: #ff5a72; }
+  .btn.ghost { background: transparent; }
+  .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+  select.btn { max-width: 130px; text-overflow: ellipsis; cursor: pointer; }
+  select.btn option { background: var(--card2); color: var(--text); }
+  .btn.sel { background: var(--amber); border-color: var(--amber); color: #1a1200; }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  /* the big mode switch: mirrors the LPD8's own buttons */
+  .mode { display: flex; background: var(--card); border: 1px solid var(--edge); border-radius: 12px; padding: 4px; gap: 4px; }
+  .mode button { border: 0; background: none; border-radius: 9px; padding: 6px 16px; cursor: pointer; color: var(--dim); text-align: left; }
+  .mode b { display: block; font-size: 14px; letter-spacing: .02em; }
+  .mode small { display: block; font-size: 11px; color: var(--faint); font-weight: 600; letter-spacing: .04em; }
+  .mode button.sel { background: #2a2e36; color: var(--text); }
+  .mode button.sel small { color: var(--amber); }
+
+  /* status line */
+  .status { margin: 0 0 16px; display: grid; gap: 6px; }
+  .status div { display: flex; align-items: baseline; gap: 10px; font-size: 13px; padding: 8px 14px; border-radius: 10px;
+    background: var(--card); border: 1px solid var(--edge); }
+  .status i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .status .ok i { background: var(--green); } .status .ok { color: var(--green); font-weight: 600; }
+  .status .warn i { background: var(--amber); } .status .warn { color: #ffd68a; border-color: rgba(255,176,32,.35); }
+  .status .error i { background: var(--red); } .status .error { color: #ffb3bf; font-weight: 600; border-color: rgba(255,61,90,.5); background: rgba(255,61,90,.08); }
+  .status .info i { background: var(--blue); } .status .info { color: #a9d6ff; }
+
+  /* layout */
+  .grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .col { display: grid; gap: 16px; min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--edge); border-radius: var(--r); padding: 18px 20px; min-width: 0; }
+  .card h2 { margin: 0 0 14px; font-size: 11px; letter-spacing: .14em; color: var(--dim); font-weight: 700; text-transform: uppercase;
+    display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .card h2 small { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--faint); font-size: 12px; }
+  .note { color: var(--dim); font-size: 12px; }
+  .note b { color: var(--text); font-weight: 600; }
+
+  /* ---- decks ---- */
+  .deck { display: grid; grid-template-columns: 128px 1fr; gap: 14px; align-items: start; padding: 14px 0; }
+  /* 4.20: one LPD8 view. The deck strip is compact and only shows in effects mode */
+  #decks { margin: 0 0 16px; padding: 10px 12px; background: var(--card2); border: 1px solid var(--edge); border-radius: 12px; }
+  #decks .deck { grid-template-columns: 150px 1fr; gap: 10px; align-items: center; padding: 6px 0; }
+  #decks .dhead { flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #decks .dname { font-size: 13px; } #decks .dside { display: none; }
+  #decks .fxon { min-height: 0; font-size: 11px; flex-basis: 100%; }
+  #decks .fxon:empty { display: none; }
+  #decks .stems { gap: 6px; }
+  #decks .stem { padding: 5px 9px; border-radius: 8px; }
+  #decks .stem .nm { font-size: 12px; } #decks .stem .pad, #decks .stem .lvl { display: none; }
+  #testCard.stemmode #decks { display: none; }
+  #testCard #decks.vert { max-width: none; margin: 0 0 16px; }
+  #testCard .lpd.vert { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: none; gap: 24px; }
+  #testCard .lpd.vert .tpads div { aspect-ratio: 2.4; }
+  #testCard .lpd.vert .tknobs { gap: 8px 14px; }
+  #testCard #decks.vert .deck { grid-template-rows: auto; } #decks.vert .deck { grid-template-rows: auto; grid-template-columns: minmax(0, 1fr); }
+  #decks.vert .stems { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modebar { display: flex; align-items: center; gap: 14px; margin: -2px 0 14px; flex-wrap: wrap; }
+  .mname { font-size: 22px; font-weight: 800; letter-spacing: .12em; color: var(--amber); transition: color .3s; }
+  .msub { font-size: 12.5px; color: var(--dim); font-weight: 600; }
+  #testCard.stemmode .mname { color: var(--drums); }
+  .mright { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .modebar.swap .mname, .tpads.swap div { animation: swapin .35s cubic-bezier(.2,.8,.3,1.2) both; }
+  .tpads.swap div:nth-child(2n) { animation-delay: .03s; } .tpads.swap div:nth-child(3n) { animation-delay: .06s; }
+  @keyframes swapin { from { opacity: 0; transform: translateY(6px) scale(.97); } }
+  .hotkeys { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--edge);
+    font-size: 12px; color: var(--dim); }
+  .hotkeys span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .hotkeys span.now { color: var(--text); }
+  kbd { font: 700 10.5px var(--mono); color: var(--text); background: #262930; border: 1px solid var(--edge2); border-bottom-width: 2px;
+    border-radius: 5px; padding: 1px 6px; letter-spacing: .03em; }
+  .hotkeys span.now kbd { border-color: var(--amber); }
+  .deck + .deck { border-top: 1px solid var(--edge); }
+  .deck:first-of-type { padding-top: 2px; } .deck:last-of-type { padding-bottom: 2px; }
+  .dhead { display: flex; flex-direction: column; gap: 6px; }
+  .dname { font-size: 20px; font-weight: 800; letter-spacing: .04em; }
+  .dside { font-size: 11px; color: var(--faint); font-weight: 700; letter-spacing: .1em; }
+  .fxtag { font-size: 11px; font-weight: 700; color: var(--faint); border: 1px dashed var(--edge2); border-radius: 20px; padding: 2px 8px; align-self: flex-start; }
+  .fxtag { white-space: nowrap; }
+  .fxtag.here { color: #1a1200; background: var(--amber); border: 1px solid var(--amber); }
+  .fxon { font-size: 12px; color: var(--red); font-weight: 700; min-height: 18px; }
+  .stems { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  /* pads at top: deck 1 is the left column, deck 2 the right, stems top to bottom */
+  #decks.vert { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 520px; margin: 0 auto; }
+  #decks.vert .deck { grid-template-columns: minmax(0, 1fr); grid-template-rows: 64px auto; align-content: start; gap: 10px; padding: 2px 0; }
+  #decks.vert .dhead { align-content: flex-start; }
+  #decks.vert .deck + .deck { border-top: 0; border-left: 1px solid var(--edge); padding-left: 14px; }
+  #decks.vert .dhead { flex-direction: row; align-items: center; flex-wrap: wrap; }
+  #decks.vert .stems { grid-template-columns: minmax(0, 1fr); }
+  .stem { --c: var(--vocals); position: relative; border-radius: 12px; padding: 10px 12px 11px; background: var(--card2);
+    border: 1px solid var(--edge); overflow: hidden; transition: border-color .1s, background .1s; }
+  .stem::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--c); }
+  .stem .nm { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  .stem .st { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; color: var(--c); }
+  .stem .pad { font-size: 10.5px; color: var(--faint); margin-top: 2px; }
+  .stem .lvl { height: 5px; background: #262930; border-radius: 3px; margin-top: 9px; overflow: hidden; }
+  .stem .lvl b { display: block; height: 100%; background: var(--c); border-radius: 3px; transition: width .08s; }
+  .stem.out { background: rgba(255,61,90,.09); border-color: rgba(255,61,90,.55); }
+  .stem.out::before { background: var(--red); }
+  .stem.out .st { color: var(--red); }
+  .stem.out .lvl b { opacity: .3; }
+  .s-vocals { --c: var(--vocals); } .s-melody { --c: var(--melody); } .s-bass { --c: var(--bass); } .s-drums { --c: var(--drums); }
+  .follow { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--dim); }
+
+  /* ---- LPD8 / test pad ---- */
+  .lpd { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; }
+  .tpads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; touch-action: none; user-select: none; }
+  .tpads div { --c: var(--red); aspect-ratio: 1.3; border-radius: 11px; background: linear-gradient(#272a31, #222429); border: 1px solid var(--edge2);
+    padding: 7px 9px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; min-width: 0;
+    transition: background .05s, box-shadow .05s; }
+  .tpads div:hover { border-color: #4a4f59; }
+  .tpads .n { font-size: 10px; color: var(--faint); font-weight: 700; }
+  .tpads .l { font-size: 11.5px; font-weight: 800; color: var(--c); letter-spacing: .03em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+  .tpads div.on { background: var(--c); box-shadow: 0 0 20px color-mix(in srgb, var(--c) 55%, transparent); border-color: var(--c); }
+  .tpads div.on .l, .tpads div.on .n { color: #fff; }
+  .tpads div.out { --c: var(--red); background: rgba(255,61,90,.16); border-color: rgba(255,61,90,.7); }
+  .lpd.vert { grid-template-columns: minmax(0, 1fr); max-width: 360px; margin: 0 auto; }
+  .lpd.vert .tpads { grid-template-columns: repeat(2, 1fr); }
+  .lpd.vert .tpads div { aspect-ratio: 2; }
+  .lpd.vert .tknobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vertbtn { float: right; margin-top: -4px; }
+  .tknobs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-content: start; }
+  .tknobs label { font-size: 10.5px; color: var(--dim); display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; overflow: hidden; font-weight: 600; }
+  .tknobs label span:first-child { flex: none; }      /* K1..K8 always shows in full */
+  .tknobs label span:last-child { color: var(--amber); font-family: var(--mono); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .tknobs input { width: 100%; accent-color: var(--amber); margin: 4px 0 0; }
+  .tknobs .kn { font-size: 10px; color: var(--faint); font-weight: 700; letter-spacing: .04em; line-height: 1.25; min-height: 2.5em; overflow-wrap: anywhere; }
+  .panicbtn { margin-top: 10px; width: 100%; height: 36px; background: rgba(255,61,90,.08); border: 1px solid rgba(255,61,90,.6); color: #ffb3bf;
+    border-radius: 10px; font-weight: 800; letter-spacing: .12em; font-size: 11.5px; cursor: pointer; user-select: none; touch-action: none; }
+  .panicbtn:hover { background: rgba(255,61,90,.16); }
+  .panicbtn.on { background: var(--red); color: #fff; }
+  .flash { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); background: var(--red); color: #fff;
+    font-weight: 800; letter-spacing: .12em; padding: 10px 22px; border-radius: 10px; box-shadow: 0 8px 30px rgba(255,61,90,.5);
+    opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 9; }
+  .flash.show { opacity: 1; }
+
+  /* ---- tempo ---- */
+  .tempo { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  .bpm { font: 700 40px/1 var(--mono); color: var(--amber); font-variant-numeric: tabular-nums; }
+  .bpm small { font-size: 12px; color: var(--dim); font-family: inherit; font-weight: 600; margin-left: 4px; }
+  .beats { display: flex; gap: 6px; padding-bottom: 6px; }
+  .beats i { width: 12px; height: 12px; border-radius: 50%; background: #2a2d34; transition: background .05s; }
+  .beats i.on { background: var(--amber); box-shadow: 0 0 8px rgba(255,176,32,.6); }
+  .syncline { margin: 10px 0 12px; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
+  .syncline b { font-size: 11px; letter-spacing: .1em; color: var(--amber); }
+  .syncline b.good { color: var(--green); }
+  .tempoctl { display: flex; gap: 6px; align-items: center; }
+  .tempoctl input[type=number] { width: 74px; height: 28px; background: var(--field); border: 1px solid var(--edge2); border-radius: 8px; padding: 0 8px; font: 12px var(--mono); }
+  .nudge { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin-top: 12px; font-size: 12px; color: var(--dim); }
+  .nudge input { width: 100%; accent-color: var(--blue); }
+  .nudge span:last-child { font-family: var(--mono); min-width: 64px; text-align: right; }
+
+  /* ---- setup checklist ---- */
+  .checks { display: grid; gap: 2px; }
+  .chk { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--edge); }
+  .chk:first-child { border-top: 0; padding-top: 0; }
+  .chk .ic { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800;
+    background: #262930; color: var(--faint); }
+  .chk.ok .ic { background: rgba(61,220,132,.16); color: var(--green); }
+  .chk.todo .ic { background: rgba(255,176,32,.16); color: var(--amber); }
+  .chk .t { font-size: 13px; font-weight: 600; }
+  .chk .d { font-size: 12px; color: var(--dim); }
+  .chk .a { display: flex; gap: 6px; }
+  details.how { margin-top: 10px; font-size: 12.5px; color: var(--dim); }
+  details.how summary { cursor: pointer; color: var(--text); font-weight: 600; font-size: 12.5px; }
+  details.how ol { margin: 8px 0 0; padding-left: 18px; }
+  details.how li { margin-bottom: 5px; }
+  details.how b { color: var(--text); }
+  .links { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  /* ---- activity ---- */
+  .empty { color: var(--dim); font-size: 13px; }
+  pre.text { white-space: pre-wrap; font: 12px/1.55 var(--mono); color: #c9ccd3; max-height: 360px; overflow: auto; margin: 0; }
+
+  /* ---- update / start-up screen ---- */
+  .ov { position: fixed; inset: 0; z-index: 20; background: rgba(8,9,11,.92); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .ovbox { width: 100%; max-width: 400px; text-align: center; }
+  .pads8 { display: grid; grid-template-columns: repeat(4, 40px); gap: 9px; justify-content: center; margin-bottom: 22px; }
+  .pads8 i { height: 30px; border-radius: 8px; background: var(--field); border: 1px solid var(--edge2); animation: glow 1.6s ease-in-out infinite; }
+  .ov.still .pads8 i { animation: none; background: var(--c); box-shadow: 0 0 14px var(--c); }
+  .ov.bad .pads8 i { animation: none; background: var(--field); }
+  .ov.bad .pads8 i:nth-child(4n+1) { background: var(--red); box-shadow: 0 0 14px var(--red); }
+  @keyframes glow { 0%, 100% { background: var(--field); box-shadow: none; }
+    12% { background: var(--c); box-shadow: 0 0 18px var(--c); } 35% { background: var(--field); box-shadow: none; } }
+  .ovt { font-size: 20px; font-weight: 800; letter-spacing: .02em; }
+  .ovsteps { list-style: none; margin: 18px auto 0; padding: 0; display: grid; gap: 8px; text-align: left; max-width: 280px; }
+  .ovsteps li { display: flex; align-items: center; gap: 10px; color: var(--faint); font-weight: 600; }
+  .ovsteps li::before { content: ""; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--edge2); flex-shrink: 0; box-sizing: border-box; }
+  .ovsteps li.now { color: var(--text); }
+  .ovsteps li.now::before { border-color: var(--amber); border-right-color: transparent; animation: spin .8s linear infinite; }
+  .ovsteps li.done { color: var(--dim); }
+  .ovsteps li.done::before { content: "✓"; border: 0; background: rgba(61,220,132,.18); color: var(--green); font-size: 11px; font-weight: 800;
+    display: grid; place-items: center; }
+  .ovsteps li span { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--amber); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ovbar { height: 4px; background: var(--edge); border-radius: 3px; margin: 20px auto 0; max-width: 280px; overflow: hidden; }
+  .ovbar b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--vocals), var(--melody), var(--bass), var(--drums));
+    border-radius: 3px; transition: width .4s ease; }
+  .ovmsg { color: var(--dim); font-size: 13px; margin-top: 16px; min-height: 18px; }
+  .ov.bad .ovmsg { color: #ffb3bf; }
+
+  /* ---- motion: light, GPU-only (transform / opacity), never touches MIDI ----
+     Anything that loops for ever animates opacity only (a glow drawn once on
+     a pseudo-element, faded in and out), so the page doesn't repaint 60
+     times a second next to Serato. */
+  .btn { transition: border-color .15s, background .15s, transform .12s cubic-bezier(.3,.7,.4,1.4), box-shadow .15s; }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .btn:active { transform: translateY(0) scale(.96); box-shadow: none; transition-duration: .05s; }
+  .btn.go:hover { box-shadow: 0 4px 18px rgba(61,220,132,.35); }
+  .btn.stop:hover { box-shadow: 0 4px 18px rgba(255,61,90,.4); }
+  .dot.on { animation: breathe 2s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .45; } }
+
+  .mode { position: relative; }
+  .mode button { position: relative; z-index: 1; transition: color .25s; }
+  .mode button.sel { background: none; }
+  .mode .ind { position: absolute; top: 4px; bottom: 4px; left: 4px; width: 0; border-radius: 9px; background: #2a2e36;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), 0 2px 10px rgba(0,0,0,.35);
+    transition: transform .35s cubic-bezier(.3,.8,.3,1.15), width .35s cubic-bezier(.3,.8,.3,1.15); }
+  .mode small { transition: color .25s; }
+
+  .card { animation: rise .5s cubic-bezier(.2,.8,.3,1) both; transition: border-color .2s; }
+  .card:hover { border-color: #2c3037; }
+  .col > :nth-child(2) { animation-delay: .06s; } .col > :nth-child(3) { animation-delay: .12s; }
+  .col > :nth-child(4) { animation-delay: .18s; } .col > :nth-child(5) { animation-delay: .24s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  .status div { animation: slidein .35s cubic-bezier(.2,.8,.3,1) both; }
+  @keyframes slidein { from { opacity: 0; transform: translateX(-8px); } }
+
+  .bpm span { display: inline-block; transform-origin: left bottom; }
+  .bpm.pulse span { animation: thump .32s cubic-bezier(.2,.8,.3,1); }
+  .bpm.pulse.one span { animation-name: thump1; }
+  @keyframes thump { 0% { transform: scale(1.04); text-shadow: 0 0 18px rgba(255,176,32,.45); } 100% { transform: scale(1); } }
+  @keyframes thump1 { 0% { transform: scale(1.08); text-shadow: 0 0 26px rgba(255,176,32,.7); } 100% { transform: scale(1); } }
+  .beats i { transition: background .08s, transform .2s cubic-bezier(.3,.8,.3,1.5); }
+  .beats i.on { transform: scale(1.3); }
+  .beats i.on:first-child { background: var(--red); box-shadow: 0 0 10px rgba(255,61,90,.7); }
+
+  .tpads div { transition: background .06s, box-shadow .25s, border-color .15s, transform .12s cubic-bezier(.3,.8,.3,1.5); position: relative; overflow: hidden; }
+  .tpads div:hover { transform: translateY(-1px); }
+  .tpads div.on { transform: scale(.95); transition-duration: .03s, .03s, .03s, .06s; }
+  .tpads div::after { content: ""; position: absolute; left: 50%; top: 50%; width: 140%; aspect-ratio: 1; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,.55), rgba(255,255,255,0) 60%); transform: translate(-50%,-50%) scale(0); opacity: 0; pointer-events: none; }
+  .tpads div.hit::after { animation: ripple .45s ease-out; }
+  @keyframes ripple { 0% { transform: translate(-50%,-50%) scale(.1); opacity: .9; } 100% { transform: translate(-50%,-50%) scale(1.1); opacity: 0; } }
+  .panicbtn { transition: background .15s, transform .1s; }
+  .panicbtn.on { transform: scale(.98); }
+  .flash.show { animation: shake .4s cubic-bezier(.36,.07,.19,.97); }
+  @keyframes shake { 20%, 60% { transform: translateX(calc(-50% - 6px)); } 40%, 80% { transform: translateX(calc(-50% + 6px)); } }
+  body.panic .card { animation: panicflash .6s ease-out; }
+  @keyframes panicflash { from { border-color: var(--red); box-shadow: 0 0 0 1px rgba(255,61,90,.4); } }
+
+  .stem { transition: background .3s, border-color .3s, transform .2s; }
+  .stem:hover { transform: translateY(-1px); }
+  .stem::before { transition: background .3s, width .3s; }
+  .stem .st { transition: color .3s; display: inline-block; }
+  .stem.flip { animation: flip .5s cubic-bezier(.3,.8,.3,1.3); }
+  .stem.flip .st { animation: pop .45s cubic-bezier(.3,.8,.3,1.6); }
+  @keyframes flip { 0% { transform: scale(.94); } 60% { transform: scale(1.02); } 100% { transform: scale(1); } }
+  @keyframes pop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  .stem.out::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(135deg, rgba(255,61,90,.07) 0 8px, transparent 8px 16px); background-size: 22.6px 22.6px; }
+  .stem .lvl b { transition: width .2s cubic-bezier(.2,.8,.3,1), opacity .3s; }
+  .fxtag { transition: background .3s, color .3s, border-color .3s; }
+  .fxtag { position: relative; }
+  .fxtag.here::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow: 0 0 0 4px rgba(255,176,32,.18); opacity: 0; animation: pulse 1.8s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 1; } }
+  .fxon span { display: inline-block; animation: pop .3s cubic-bezier(.3,.8,.3,1.6); }
+  .tknobs input { transition: filter .15s; }
+  .tknobs input:active { filter: drop-shadow(0 0 6px rgba(255,176,32,.6)); }
+  .chk { transition: background .2s; border-radius: 8px; }
+  .chk .ic { transition: background .3s, color .3s, transform .3s cubic-bezier(.3,.8,.3,1.6); }
+  .chk.ok .ic { transform: scale(1.05); }
+  .chk.justok .ic { animation: pop .5s cubic-bezier(.3,.8,.3,1.8); }
+  .ov { animation: fadein .25s ease-out; }
+  .ovbox { animation: rise .4s cubic-bezier(.2,.8,.3,1); }
+  @keyframes fadein { from { opacity: 0; } }
+
+  /* ---- 4.19: hold-to-stop, toast, stopped state, finished setup ---- */
+  .btn.live { position: relative; overflow: hidden; background: rgba(61,220,132,.08); border-color: rgba(61,220,132,.45);
+    color: var(--green); display: inline-flex; flex-direction: column; justify-content: center; line-height: 1.05; min-width: 132px; }
+  .btn.live b { font-size: 14px; letter-spacing: .14em; display: flex; align-items: center; gap: 7px; justify-content: center; position: relative; z-index: 1; }
+  .btn.live b::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green);
+    animation: breathe 2s ease-in-out infinite; }
+  .btn.live small { font-size: 10px; font-weight: 600; color: var(--dim); letter-spacing: .04em; position: relative; z-index: 1; }
+  .btn.live:hover { background: rgba(61,220,132,.12); box-shadow: none; }
+  .btn.live::after, #quit::after { content: ""; position: absolute; inset: 0; background: var(--red); transform: scaleX(0); transform-origin: left; opacity: .9; }
+  .btn.live.holding::after, #quit.holding::after { transform: scaleX(1); transition: transform var(--hold, 1s) linear; }
+  .btn.live.holding b, .btn.live.holding small { color: #fff; }
+  #quit { position: relative; overflow: hidden; } #quit span { position: relative; z-index: 1; }
+  #power { position: relative; }
+  #power.go::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+    box-shadow: 0 0 0 7px rgba(61,220,132,.18); opacity: 0; animation: pulse 1.6s ease-in-out infinite; }
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 12px); background: #23262c; border: 1px solid var(--edge2);
+    color: var(--text); font-weight: 600; font-size: 13px; padding: 10px 18px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5);
+    opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none; z-index: 30; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  body.stopped #testCard { opacity: .55; filter: saturate(.4); transition: opacity .3s, filter .3s; }
+  #seratoCard.done:not(.open) .checks, #seratoCard.done:not(.open) details.how { display: none; }
+  #setupToggle { margin-left: auto; }
+  #seratoCard.done:not(.open) h2 { margin: 0; }
+  #update.ready { background: var(--blue); border-color: var(--blue); color: #04101c; }
+  .ver.new { color: var(--blue); border-color: rgba(74,168,255,.5); }
+  .dside { white-space: nowrap; }
+
+  /* ---- 4.20: connection lights in the top bar ---- */
+  .conn { display: flex; gap: 6px; flex-wrap: wrap; }
+  .conn span { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 20px;
+    background: var(--card); border: 1px solid var(--edge2); font-size: 12px; white-space: nowrap; transition: border-color .3s, background .3s; }
+  .conn i { width: 8px; height: 8px; border-radius: 50%; background: #555; flex-shrink: 0; transition: background .3s; }
+  .conn b { font-weight: 700; }
+  .conn em { font-style: normal; color: var(--dim); font-weight: 600; }
+  .conn .ok { border-color: rgba(61,220,132,.4); } .conn .ok i { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .conn .mid { border-color: rgba(255,176,32,.45); } .conn .mid i { background: var(--amber); }
+  .conn .bad { border-color: rgba(255,61,90,.55); background: rgba(255,61,90,.07); } .conn .bad i { background: var(--red); }
+  .conn .bad em { color: #ffb3bf; }
+
+  /* ---- customize ---- */
+  .czbox { width: 100%; max-width: 760px; max-height: calc(100vh - 32px); overflow: auto; background: var(--card); border: 1px solid var(--edge2);
+    border-radius: 16px; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.5); animation: rise .4s cubic-bezier(.2,.8,.3,1); }
+  .czhead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .czhead h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: .02em; }
+  .czgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .czgrid.vert { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 380px; margin: 0 auto; }
+  .czpad { --r: #333; --h: #fff; border-radius: 12px; border: 1px solid var(--edge2); padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--r) 38%, #1d2025), #1d2025 70%); min-width: 0; }
+  .czpad .n { font-size: 10.5px; font-weight: 700; color: var(--dim); letter-spacing: .06em; display: flex; justify-content: space-between; }
+  .czpad .n i { width: 10px; height: 10px; border-radius: 50%; background: var(--r); box-shadow: 0 0 10px var(--r); }
+  .czpad select { width: 100%; height: 30px; background: var(--field); border: 1px solid var(--edge2); border-radius: 8px; padding: 0 6px; font-weight: 700; font-size: 12px; }
+  .czpad .nm { font-weight: 800; font-size: 13px; height: 30px; display: flex; align-items: center; }
+  .czpad .cols { display: flex; gap: 6px; }
+  .czpad label { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--faint); font-weight: 700; letter-spacing: .04em; min-width: 0; }
+  .czpad input[type=color] { width: 100%; height: 26px; border: 1px solid var(--edge2); border-radius: 7px; background: none; padding: 1px; cursor: pointer; }
+  .czsub { margin: 18px 0 10px; font-size: 13px; font-weight: 800; letter-spacing: .04em; }
+  .czsub small { font-weight: 600; color: var(--faint); margin-left: 6px; letter-spacing: 0; }
+  .czknobs .czpad { background: #1d2025; gap: 6px; }
+  .czhelp { font-size: 12.5px; color: var(--dim); margin-top: 14px; line-height: 1.5; }
+  .czhelp b { color: var(--text); }
+  .czfoot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+  @media (max-width: 560px) { .czgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+
+  @media (max-width: 1060px) {
+    /* the connection chips get their own row, so LIVE stays top right */
+    .conn { order: 9; width: 100%; }
+  }
+  @media (max-width: 920px) {
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .lpd { grid-template-columns: minmax(0, 1fr); }
+    .tpads div { aspect-ratio: auto; height: 84px; }   /* one column: no giant square pads */
+  }
+  @media (max-width: 560px) {
+    .wrap { padding: 0 16px 32px; }
+    header { gap: 10px; }
+    header .cheat, .state span:last-child { display: none; }
+    .mode { order: 9; width: 100%; } .mode button { flex: 1; padding: 6px 10px; }
+    .deck { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .dhead { flex-direction: row; align-items: center; flex-wrap: wrap; }
+    .stems { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tknobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  /* ---- DJ Suite design (shared with Segue, QueSet and the suite) ----
+     One palette, one type scale and one set of corners across every tool, so the suite reads as
+     one app. fxbox keeps orange as its own accent and amber for what's live. Only overrides. */
+  :root { --bg: #0B0B0E; --card: #131317; --card2: #1C1C22; --edge: #222228; --edge2: #2E2E35; --field: #1C1C22;
+    --text: #F4F4F6; --dim: #A6A6AF; --faint: #6C6C76; --red: #FF453A; --green: #30D158; --blue: #2E8BFF; --accent: #FF6A2B; }
+  header { background: linear-gradient(var(--bg) 80%, rgba(11,11,14,0)); }
+  .logo span { color: var(--accent); }
+  .btn { border-radius: 10px; }
+  .btn.sm { border-radius: 8px; }
+  .btn:focus-visible, select:focus-visible, input:focus-visible, .mode button:focus-visible { outline-color: var(--accent); }
+  .mode button.sel { background: #26262C; }
+  ::selection { background: rgba(255,106,43,.35); }
+</style>
+</head>
+<body>
+<div class="flash" id="flash">PANIC · ALL EFFECTS OFF</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="ov hidden" id="ov" role="dialog" aria-live="polite">
+  <div class="ovbox">
+    <div class="pads8" id="ovPads"></div>
+    <div class="ovt" id="ovTitle">Updating fxbox</div>
+    <ol class="ovsteps" id="ovSteps">
+      <li data-s="download">Downloading</li>
+      <li data-s="check">Checking it works<span id="ovPct"></span></li>
+      <li data-s="restart">Restarting</li>
+    </ol>
+    <div class="ovbar"><b id="ovBar"></b></div>
+    <div class="ovmsg" id="ovMsg"></div>
+    <button class="btn hidden" id="ovClose" style="margin-top:14px">Close</button>
+  </div>
+</div>
+<div class="ov hidden" id="cz" role="dialog" aria-label="Customize">
+  <div class="czbox">
+    <div class="czhead">
+      <h3>Customize</h3>
+      <div class="mode" id="czTabs" style="margin-left:auto">
+        <button data-v="fx" class="sel"><b>Effect pads</b><small>PROGRAM + pad 1</small></button>
+        <button data-v="stems"><b>Stem pads</b><small>PROGRAM + pad 2</small></button>
+      </div>
+    </div>
+    <div class="czgrid" id="czGrid"></div>
+    <div class="czsub">Knobs <small>both programs · top row K1–K4, bottom row K5–K8</small></div>
+    <div class="czgrid czknobs" id="czKnobs"></div>
+    <div class="czhelp" id="czHelp"></div>
+    <div class="czfoot">
+      <button class="btn" id="czReset">Reset to default</button>
+      <button class="btn" id="czCancel">Cancel</button>
+      <button class="btn go" id="czSave">Save and send to LPD8</button>
+    </div>
+  </div>
+</div>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" fill="#1b1d22" stroke="#31353d"/>
+        <g fill="#7a2337"><rect x="6" y="8" width="4" height="6" rx="1.3"/><rect x="11.3" y="8" width="4" height="6" rx="1.3"/><rect x="16.6" y="8" width="4" height="6" rx="1.3"/><rect x="21.9" y="8" width="4" height="6" rx="1.3"/></g>
+        <g fill="#ff3d5a"><rect x="6" y="17" width="4" height="7" rx="1.3"/><rect x="11.3" y="17" width="4" height="7" rx="1.3"/><rect x="16.6" y="17" width="4" height="7" rx="1.3"/><rect x="21.9" y="17" width="4" height="7" rx="1.3"/></g></svg>
+      <div class="logo">FX<span>BOX</span></div>
+      <span class="ver" id="ver"></span>
+    </div>
+    <div class="state hidden"><span class="dot" id="dot"></span><span id="stateText">Connecting…</span></div>
+    <div class="conn" id="conn" title="What fxbox is connected to, live">
+      <span id="cLpd"><i></i><b>LPD8</b><em></em></span>
+      <span id="cSerato"><i></i><b>Serato</b><em></em></span>
+      <span id="cLink"><i></i><b>Link</b><em></em></span>
+    </div>
+    <div class="spacer"></div>
+
+    <button class="btn ghost cheat" id="czOpen">Customize</button>
+    <button class="btn ghost cheat" id="cheat">Cheat sheet</button>
+    <button class="btn big go" id="power">Start</button>
+  </header>
+
+  <div class="status" id="status"><div class="warn"><i></i><span>Connecting to fxbox…</span></div></div>
+
+  <div class="grid">
+    <div class="col">
+      <section class="card" id="testCard">
+        <div class="modebar" id="modebar">
+          <div><div class="mname" id="mName">EFFECTS</div>
+            <div class="msub" id="mSub">PROGRAM + pad 1 · hold a pad to play it</div></div>
+          <div class="mright"><div class="mode" id="layout" title="Follows the LPD8: PROGRAM + pad 1 = effects, PROGRAM + pad 2 = stems. Click to switch the screen.">
+      <span class="ind" id="modeInd"></span>
+      <button data-v="fx"><b>Effects</b><small>PROGRAM 1</small></button>
+      <button data-v="stems"><b>Stems</b><small>PROGRAM 2</small></button>
+    </div>
+            <span class="note">live from your LPD8 · click or press 1–8 to test</span>
+            <button class="btn sm" id="vert" title="Turned a quarter turn clockwise: pads at the top, deck 1 on the left">Pads at top</button></div>
+        </div>
+        <div id="decks"></div>
+        <div class="lpd" id="lpd">
+          <div><div class="tpads" id="tpads"></div>
+            <button class="panicbtn" id="tpanic">PANIC · stop everything</button></div>
+          <div class="tknobs" id="tknobs"></div>
+        </div>
+        <div class="hotkeys" id="hotkeys"></div>
+      </section>
+
+      <section class="card">
+        <h2>fxbox</h2>
+        <div class="links"><button class="btn" id="update">Update</button><button class="btn" id="showLog">Changelog</button>
+          <button class="btn" id="showErr">Error log</button><button class="btn" id="quit" title="Hold to close fxbox fully"><span>Quit</span></button></div>
+        <div class="note" style="margin-top:12px">You can close this window. fxbox keeps running in the background while Serato is in front. Open it again from the <b>fxbox</b> icon.
+          To stop or quit, hold the button for a second (so a stray click can't cut your pads). Stopped by mistake? Just hit a pad: fxbox starts again by itself.</div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card">
+        <h2>Tempo</h2>
+        <div class="tempo">
+          <div class="bpm"><span id="bpm">—</span><small>BPM</small></div>
+          <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="syncline"><b id="sync">—</b><span class="note" id="syncSub"></span></div>
+        <div class="tempoctl">
+          <button class="btn sm" id="tap" title="Click on the beat a few times">TAP</button>
+          <input id="bpmIn" type="number" min="50" max="220" step="0.1" title="Type the BPM">
+          <button class="btn sm" id="auto" title="Follow Serato Link">AUTO</button>
+        </div>
+        <div class="nudge" title="Only if effects feel a touch early or late. Double-click to reset."><span>Nudge</span>
+          <input type="range" id="nudge" min="-80" max="80" step="5"><span id="nudgeTxt"></span></div>
+      </section>
+
+      <section class="card" id="seratoCard">
+        <h2>Setup <small id="setupSub"></small><button class="btn sm ghost hidden" id="setupToggle">Show</button></h2>
+        <div class="checks">
+          <div class="chk" id="ckCable"><span class="ic"></span><div><div class="t">MIDI cable to Serato</div><div class="d"></div></div>
+            <div class="a"><button class="btn sm go hidden" id="installCable">Install</button></div></div>
+          <div class="chk" id="ckLpd"><span class="ic"></span><div><div class="t">LPD8</div><div class="d"></div></div>
+            <div class="a"></div></div>
+          <div class="chk" id="ckLights"><span class="ic"></span><div><div class="t">Pad lights</div><div class="d"></div></div>
+            <div class="a"><button class="btn sm" id="lights">Set up</button></div></div>
+          <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Serato preset</div><div class="d"></div></div>
+            <div class="a"><button class="btn sm go" id="preset">Install</button></div></div>
+          <div class="chk" id="ckDrums"><span class="ic"></span><div><div class="t">Drum sounds</div>
+            <div class="d">for the drum pads: drag <b>fxbox snare.wav</b> onto Serato's Sampler slot 1 and <b>fxbox kick.wav</b> onto slot 2</div></div>
+            <div class="a"><button class="btn sm" id="drumFiles">Show files</button></div></div>
+          <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
+        </div>
+        <details class="how" id="how">
+          <summary>Set up Serato (once, 1 minute)</summary>
+          <ol>
+            <li>Press <b>Install</b> next to Serato preset above.</li>
+            <li>Open Serato (or restart it, with fxbox already open).</li>
+            <li>In Serato: <b>Setup &gt; MIDI</b>, turn on <b>fxbox</b>, tick <b>Enable output lighting</b>, pick the <b>fxbox</b> preset and press <b>Load</b>.</li>
+            <li>For the drum pads, open Serato's <b>SAMPLER</b> panel. Drag <b>fxbox snare.wav</b> onto slot 1 and <b>fxbox kick.wav</b> onto slot 2 (<b>Show files</b> above opens the folder; any snare and kick of your own work too). Leave both slots on <b>Trigger</b>.</li>
+          </ol>
+          <div class="note" style="margin-top:6px">Then put <b>Echo</b> in FX slot 1, <b>Reverb</b> in slot 2 and a <b>riser</b> (high-pass filter or noise) in slot 3 of both FX units.</div>
+        </details>
+      </section>
+
+
+    </div>
+
+    <section class="card hidden" id="textCard" style="grid-column: 1 / -1">
+      <h2 id="textTitle">Changelog</h2>
+      <pre class="text" id="text"></pre>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let S = null, busy = false, updMsg = null, nudgeBusy = 0, lastPanic = null;
+const STEMS = ["VOCALS", "MELODY", "BASS", "DRUMS"];
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {cache: "no-store"} :
+    {method: "POST", body: JSON.stringify(body)});
+  return r.json();
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+// One status area: plain one-line messages, or a green "All good"
+let lastStatusKey = "";
+function showStatus(lines) {
+  if (!lines.some(p => p.level === "warn" || p.level === "error")) lines = [{level: "ok", text: "All good"}, ...lines];
+  // only rebuild when the words change (it's checked ~7 times a second, and
+  // rebuilding restarted the slide-in every time, which looked like lag)
+  const key = lines.map(p => p.level + p.text).join("\n");
+  if (key === lastStatusKey) return;
+  lastStatusKey = key;
+  $("status").replaceChildren(...lines.map(p => {
+    const d = document.createElement("div"); d.className = p.level;
+    const t = document.createElement("span"); t.textContent = p.text;
+    d.append(document.createElement("i"), t); return d;
+  }));
+}
+
+// set text only when it changes, so the page doesn't redo work 7 times a second
+const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+// the same for class names, titles and form values: writing one unchanged
+// still makes the browser redo its styles and layout on every check-in
+const setClass = (el, c) => { if (el.className !== c) el.className = c; };
+const setTitle = (el, t) => { if (el.title !== t) el.title = t; };
+const setValue = (el, v) => { v = String(v); if (el.value !== v) el.value = v; };
+
+// ---- decks: two rows, like the LPD8 (top row = deck 1) ----------------------
+function buildDecks() {
+  $("decks").innerHTML = [0, 1].map(d => `
+    <div class="deck" data-d="${d}">
+      <div class="dhead">
+        <div><div class="dname">DECK ${d + 1}</div><div class="dside"></div></div>
+        <span class="fxtag">effects here</span>
+        <div class="fxon"></div>
+      </div>
+      <div class="stems">${STEMS.map((st, j) => `
+        <div class="stem s-${st.toLowerCase()}" data-st="${st}">
+          <div class="nm">${st[0] + st.slice(1).toLowerCase()}<span class="st">ON</span></div>
+          <div class="pad"></div>
+          <div class="lvl"><b></b></div>
+        </div>`).join("")}</div>
+    </div>`).join("");
+}
+buildDecks();
+// vertical mode (LPD8 turned so the pads are at the top): the left column
+// does the top row's job, so physical pad / knob i does job place(i)
+let VERT = false;
+const place = i => VERT ? (i + 4) % 8 : i;
+const phys = place;                         // swapping is its own inverse
+// a knob's job (set in Customize), "" when it's not used
+function knobJob(j) { const n = ((S && S.knob_names) || CFG.knobs)[j] || ""; return n === "OFF" ? "" : n; }
+function setVertical(v) {
+  VERT = !!v;
+  if (typeof shownMode !== "undefined") shownMode = null;     // redo the mode words (rows / columns)
+  $("lpd").classList.toggle("vert", VERT);
+  $("vert").classList.toggle("sel", VERT);
+  $("decks").classList.toggle("vert", VERT);
+  const padOrder = VERT ? [0,4,1,5,2,6,3,7] : [4,5,6,7,0,1,2,3];
+  const knobOrder = VERT ? [4,0,5,1,6,2,7,3] : [0,1,2,3,4,5,6,7];
+  padOrder.forEach((i, k) => { if (tPadEls[i]) tPadEls[i].style.order = k; });
+  knobOrder.forEach((i, k) => { if (tKnobEls[i]) {
+    const w = tKnobEls[i].parentElement; w.style.order = k;
+    setText(w.querySelector(".kn"), knobJob(place(i))); } });
+  document.querySelectorAll(".deck").forEach(row => {
+    const d = +row.dataset.d;
+    setText(row.querySelector(".dside"), VERT ? (d ? "RIGHT COLUMN" : "LEFT COLUMN")
+                                              : (d ? "BOTTOM ROW" : "TOP ROW"));
+    row.querySelectorAll(".stem").forEach((el, j) => {
+      const k = stemKnob(d, el.dataset.st);
+      setText(el.querySelector(".pad"), `pad ${phys(d ? j : j + 4) + 1}` + (k >= 0 ? ` · K${phys(k) + 1}` : ""));
+    });
+  });
+}
+// the knob set to this deck's stem level in Customize, else -1
+function stemKnob(d, st) { return ((S && S.knob_names) || CFG.knobs).indexOf((d ? "R " : "L ") + st); }
+
+function renderDecks(s) {
+  const stems = s.stems || [{}, {}], fxOn = s.fx_on || [[], []];
+  document.querySelectorAll(".deck").forEach(row => {
+    const d = +row.dataset.d;
+    const here = s.running && s.layout === "fx" && (s.deck || 1) === d + 1;
+    const tag = row.querySelector(".fxtag");
+    tag.classList.toggle("here", here);
+    setText(tag, "effects on this deck");
+    tag.classList.toggle("hidden", !here);
+    const fo = row.querySelector(".fxon"), ftxt = (fxOn[d] || []).join(" · ");
+    if (fo.dataset.t !== ftxt) { fo.dataset.t = ftxt;
+      fo.innerHTML = (fxOn[d] || []).map(x => `<span>${esc(x)}</span>`).join(" · "); }
+    row.querySelectorAll(".stem").forEach((el, j) => {
+      const out = !!(stems[d] || {})[el.dataset.st];
+      const key = d + el.dataset.st;
+      if (key in prevOut && prevOut[key] !== out) replay(el, "flip");
+      prevOut[key] = out;
+      el.classList.toggle("out", out);
+      setText(el.querySelector(".st"), out ? "OUT" : "ON");
+      const k = stemKnob(d, el.dataset.st);
+      setText(el.querySelector(".pad"), `pad ${phys(d ? j : j + 4) + 1}` + (k >= 0 ? ` · K${phys(k) + 1}` : ""));
+      el.querySelector(".lvl").style.visibility = k >= 0 ? "" : "hidden";
+      el.querySelector(".lvl b").style.width = Math.round((k >= 0 ? s.knobs[k] : 1) * 100) + "%";
+    });
+  });
+}
+
+// ---- one LPD8 view: follows the LPD8's program live, with its hotkeys -------
+const K = t => `<kbd>${t}</kbd>`;
+const HOTKEYS = {
+  fx: [["PROGRAM", "+", "pad 2", "→ stems", 0], ["PROGRAM", "+", "pad 1", "effects (now)", 1],
+       ["pad 4", "+", "pad 8", "together = PANIC", 0], ["hold", "", "", "drum pad, slide to faster ones = build-up", 0],
+       ["1", "–", "8", "test pads from this keyboard", 0], ["double-click", "", "", "a knob = reset", 0]],
+  stems: [["PROGRAM", "+", "pad 1", "→ effects", 0], ["PROGRAM", "+", "pad 2", "stems (now)", 1],
+          ["tap", "", "", "a pad = stem out, tap again = back", 0], ["PANIC", "", "", "button below brings every stem back", 0],
+          ["1", "–", "8", "test pads from this keyboard", 0]],
+};
+let shownMode = null;
+function pill(id, cls, word, tip) {
+  const el = $(id);
+  if (el.className !== cls) el.className = cls;
+  setText(el.querySelector("em"), word);
+  setTitle(el, tip);
+}
+function renderConn(s) {          // LPD8 / Serato / Link at a glance: green good, amber OK, red needs fixing
+  const lp = (s.midi && s.midi.connected) || [];
+  pill("cLpd", lp.length ? "ok" : "bad", lp.length ? "connected" : "not found",
+       lp.length ? lp.join(", ") : "Plug the LPD8 in. fxbox finds it by itself.");
+  const live = s.running && s.serato_port;
+  pill("cSerato", live ? "ok" : "bad", live ? "connected" : s.want_running ? "reconnecting" : "stopped",
+       live ? `Sending to Serato through the "${s.serato_port}" MIDI port` :
+       s.want_running ? "No MIDI cable to Serato right now: see the message at the top" : "fxbox is stopped: press Start or hit a pad");
+  const manual = s.settings.tempo === "manual", linked = s.settings.link && s.link_peers > 0;
+  if (!manual && linked) pill("cLink", "ok", "linked", "Locked to Serato's beat through Link");
+  else if (manual) pill("cLink", "mid", "off · your BPM", "Not linked: using your tapped / typed BPM. Press AUTO and click Link in Serato to lock to Serato.");
+  else pill("cLink", "bad", "not linked", !s.link_available ? "Link can't start on this computer (run install.bat). Tap or type the BPM meanwhile."
+                                                          : "Click Link at the top left of Serato (Setup > DJ Preferences: Sync on). Or tap / type the BPM.");
+}
+function renderMode(s) {
+  const m = s.layout === "stems" ? "stems" : "fx";
+  if (m === shownMode) return;
+  const first = shownMode === null;
+  shownMode = m;
+  $("testCard").classList.toggle("stemmode", m === "stems");
+  setText($("mName"), m === "stems" ? "STEMS" : "EFFECTS");
+  setText($("mSub"), m === "stems"
+    ? `PROGRAM + pad 2 · ${VERT ? "left column deck 1, right column deck 2" : "top row deck 1, bottom row deck 2"} · vocals, melody, bass, drums`
+    : "PROGRAM + pad 1 · hold a pad to play it · knobs work in both");
+  $("hotkeys").innerHTML = HOTKEYS[m].map(([a, j, b, what, now]) =>
+    `<span class="${now ? "now" : ""}">${K(a)}${j ? j + K(b) : ""} ${esc(what)}</span>`).join("");
+  if (!first) { replay($("modebar"), "swap"); replay($("tpads"), "swap"); }
+}
+
+function moveModeInd() {          // the highlight slides to the chosen mode
+  const b = $("layout").querySelector("button.sel"), ind = $("modeInd");
+  if (!b || !b.offsetWidth) return false;     // not on screen yet: try again next check-in
+  ind.style.width = b.offsetWidth + "px";
+  ind.style.transform = `translateX(${b.offsetLeft - 4}px)`;
+}
+addEventListener("resize", moveModeInd);
+document.fonts?.ready.then(moveModeInd);
+let shownLayout = null;
+const replay = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+let lastBeat = -1;
+const prevOut = {}, prevOk = {};
+function check(id, ok, text, todo = !ok) {
+  const el = $(id);
+  if (prevOk[id] === false && ok) replay(el, "justok");
+  prevOk[id] = ok;
+  setClass(el, "chk " + (ok ? "ok" : todo ? "todo" : ""));
+  setText(el.querySelector(".ic"), ok ? "✓" : todo ? "!" : "·");
+  setText(el.querySelector(".d"), text);
+}
+
+function render() {
+  const s = S;
+  setText($("ver"), "v" + s.version);
+  setClass($("dot"), "dot " + (s.running ? "on" : s.error ? "err" : ""));
+  setText($("stateText"), s.running ? "Driving Serato" : s.want_running ? "Reconnecting…" : s.error ? "Stopped (see below)" : "Stopped");
+  const live = s.running || s.want_running;
+  if ($("power").dataset.live !== String(live)) {
+    $("power").dataset.live = String(live);
+    $("power").innerHTML = live ? "<b>LIVE</b><small>hold to stop</small>" : "Start";
+  }
+  setClass($("power"), "btn big " + (live ? "live" : "go") + ($("power").classList.contains("holding") ? " holding" : ""));
+  document.body.classList.toggle("stopped", !live);
+  $("update").classList.toggle("ready", !!s.update_available);
+  setText($("update"), s.update_available ? "Update ready" : "Update");
+  setTitle($("update"), s.update_available ? "New: " + s.update_available : "Check GitHub for a newer fxbox");
+  const probs = [...(s.problems || [])];
+  if (updMsg) probs.push(updMsg);
+  showStatus(probs);
+
+  // tempo
+  setText($("bpm"), s.running ? s.bpm.toFixed(1) : "—");
+  const b = Math.floor(s.beat) % 4;
+  [...$("beats").children].forEach((d, j) => d.classList.toggle("on", s.running && j === b));
+  const whole = Math.floor(s.beat);
+  if (s.running && whole !== lastBeat) {
+    lastBeat = whole;
+    const el = $("bpm").parentElement;
+    el.classList.toggle("one", b === 0);
+    replay(el, "pulse");
+  }
+  const manual = s.settings.tempo === "manual", linked = s.settings.link && s.link_peers > 0;
+  let sync, sub;
+  if (manual) { sync = "MANUAL"; sub = "your tapped or typed BPM · AUTO goes back to Serato"; }
+  else if (linked) { sync = "LINK"; sub = "locked to Serato's beat"; }
+  else if (!s.link_available) { sync = "NO LINK"; sub = "Link library missing, run install.bat"; }
+  else { sync = "NO LINK"; sub = "click Link in Serato, or tap / type the BPM"; }
+  setText($("sync"), sync); setText($("syncSub"), sub);
+  $("sync").classList.toggle("good", !manual && linked);
+  $("auto").classList.toggle("sel", !manual); $("tap").classList.toggle("sel", manual);
+  if (document.activeElement !== $("bpmIn")) setValue($("bpmIn"), (s.running ? s.bpm : s.settings.manual_bpm).toFixed(1));
+  if (!(Date.now() - nudgeBusy < 800)) setValue($("nudge"), s.settings.sync_nudge || 0);
+  const nv = +$("nudge").value;
+  setText($("nudgeTxt"), nv === 0 ? "0 ms" : `${Math.abs(nv)} ms ${nv > 0 ? "later" : "earlier"}`);
+
+  // mode, decks, setup
+  if (shownLayout !== s.layout) {             // the slider only moves when the mode changes
+    shownLayout = s.layout;
+    [...$("layout").querySelectorAll("button")].forEach(x => x.classList.toggle("sel", x.dataset.v === s.layout));
+    if (moveModeInd() === false) shownLayout = null;
+  }
+  const m = s.midi;
+  {
+    renderDecks(s);
+    renderMode(s);
+    renderConn(s);
+    const cab = s.cable || {};
+    check("ckCable", !!s.serato_port, cab.installing ? "installing… click Yes if Windows asks" :
+      s.serato_port ? `"${s.serato_port}" port is on · not in Serato's Setup > MIDI? Restart Serato while fxbox is open` : "one-time install, about a minute");
+    $("installCable").classList.toggle("hidden", !!s.serato_port || !!cab.driver);
+    $("installCable").disabled = !!cab.installing;
+    check("ckLpd", m.connected.length > 0, m.connected.length ? m.connected.join(", ") : (m.error || "plug it in, it's found by itself"));
+    const lit = s.settings.lights_done === 7;
+    check("ckLights", lit, lit ?
+      "PROGRAM + pad 1 = effects · PROGRAM + pad 2 = stems (NOTE or CC, either works)" :
+      s.settings.lights_done ? "press Set up again for the new drum pad colours" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
+    setText($("lights"), lit ? "Again" : "Set up");
+
+    const mapped = s.settings.serato_mapped === CFG.presetVersion;
+    check("ckMap", mapped, mapped ? "installed · in Serato's Setup > MIDI pick fxbox and press Load" :
+      s.settings.serato_mapped ? "press Install again for the new drum pads, then Load it in Serato"
+                               : "one click, then load it in Serato", !!s.settings.serato_mapped);
+    setText($("preset"), mapped ? "Again" : "Install");
+    $("preset").classList.toggle("go", !mapped);
+    check("ckLink", manual || linked, manual ? "using your BPM" : linked ? "Serato Link is on" : "click Link at the top left of Serato", false);
+    const done = ["ckCable", "ckLpd", "ckMap", "ckLights"].every(id => $(id).classList.contains("ok"));
+    setText($("setupSub"), done ? "all done, ready to play" : "a few things left");
+    $("seratoCard").classList.toggle("done", done);
+    $("setupToggle").classList.toggle("hidden", !done);
+    setText($("setupToggle"), $("seratoCard").classList.contains("open") ? "Hide" : "Show");
+    if (!s.settings.serato_mapped && !$("how").dataset.touched) $("how").open = true;
+  }
+
+  syncTestPad(s);
+
+  // PANIC flash
+  if (s.panic_at && s.panic_at !== lastPanic) {
+    if (lastPanic !== null) { $("flash").classList.add("show"); replay(document.body, "panic");
+      setTimeout(() => { $("flash").classList.remove("show"); document.body.classList.remove("panic"); }, 1400); }
+    lastPanic = s.panic_at;
+  } else if (lastPanic === null) lastPanic = s.panic_at || 0;
+}
+
+// 4.30: inside the DJ Suite, a hidden FX tab checks in only every 2 s, like a
+// minimised window (an iframe can't see that it's hidden any other way).
+let onScreen = true, pollTimer = null, polling = false;
+const inSuite = window.parent !== window;
+if (inSuite && "IntersectionObserver" in window) {
+  new IntersectionObserver(es => {
+    const was = onScreen;
+    onScreen = es.some(e => e.isIntersecting);
+    if (onScreen && !was && !polling) { clearTimeout(pollTimer); poll(); }
+  }).observe(document.body);
+}
+if (inSuite) addEventListener("keydown", e => {   // Ctrl+1..4 switch the suite's tabs from here too
+  if (e.ctrlKey && !e.altKey && "1234".includes(e.key) && e.key) { e.preventDefault(); parent.postMessage({segue: "key", n: +e.key}, "*"); }
+});
+
+async function poll() {
+  polling = true;
+  try {
+    const s = await api("/api/status");
+    if (s.starting) { location.reload(); return; }
+    S = s;
+    render();
+    updateFromStatus(s);
+  } catch (e) {
+    if (updateLost()) { polling = false; pollTimer = setTimeout(poll, 400); return; }
+    $("dot").className = "dot err"; $("stateText").textContent = "fxbox isn't running";
+    showStatus([{level: "error", text: "fxbox isn't running – start it from the fxbox icon"}]);
+  }
+  polling = false;
+  pollTimer = setTimeout(poll, document.hidden || !onScreen ? 2000 : 150);   // lighter when minimised or hidden
+}
+
+async function act(path, body = {}) {
+  if (busy) return; busy = true; $("power").disabled = true;
+  try { S = await api(path, body); render(); } finally { busy = false; $("power").disabled = false; }
+}
+
+// Stop and Quit need a 1 s hold: a stray click left the pads dead twice
+let toastT = 0;
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show");
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("show"), 2200); }
+function holdToConfirm(el, ms, armed, done, hint) {
+  let t = null, fired = false;
+  el.style.setProperty("--hold", ms + "ms");
+  el.addEventListener("pointerdown", e => {
+    if (!armed() || e.button > 0) return;
+    fired = false; el.setPointerCapture?.(e.pointerId); el.classList.add("holding");
+    t = setTimeout(() => { t = null; fired = true; el.classList.remove("holding"); done(); }, ms);
+  });
+  const let_go = () => { if (t) { clearTimeout(t); t = null; el.classList.remove("holding"); toast(hint); } };
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(ev, let_go);
+  el.addEventListener("keydown", e => { if (armed() && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toast(hint); } });
+  return () => { const f = fired; fired = false; return f; };
+}
+const isLive = () => !!(S && (S.running || S.want_running));
+const powerHeld = holdToConfirm($("power"), 1000, isLive, () => act("/api/stop"), "Hold to stop fxbox");
+$("power").onclick = () => { if (powerHeld()) return; if (!isLive()) act("/api/start"); };
+$("installCable").onclick = () => act("/api/install_cable");
+$("lights").onclick = () => act("/api/lpd8_lights");
+
+$("layout").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) act("/api/settings", {layout: v}); };
+$("preset").onclick = () => act("/api/serato_preset");
+$("drumFiles").onclick = () => act("/api/drum_files");
+$("how").addEventListener("toggle", () => { $("how").dataset.touched = "1"; });
+$("nudge").oninput = () => { nudgeBusy = Date.now(); render(); };
+$("nudge").onchange = e => { nudgeBusy = Date.now(); act("/api/settings", {sync_nudge: +e.target.value}); };
+$("nudge").ondblclick = e => { e.target.value = 0; act("/api/settings", {sync_nudge: 0}); };
+$("tap").onclick = () => act("/api/tap");
+$("auto").onclick = () => act("/api/settings", {tempo: "auto"});
+$("bpmIn").onchange = e => { const v = parseFloat(e.target.value); if (v >= 50 && v <= 220) act("/api/settings", {tempo: "manual", manual_bpm: v}); };
+$("bpmIn").onkeydown = e => { if (e.key === "Enter") e.target.blur(); };
+$("cheat").onclick = () => window.open("/cheatsheet", "fxboxcheat", "width=1060,height=800");
+
+// ---- LPD8: live view and test pad in one -----------------------------------
+// Sends through the same POST /midi as the /pad page, so the hub handles it
+// exactly like the real LPD8 (program 1: notes 36-43, program 2: CC 20-27).
+const CFG = /*CONFIG*/null || {
+  engine: "",
+  pages: [["FX", ["ECHO","REVERB","ROLL","BASS KILL","ECHO OUT","BUILD","BACKSPIN","VINYL STOP"]]],
+  knobs: ["FILTER","ECHO TIME","FEEDBACK","FX LEVEL","ROLL LEN","VERB SIZE","BUILD LEN","CRUSH"],
+  defaults: [0.5,0.4,0.45,0.75,0.5,0.6,0.6,0.0],
+  padNotes: [36,37,38,39,40,41,42,43], knobCCs: [70,71,72,73,74,75,76,77], padCCs: [12,13,14,15,16,17,18,19]
+};
+const STEM_COL = {VOCALS: "var(--vocals)", MELODY: "var(--melody)", BASS: "var(--bass)", DRUMS: "var(--drums)"};
+// each message is numbered, so a release can never be overtaken by its own
+// press on the way to fxbox (that would leave a pad held: an endless roll)
+const midiFrom = Math.random().toString(36).slice(2, 10);
+let midiSeq = 0;
+const sendMidi = msg => fetch("/midi", {method: "POST", keepalive: true,
+  body: JSON.stringify({...msg, from: midiFrom, seq: ++midiSeq})}).catch(() => {});
+const tPadEls = [], tKnobEls = [], tKnobVals = [], tHeld = new Set(), tBusy = {};
+const padName = i => (S && S.pads ? S.pads[i] : CFG.pages[0][1][i]) || "";
+[4,5,6,7,0,1,2,3].forEach(i => {           // LPD8 layout: pads 5-8 on top
+  const el = document.createElement("div");
+  el.innerHTML = `<span class="n">PAD ${i+1}</span><span class="l"></span>`;
+  el.addEventListener("pointerdown", e => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); tPress(i, true); });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
+    el.addEventListener(ev, e => { e.preventDefault(); tPress(i, false); });
+  $("tpads").appendChild(el); tPadEls[i] = el;
+});
+// PANIC: the same two notes the LPD8 sends when you hit pads 4 and 8 together
+const tp = $("tpanic");
+tp.addEventListener("pointerdown", e => { e.preventDefault(); tp.setPointerCapture?.(e.pointerId);
+  tp.classList.add("on");
+  if (S && S.layout === "stems") api("/api/panic", {});   // stem pads can't be held
+  else { tPress(3, true); tPress(7, true); } });
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
+  tp.addEventListener(ev, () => { tp.classList.remove("on"); tPress(3, false); tPress(7, false); });
+const tLit = [];                            // on-screen stem pads: lit like program 2
+function tPress(i, on) {
+  if (on === tHeld.has(i)) return;
+  on ? tHeld.add(i) : tHeld.delete(i);
+  tPadEls[i].classList.toggle("on", on);
+  if (on) replay(tPadEls[i], "hit");
+  // send what the real LPD8 sends: program 2 (toggle) on the stems screen
+  if (S && S.layout === "stems") {
+    if (!on) return;
+    tLit[i] = !tLit[i];
+    sendMidi({type: "control_change", control: CFG.litCCs[i], value: tLit[i] ? 127 : 0});
+  } else sendMidi({type: on ? "note_on" : "note_off", note: CFG.padNotes[i], velocity: on ? 100 : 0});
+}
+for (let i = 0; i < 8; i++) {               // K1-K4 on top, K5-K8 below
+  const w = document.createElement("div");
+  w.innerHTML = `<label><span>K${i+1}</span><span></span></label><input type="range" min="0" max="127"><div class="kn">${esc(CFG.knobs[i])}</div>`;
+  const r = w.querySelector("input");
+  r.value = Math.round(CFG.defaults[i] * 127);
+  r.addEventListener("input", () => {
+    tBusy[i] = Date.now();
+    sendMidi({type: "control_change", control: CFG.knobCCs[i], value: +r.value});
+  });
+  r.addEventListener("dblclick", () => { r.value = Math.round(CFG.defaults[i] * 127); r.dispatchEvent(new Event("input")); });
+  $("tknobs").appendChild(w); tKnobEls[i] = r; tKnobVals[i] = w.querySelector("label span:last-child");
+}
+setVertical(false);
+$("vert").onclick = () => { setVertical(!VERT); act("/api/settings", {vertical: VERT}); };
+function syncTestPad(s) {                  // follow the real LPD8 too
+  if (!!s.vertical !== VERT) setVertical(s.vertical);
+  tKnobEls.forEach((el, i) => {
+    const j = place(i), v = s.knobs[j] ?? 0;
+    if (!(Date.now() - (tBusy[i] || 0) < 600)) el.value = Math.round(v * 127);
+    setText(tKnobVals[i], s.labels ? (s.labels[j] ?? "") : Math.round(v * 100) + "%");   // OFF shows nothing
+    setText(el.parentElement.querySelector(".kn"), knobJob(j));
+  });
+  const held = new Set(s.held), stems = s.stems || [{}, {}], stemMode = s.layout === "stems";
+  tPadEls.forEach((el, i) => {
+    const nm = padName(place(i)), l = el.querySelector(".l"), n = el.querySelector(".n");
+    const shown = stemMode ? nm.split(" ").slice(1).join(" ") : nm;
+    if (l.textContent !== shown) l.textContent = shown;
+    const sub = `PAD ${i + 1}` + (stemMode ? ` · DECK ${nm[0] === "L" ? 1 : 2}` : "");
+    if (n.textContent !== sub) n.textContent = sub;
+    let c = "";
+    if (stemMode) { const [side, st] = nm.split(" "); c = STEM_COL[st] || "";
+      el.classList.toggle("out", !!(stems[side === "L" ? 0 : 1] || {})[st]); }
+    else el.classList.remove("out");
+    // colours belong to the pad's job: with pads at top the LPD8 gets them swapped too
+    if (!stemMode) c = bright(((s.settings && s.settings.colours) || CFG.defaultColours).fx_rest[place(i)]);
+    el.style.setProperty("--c", c || "var(--red)");
+    const isOn = tHeld.has(i) || (!stemMode && held.has(nm));
+    if (isOn && !el.classList.contains("on")) replay(el, "hit");     // a hit on the real LPD8
+    el.classList.toggle("on", isOn);
+  });
+}
+// a pad's resting colour is dim on the LPD8: show it at full brightness here
+function bright(h) {
+  const v = [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16)), m = Math.max(...v, 1);
+  return "#" + v.map(x => Math.round(x * 255 / m).toString(16).padStart(2, "0")).join("");
+}
+
+// ---- Customize: what each effect pad does, and the LPD8's pad colours ------
+// The LPD8 keeps one set of colours per program: effect colours are
+// program 1, stem colours program 2.
+let CZ = null, czTab = "fx";
+const STEM_LABELS = ["R VOCALS", "R MELODY", "R BASS", "R DRUMS", "L VOCALS", "L MELODY", "L BASS", "L DRUMS"];
+function czOpen() {
+  const st = (S && S.settings) || {};
+  CZ = {pads: [...(st.fx_pads || CFG.defaultPads)], knobs: [...(st.fx_knobs || CFG.defaultKnobs)],
+        colours: JSON.parse(JSON.stringify(st.colours || CFG.defaultColours))};
+  czTab = S && S.layout === "stems" ? "stems" : "fx";
+  czRender(); $("cz").classList.remove("hidden");
+}
+function czRender() {
+  [...$("czTabs").children].forEach(b => b.classList.toggle("sel", b.dataset.v === czTab));
+  const g = $("czGrid"); g.innerHTML = ""; g.classList.toggle("vert", VERT);
+  const order = VERT ? [0,4,1,5,2,6,3,7] : [4,5,6,7,0,1,2,3];
+  const [rk, hk, hl] = czTab === "fx" ? ["fx_rest", "fx_hit", "pressed"] : ["stem_rest", "stem_out", "out"];
+  for (const i of order) {
+    const d = document.createElement("div"); d.className = "czpad";
+    const ci0 = place(i);                 // colours follow the job, like the pad (pads at top swaps them)
+    const r = CZ.colours[rk][ci0], h = CZ.colours[hk][ci0];
+    d.style.setProperty("--r", r); d.style.setProperty("--h", h);
+    const job = czTab === "fx"
+      ? `<select>${CFG.actions.map(a => `<option${a === CZ.pads[place(i)] ? " selected" : ""}>${esc(a)}</option>`).join("")}</select>`
+      : `<div class="nm">${esc(STEM_LABELS[place(i)].replace("L ", "Deck 1 ").replace("R ", "Deck 2 ").toLowerCase().replace(/^d/, "D"))}</div>`;
+    d.innerHTML = `<div class="n">PAD ${i + 1}<i></i></div>${job}
+      <div class="cols"><label>RESTING<input type="color" value="${r}"></label><label>${hl.toUpperCase()}<input type="color" value="${h}"></label></div>`;
+    const sel = d.querySelector("select");
+    if (sel) { sel.title = CFG.padHelp[sel.value] || "";
+      sel.onchange = () => { CZ.pads[place(i)] = sel.value; sel.title = CFG.padHelp[sel.value] || ""; czHelp(sel.value); }; }
+    const [ci, ch] = d.querySelectorAll("input");
+    ci.oninput = () => { CZ.colours[rk][ci0] = ci.value; d.style.setProperty("--r", ci.value); };
+    ch.oninput = () => { CZ.colours[hk][ci0] = ch.value; };
+    g.appendChild(d);
+  }
+  const kg = $("czKnobs"); kg.innerHTML = ""; kg.classList.toggle("vert", VERT);
+  const kOrder = VERT ? [4,0,5,1,6,2,7,3] : [0,1,2,3,4,5,6,7];
+  for (const i of kOrder) {
+    const d = document.createElement("div"); d.className = "czpad";
+    d.innerHTML = `<div class="n">K${i + 1}</div><select>${CFG.knobActions.map(a =>
+      `<option${a === CZ.knobs[place(i)] ? " selected" : ""}>${esc(a)}</option>`).join("")}</select>`;
+    const sel = d.querySelector("select");
+    const tip = () => { const h = CFG.knobHelp[sel.value]; sel.title = h ? h.join(": ") : ""; };
+    tip();
+    sel.onchange = () => { CZ.knobs[place(i)] = sel.value; tip(); czKnobHelp(sel.value); };
+    kg.appendChild(d);
+  }
+  czHelp();
+}
+function czKnobHelp(job) {
+  const h = CFG.knobHelp[job] || ["", ""];
+  $("czHelp").innerHTML = `<b>${esc(job)}</b>: ${esc(h[1] || h[0])}`;
+}
+function czHelp(action) {
+  $("czHelp").innerHTML = action ? `<b>${esc(action)}</b>: ${esc(CFG.padHelp[action] || "")}` : czTab === "fx"
+    ? "Pick what each effect pad and knob does. Drum pads (SNARE / KICK 1/4 to 1/32) play while held at that speed: slide to faster pads to build up. Their volume is the SNARE / KICK VOLUME knob. Colours are for LPD8 program 1 (PROGRAM + pad 1)."
+    : "Stem pads are fixed: one row per deck. Colours are for LPD8 program 2 (PROGRAM + pad 2): resting while the stem plays, the other while it's out.";
+}
+$("czOpen").onclick = czOpen;
+$("czCancel").onclick = () => $("cz").classList.add("hidden");
+$("czTabs").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) { czTab = v; czRender(); } };
+$("czReset").onclick = () => { CZ = {pads: [...CFG.defaultPads], knobs: [...CFG.defaultKnobs], colours: JSON.parse(JSON.stringify(CFG.defaultColours))}; czRender(); };
+$("czSave").onclick = async () => {
+  await api("/api/settings", {fx_pads: CZ.pads, fx_knobs: CZ.knobs, colours: CZ.colours});
+  await act("/api/lpd8_lights");
+  $("cz").classList.add("hidden");
+};
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("cz").classList.contains("hidden")) $("cz").classList.add("hidden"); });
+
+const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range";
+addEventListener("keydown", e => {
+  const i = "12345678".indexOf(e.key);
+  if (i >= 0 && !e.repeat && !typing(e) && $("cz").classList.contains("hidden")) tPress(i, true);
+});
+addEventListener("keyup", e => { const i = "12345678".indexOf(e.key); if (i >= 0) tPress(i, false); });
+for (const ev of ["blur", "pagehide"])       // closing or leaving the page lets go too
+  addEventListener(ev, () => [...tHeld].forEach(i => tPress(i, false)));
+
+async function showText(title, path) {
+  const card = $("textCard");
+  if (!card.classList.contains("hidden") && $("textTitle").textContent === title) { card.classList.add("hidden"); return; }
+  $("textTitle").textContent = title;
+  $("text").textContent = await (await fetch(path, {cache: "no-store"})).text() || "Nothing logged yet.";
+  card.classList.remove("hidden"); card.scrollIntoView({behavior: "smooth"});
+}
+$("showLog").onclick = () => showText("CHANGELOG", "/api/changelog");
+$("showErr").onclick = () => showText("ERROR LOG", "/api/log");
+// ---- Update: download, check, restart, with an animated screen ------------
+const STEP_ORDER = ["download", "check", "restart"];
+let upd = null;                 // what the screen shows: {step, text, frac, from}
+let updLocal = false, updDoneAt = 0;
+(() => {                        // the 8 pads light up one after another, in stem colours
+  const cols = ["var(--vocals)", "var(--melody)", "var(--bass)", "var(--drums)"], order = [0, 1, 2, 3, 7, 6, 5, 4];
+  for (let i = 0; i < 8; i++) { const e = document.createElement("i");
+    e.style.setProperty("--c", cols[i % 4]); e.style.animationDelay = order[i] * 0.2 + "s"; $("ovPads").appendChild(e); }
+})();
+const remember = v => { try { v ? sessionStorage.setItem("fxbox.upd", v) : sessionStorage.removeItem("fxbox.upd"); } catch (e) {} };
+const recalled = () => { try { return sessionStorage.getItem("fxbox.upd"); } catch (e) { return null; } };
+function showUpdate(u) {
+  upd = u;
+  const ov = $("ov");
+  ov.classList.toggle("hidden", !u);
+  if (!u) return;
+  const bad = u.step === "error", fin = u.step === "done" || u.step === "uptodate";
+  ov.classList.toggle("bad", bad); ov.classList.toggle("still", fin);
+  $("ovTitle").textContent = bad ? "Update didn't work" : u.step === "done" ? "Updated" :
+    u.step === "uptodate" ? "Already up to date" : u.step === "restart" ? "Restarting fxbox" : "Updating fxbox";
+  const at = STEP_ORDER.indexOf(u.step);
+  [...$("ovSteps").children].forEach((li, j) => {
+    li.classList.toggle("done", fin || (at >= 0 && j < at));
+    li.classList.toggle("now", !fin && !bad && j === at);
+  });
+  $("ovSteps").classList.toggle("hidden", u.step === "uptodate" || bad);
+  $("ovPct").textContent = u.step === "check" && u.frac != null ? Math.round(u.frac * 100) + "%" : "";
+  const pct = fin ? 100 : u.step === "download" ? 15 : u.step === "check" ? 30 + 60 * (u.frac || 0) : u.step === "restart" ? 95 : 0;
+  $("ovBar").style.width = pct + "%";
+  $("ovBar").parentElement.classList.toggle("hidden", bad);
+  $("ovMsg").textContent = bad ? u.text : u.step === "done" ? u.text :
+    u.step === "uptodate" ? "You already have the newest fxbox." : u.text || "";
+  $("ovClose").classList.toggle("hidden", !bad);
+}
+function updateFromStatus(s) {   // called on every status poll
+  const u = s.update;
+  if (recalled() && !u) {         // back after the restart
+    const from = recalled(); remember(null);
+    if (from !== s.version) {     // 4.27: reopen on the new version, so the new page shows too
+      try { sessionStorage.setItem("fxbox.updDone", from); } catch (e) {}
+      location.reload();
+      return;
+    }
+    showDone(from, s);
+    return;
+  }
+  const doneFrom = (() => { try { return sessionStorage.getItem("fxbox.updDone"); } catch (e) { return null; } })();
+  if (doneFrom) {                 // reopened after an update: say what it's on now
+    try { sessionStorage.removeItem("fxbox.updDone"); } catch (e) {}
+    showDone(doneFrom, s);
+    return;
+  }
+  if (u && (updLocal || ["download", "check", "restart"].includes(u.step))) {
+    if (u.step === "restart") remember(u.from || s.version);
+    showUpdate(u);
+    if (u.step === "uptodate" && updLocal) { updLocal = false; setTimeout(() => showUpdate(null), 2500); }
+    if (u.step === "error") updLocal = false;
+  }
+}
+function showDone(from, s) {
+    updDoneAt = Date.now();
+    showUpdate({step: "done", text: from === s.version ? `Still on v${s.version}` : `Now on v${s.version}. See Changelog for what's new.`});
+    setTimeout(() => { if (upd && upd.step === "done") showUpdate(null); }, 3000);
+}
+function updateLost() {          // the hub stopped answering: it's restarting
+  if (upd && ["check", "restart"].includes(upd.step)) {
+    remember(upd.from || (S && S.version) || "?");
+    showUpdate({...upd, step: "restart", text: "Restarting fxbox on the new version"});
+    return true;
+  }
+  return !!recalled();
+}
+$("update").onclick = async () => {
+  try {
+    const r = await api("/api/update", {});
+    if (r.started) { updLocal = true; showUpdate(r.update || {step: "download", text: "Getting ready"}); }
+    else updMsg = {level: "error", text: r.message};
+  } catch (e) {
+    updMsg = {level: "error", text: "Couldn't update: the hub didn't answer"};
+  }
+};
+$("ovClose").onclick = () => showUpdate(null);
+if (recalled()) showUpdate({step: "restart", text: "Restarting fxbox on the new version"});
+holdToConfirm($("quit"), 1200, () => true, async () => {
+  await fetch("/api/quit", {method: "POST", body: '{"app": "fxbox"}'}).catch(() => {});
+  window.close();     // its own app window closes (fxbox also closes it from its side)
+  document.body.innerHTML = '<div class="wrap"><h2>fxbox is closed.</h2><p style="color:#8a8f99">Start it again from the fxbox icon on your desktop.</p></div>';
+}, "Hold Quit to close fxbox fully");
+$("setupToggle").onclick = () => { $("seratoCard").classList.toggle("open"); render(); };
+poll();
+</script>
+</body>
+</html>

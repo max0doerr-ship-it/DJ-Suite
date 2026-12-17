@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+dist/
+ai_dj.old/
+AI DJ.update/
+update-key.txt
+ai-dj.log
+seen-version.txt
+sets/
+phone.json
+segue-settings.json
+segue-window.json
+segue-watch.log
+recaps/
+segue-controller.json
