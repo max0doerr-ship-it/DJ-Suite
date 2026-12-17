@@ -5,6 +5,7 @@
 <meta name="color-scheme" content="dark">
 <title>DJ Suite</title>
 <link rel="icon" href="/icon.ico">
+<link rel="icon" type="image/png" href="/logo.png">
 <style>
   :root {
     --bg: #0B0B0E; --panel: #131317; --panel-2: #1C1C22; --line: rgba(255, 255, 255, .07); --line-2: rgba(255, 255, 255, .12);
@@ -31,11 +32,7 @@
   .top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
     background: linear-gradient(90deg, transparent, var(--tab) 30%, var(--tab) 70%, transparent); opacity: .4; transition: background .4s; }
   .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-  .brand .mark { position: relative; width: 26px; height: 26px; border-radius: 8px; flex: none;
-    background: conic-gradient(from 210deg, var(--live), var(--sets), #FF375F, var(--fx), #FFD60A, var(--cues), var(--live));
-    }
-  .brand .mark::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #111115;
-    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .85); }
+  .brand .mark { width: 28px; height: 28px; flex: none; display: block; }
   .brand .name { font-weight: 700; font-size: 14px; letter-spacing: .2px; }
   .brand .ver { color: var(--text-3); font-weight: 600; font-size: 10px; letter-spacing: .4px; padding: 2px 6px;
     border: 1px solid var(--line-2); border-radius: 6px; }
@@ -100,7 +97,7 @@
   [data-view="fx"] .cover { --c: var(--fx); }
   [data-view="cues"] .cover { --c: var(--cues); }
   .cover[hidden] { display: none; }
-  .card { position: relative; width: min(560px, 100%); padding: 30px 32px 28px; border-radius: 20px;
+  .card { position: relative; width: min(560px, 100%); padding: 30px 32px 28px; border-radius: 16px;
     background: linear-gradient(180deg, rgba(30, 30, 36, .92), rgba(19, 19, 23, .92));
     border: 1px solid var(--line-2); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .7), 0 0 0 1px rgba(0, 0, 0, .4); }
   .card::before { content: ""; position: absolute; left: 24px; right: 24px; top: -1px; height: 1px;
@@ -121,7 +118,7 @@
   .badge.stopped, .badge.missing, .badge.blocked { color: #FF6961; border-color: rgba(255, 69, 58, .35); background: rgba(255, 69, 58, .08); }
   .card p { margin: 0 0 20px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
   .card .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  .btn { border: 1px solid var(--line-2); border-radius: 11px; padding: 10px 18px; font-weight: 650; cursor: pointer;
+  .btn { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 18px; font-weight: 650; cursor: pointer;
     background: rgba(255, 255, 255, .05); color: var(--text); transition: transform .12s, background .15s, box-shadow .2s, filter .15s;
     display: inline-flex; align-items: center; gap: 8px; }
   .btn:hover { background: rgba(255, 255, 255, .1); }
@@ -173,7 +170,7 @@
   <symbol id="i-plug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></g></symbol>
 </svg>
 <div class="top">
-  <div class="brand" id="brand" title="DJ Suite"><span class="mark"></span><span class="name">DJ Suite</span><span class="ver" id="ver"></span></div>
+  <div class="brand" id="brand" title="DJ Suite"><img class="mark" src="/logo.png" alt=""><span class="name">DJ Suite</span><span class="ver" id="ver"></span></div>
   <div class="tabs" id="tabs" role="tablist" aria-label="Tools">
     <span class="ink" id="ink"></span>
     <button class="tab" role="tab" data-tab="live" title="Segue: what mixes well next (Ctrl+1)"><svg class="ico"><use href="#i-live"/></svg><span class="dot" data-dot="segue"></span>Live<kbd>1</kbd></button>

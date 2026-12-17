@@ -620,6 +620,7 @@ def focus_window(title_start: str) -> None:
 def make_handler(suite: Suite):
     page = (HERE / "shell.html").read_bytes()
     icon = (HERE / "icon.ico").read_bytes() if (HERE / "icon.ico").is_file() else b""
+    logo = (HERE / "logo.png").read_bytes() if (HERE / "logo.png").is_file() else b""  # QueSet's logo: the suite's
 
     class H(BaseHTTPRequestHandler):
         # Keep-alive: the window asks for the status every few seconds over one connection,
@@ -676,6 +677,8 @@ def make_handler(suite: Suite):
                 return self._send(200, page, "text/html; charset=utf-8")
             if p == "/icon.ico":
                 return self._send(200, icon, "image/x-icon")
+            if p == "/logo.png":
+                return self._send(200, logo, "image/png")
             if p == "/api/whoami":
                 return self._send(200, {"app": "djsuite", "version": VERSION})
             if p == "/api/status":
