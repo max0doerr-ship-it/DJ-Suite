@@ -33,4 +33,5 @@ Tests: `python -m pytest tests` (38 tests, standard library plus pytest).
 
 **Changes.** 0.2.0: heavy bug check, lighter on CPU, cleaner window (see the pull request). 0.1.1: bug check of the suite itself.
 
-The tools themselves live in their own repos: Segue in `AI-DJ`, fxbox in `fxbox`, QueSet in `queset`.
+Segue and fxbox live in their own repos (`AI-DJ`, `fxbox`). QueSet's code is in the `queset` folder here
+(it still runs on its own: `queset\run_queset.bat`, tests: `python -m pytest queset/tests`).
