@@ -233,8 +233,10 @@ begin
       P := Procs.ItemIndex(I);
       Cmd := '';
       Exe := '';
-      if not VarIsNull(P.CommandLine) then Cmd := Lowercase(P.CommandLine);
-      if not VarIsNull(P.ExecutablePath) then Exe := Lowercase(P.ExecutablePath);
+      if not VarIsNull(P.CommandLine) then Cmd := P.CommandLine;
+      if not VarIsNull(P.ExecutablePath) then Exe := P.ExecutablePath;
+      Cmd := Lowercase(Cmd);
+      Exe := Lowercase(Exe);
       if ((Pos(Dir, Exe) > 0) or (Pos(Dir, Cmd) > 0) or (Pos(' -m ai_dj', Cmd) > 0))
          and (Pos('djsuite.py', Cmd) = 0) and (Pos('unins0', Cmd + Exe) = 0)
          and (Pos('dj-suite-setup', Cmd + Exe) = 0) and (ExtractFileExt(Exe) <> '.tmp') then
