@@ -82,6 +82,19 @@
   .warnbar b { color: #FFF1B8; }
   .warnbar .ico { width: 16px; height: 16px; flex: none; color: var(--warn); }
 
+  /* ---- a new DJ Suite: a quiet strip under the bar, hidden while Serato is open */
+  .updbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 16px; font-size: 12px; color: var(--text-2);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--live) 14%, var(--panel)), var(--panel)); border-bottom: 1px solid var(--line-2); }
+  .updbar[hidden] { display: none; }
+  .updbar b { color: var(--text); }
+  .updbar .ico { width: 15px; height: 15px; flex: none; color: var(--live); }
+  .updbar .grow { flex: 1; min-width: 0; }
+  .updbar a { color: var(--text-2); }
+  .updbar .btn { padding: 5px 12px; font-size: 12px; border-radius: 8px; }
+  .updbar .btn.main { background: var(--live); }
+  .updbar .bar { width: 120px; height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; flex: none; }
+  .updbar .bar i { display: block; height: 100%; width: 0; background: var(--live); transition: width .3s; }
+
   /* ---- the tools */
   .stage { position: relative; flex: 1; min-height: 0; }
   .view { position: absolute; inset: 0; display: none; }
@@ -167,6 +180,7 @@
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></g></symbol>
   <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></g></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></g></symbol>
   <symbol id="i-plug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></g></symbol>
 </svg>
 <div class="top">
@@ -185,6 +199,13 @@
   <div class="chip" id="serato-chip" title="Serato DJ Pro"><svg class="ico"><use href="#i-deck"/></svg><span class="dot" id="serato-dot"></span><span id="serato-text">Serato</span></div>
 </div>
 <div class="warnbar" id="warn" role="status" hidden><svg class="ico"><use href="#i-warn"/></svg><span id="warn-text"></span></div>
+<div class="updbar" id="upd" role="status" hidden><svg class="ico"><use href="#i-down"/></svg>
+  <span class="grow" id="upd-text"></span>
+  <span class="bar" id="upd-bar" hidden><i></i></span>
+  <a id="upd-page" href="#" target="_blank" rel="noopener" hidden>What's new</a>
+  <button class="btn main" id="upd-go" hidden></button>
+  <button class="btn" id="upd-later" title="Hide until the next version">Later</button>
+</div>
 
 <div class="stage">
   <div class="view" data-view="segue" role="tabpanel">
@@ -229,8 +250,8 @@
 </div>
 
 <div class="offline" id="offline" hidden><div class="card" role="alert">
-  <div class="head"><span class="logo"><svg class="ico"><use href="#i-plug"/></svg></span><div><h2>DJ Suite stopped</h2><div class="sub">Your tools are still running</div></div></div>
-  <p>fxbox and Segue keep running on their own; nothing you're playing is affected. Double-click <b>DJ Suite</b> to open it again. This window reconnects by itself when it's back.</p>
+  <div class="head"><span class="logo"><svg class="ico"><use href="#i-plug"/></svg></span><div><h2 id="off-h">DJ Suite stopped</h2><div class="sub" id="off-sub">Your tools are still running</div></div></div>
+  <p id="off-p">fxbox and Segue keep running on their own; nothing you're playing is affected. Double-click <b>DJ Suite</b> to open it again. This window reconnects by itself when it's back.</p>
 </div></div>
 
 <script>
@@ -406,6 +427,52 @@ function paint(s) {
     ? "<b>fxbox is starting while Serato is open.</b>&nbsp;Serato only sees fxbox's MIDI port if fxbox was running first: restart Serato once fxbox is up."
     : "<b>fxbox isn't running.</b>&nbsp;Serato only sees fxbox's MIDI port if fxbox starts first. Start fxbox, then restart Serato.";
 }
+// ---- updates: Max decides when; the suite installs only while no tool is running
+let firstVersion = "", updating = false;
+function paintUpdate(s) {
+  const u = s.update || {}, bar = $("#upd"), go = $("#upd-go");
+  let later = "";
+  try { later = localStorage.getItem("suite-update-later") || ""; } catch (e) { /* fine */ }
+  const busy = ["downloading", "installing"].includes(u.state);
+  const show = !s.serato && u.latest && (busy || (["available", "ready", "failed"].includes(u.state) && later !== u.latest));
+  setFlag(bar, "hidden", !show);
+  if (!show) return;
+  let text = "", btn = "", canGo = true;
+  const v = `<b>DJ Suite ${esc(u.latest)}</b>`;
+  if (u.state === "available") { text = `${v} is out.`; btn = "Update"; }
+  else if (u.state === "downloading") { text = `Downloading ${v}… ${u.progress || 0}%`; }
+  else if (u.state === "failed") { text = esc(u.message || "The update didn't download."); btn = "Try again"; }
+  else if (u.state === "installing") { text = `Installing ${v}. DJ Suite opens again by itself.`; }
+  else if (u.state === "ready" && u.blocked) {
+    text = `${v} is downloaded. ${esc(u.blocked)} DJ Suite never closes your tools, so it installs once they're closed, or the next time you open DJ Suite with nothing running (after a restart, say).`;
+    btn = "Install now"; canGo = false;
+  } else if (u.state === "ready") { text = `${v} is downloaded and ready. Installing takes about a minute; DJ Suite opens again by itself.`; btn = "Install now"; }
+  if ($("#upd-text").innerHTML !== text) $("#upd-text").innerHTML = text;
+  setFlag($("#upd-bar"), "hidden", u.state !== "downloading");
+  $("#upd-bar i").style.width = (u.progress || 0) + "%";
+  setFlag($("#upd-page"), "hidden", !u.page);
+  if (u.page && $("#upd-page").href !== u.page) $("#upd-page").href = u.page;
+  setFlag(go, "hidden", !btn);
+  setText(go, btn);
+  setFlag(go, "disabled", !canGo);
+  go.title = canGo ? "" : "Close fxbox, Segue and QueSet first (and Serato)";
+  setFlag($("#upd-later"), "hidden", busy);
+}
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+$("#upd-go").onclick = async () => {
+  const go = $("#upd-go"), u = (st && st.update) || {};
+  go.disabled = true;
+  const r = await post(u.state === "ready" ? "/api/update/install" : "/api/update/download", {});
+  if (r.ok && u.state === "ready") updating = true;
+  if (!r.ok && r.message) { $("#upd-text").textContent = r.message; }
+  if (r.update && st) { st.update = r.update; paintUpdate(st); }
+  go.disabled = false;
+};
+$("#upd-later").onclick = () => {
+  try { localStorage.setItem("suite-update-later", (st && st.update && st.update.latest) || ""); } catch (e) { /* fine */ }
+  setFlag($("#upd"), "hidden", true);
+};
+
 let pollTimer, misses = 0, inFlight = false;
 async function poll() {
   clearTimeout(pollTimer);
@@ -417,12 +484,24 @@ async function poll() {
     const r = await fetch("/api/status" + (tab === "cues" ? "?cues=1" : ""), { signal: ctl.signal, cache: "no-store" });
     clearTimeout(timer);
     if (!r.ok) throw new Error(r.status);
-    paint(await r.json());
+    const s = await r.json();
+    // The suite came back as a new version (it updated): load its new page
+    if (firstVersion && s.version && s.version !== firstVersion) return location.reload();
+    firstVersion = firstVersion || s.version || "";
+    paint(s);
+    paintUpdate(s);
+    updating = updating && s.update && s.update.state === "installing";
     misses = 0;
     setFlag($("#offline"), "hidden", true);
   } catch (e) {
     // Two misses in a row: the suite's own server is gone (the tools aren't)
-    if (++misses >= 2) { setFlag($("#offline"), "hidden", false); setText($("#serato-text"), "Suite stopped"); next = POLL_OFFLINE; }
+    if (++misses >= 2) {
+      if (updating) {  // closed on purpose, to update: no tool was running
+        setText($("#off-h"), "Updating DJ Suite"); setText($("#off-sub"), "Back in about a minute");
+        setText($("#off-p"), "No tool was running, so nothing you play is affected. This window reconnects by itself when the new version is up.");
+      }
+      setFlag($("#offline"), "hidden", false); setText($("#serato-text"), "Suite stopped"); next = POLL_OFFLINE;
+    }
     else next = 800;
   } finally {
     inFlight = false;

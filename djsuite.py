@@ -35,7 +35,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-VERSION = "0.3.1"
+import suite_update
+
+VERSION = "0.4.0"
 HERE = Path(__file__).resolve().parent
 # DJ Suite carries its own copies of the tools, next to this file: segue/, fxbox/ and queset/
 # (with queset/dist/QueSet/QueSet.exe once it's built). The suite uses those first. Each one
@@ -352,6 +354,48 @@ def spawn(cmd: list[str], cwd: Path, env: dict | None = None) -> subprocess.Pope
     return subprocess.Popen(cmd, **kw)
 
 
+NAMES = {"segue": "Segue", "fxbox": "fxbox"}
+
+
+def others_running_here(folder: Path) -> list[str]:
+    """Programs running from DJ Suite's folder (an fxbox or Segue started on its own and still
+    loading, say), other than the suite itself. Windows only; asks Windows for command lines."""
+    if os.name != "nt":
+        return []
+    ps = ("Get-CimInstance Win32_Process | ForEach-Object { "
+          "\"$($_.ProcessId)`t$($_.ExecutablePath)`t$($_.CommandLine)\" }")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                             capture_output=True, text=True, timeout=20, creationflags=0x08000000).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        log(f"can't list command lines: {exc}")
+        return []
+    return running_from(out, folder, os.getpid())
+
+
+def running_from(listing: str, folder: Path, own_pid: int) -> list[str]:
+    """From "pid<TAB>exe<TAB>command line" lines: which tools run from this folder."""
+    here = str(folder).lower().rstrip("\\/")
+    found: list[str] = []
+    for line in listing.splitlines():
+        parts = line.split("\t", 2)
+        if len(parts) < 3 or not parts[0].strip().isdigit() or int(parts[0]) == own_pid:
+            continue
+        exe, cmd = parts[1].lower(), parts[2].lower()
+        # Segue starts as "pythonw -m ai_dj" (no folder in its command line), and QueSet from
+        # its code runs on its own Python in %LOCALAPPDATA%\QueSet: count those wherever they are.
+        if here not in exe and here not in cmd and " -m ai_dj" not in cmd and "\\queset\\venv\\" not in exe:
+            continue
+        if "djsuite.py" in cmd and "hub.py" not in cmd:
+            continue  # another DJ Suite window: just the suite, nothing that plays
+        name = ("QueSet" if "queset" in exe or "queset" in cmd else
+                "fxbox" if "hub.py" in cmd or "fxbox" in cmd else
+                "Segue" if "ai_dj" in cmd or "segue" in cmd else "A program from DJ Suite's folder")
+        if name not in found:
+            found.append(name)
+    return found
+
+
 class Suite:
     """What the window shows, and the few things it can do. Never stops a tool."""
 
@@ -375,6 +419,9 @@ class Suite:
         self.known: dict[int, str] = {}  # port -> who answered there last time
         self.known_at: dict[int, float] = {}
         self.procs: dict[str, subprocess.Popen] = {}  # tools the suite started, to spot an early crash
+        self.updater: suite_update.Updater | None = None
+        self.pings = 0  # how often the window asked for the status
+        self.quit = threading.Event()  # set when the suite should close (to install an update)
 
     # -- state
     def programs(self) -> set[str]:
@@ -499,7 +546,41 @@ class Suite:
                        "looking": bool(self._queset_search and self._queset_search.is_alive())},
             "serato": serato_open(names),
             "autostart": self.settings.get("autostart", True),
+            "update": self.updater.status() if self.updater else {"state": "off"},
         }
+
+    def busy_reason(self, thorough: bool = False) -> str:
+        """What is running that an update must wait for: "" when nothing is. An update never
+        stops a tool, so it only installs when fxbox, Segue, QueSet and Serato are all closed.
+        thorough: also look for any program running from DJ Suite's folder (slower: only right
+        before installing, never on every status)."""
+        running = [NAMES[n] for n in ("fxbox", "segue") if port_open(self.ports[n]) or self._alive(n)]
+        names = running_programs() if thorough else self.programs()
+        if "queset.exe" in names:
+            running.append("QueSet")
+        if thorough and not running:
+            running += others_running_here(BUNDLE)
+        if running:
+            return (f"{running[0]} is running." if len(running) == 1 else
+                    f"{', '.join(running[:-1])} and {running[-1]} are running.")
+        if serato_open(names):
+            return "Serato is open."
+        return ""
+
+    def update_action(self, what: str) -> dict:
+        u = self.updater
+        if not u:
+            return {"ok": False, "message": "Updates are off."}
+        if what == "check":
+            return {"ok": True, "update": u.check()}
+        if what == "download":
+            return {"ok": True, "update": u.download()}
+        r = u.install(pythonw())
+        if r.get("ok"):
+            # Only the suite closes, so the setup can replace its files. No tool is running
+            # (install refuses otherwise). The answer goes out first.
+            threading.Timer(1.0, self.quit.set).start()
+        return {**r, "update": u.status()}
 
     # -- actions
     def start(self, name: str) -> dict:
@@ -754,6 +835,7 @@ def make_handler(suite: Suite):
                 return self._send(200, {"app": "djsuite", "version": VERSION})
             if p == "/api/status":
                 suite.last_ping = time.time()
+                suite.pings += 1
                 return self._send(200, suite.status(look_for_queset="cues=1" in (urlparse(self.path).query or "")))
             return self._send(404, {"error": "not found"})
 
@@ -785,6 +867,8 @@ def make_handler(suite: Suite):
                 return self._send(200, suite.pick(tool))
             if p == "/api/autostart":
                 return self._send(200, suite.set_autostart(bool(body.get("on"))))
+            if p in ("/api/update/check", "/api/update/download", "/api/update/install"):
+                return self._send(200, suite.update_action(p.rsplit("/", 1)[1]))
             return self._send(404, {"error": "not found"})
 
     return H
@@ -847,6 +931,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--no-window", action="store_true", help="just run the server")
     ap.add_argument("--no-autostart", action="store_true", help="don't start Segue or fxbox")
+    # Opened again by the update's setup: an old window may still be up, and reconnects by itself
+    ap.add_argument("--after-update", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     url = f"http://127.0.0.1:{a.port}/"
 
@@ -860,6 +946,14 @@ def main(argv: list[str] | None = None) -> int:
                            "fxbox and Segue are not affected.")
 
     suite = Suite()
+    upd = suite.updater = suite_update.Updater(HERE, VERSION, APP_DIR, suite.busy_reason, log=log)
+    if upd.state == "ready" and not a.after_update:
+        # Max pressed Update earlier and the tools were running then. Now nothing is: install it
+        # before anything starts. If something is running, the suite just opens as usual.
+        r = upd.install(pythonw())
+        if r.get("ok"):
+            return 0
+        log(f"update waits: {r.get('message')}")
     try:
         srv = _Server(("127.0.0.1", a.port), make_handler(suite))
     except OSError as exc:
@@ -872,22 +966,34 @@ def main(argv: list[str] | None = None) -> int:
     log(f"DJ Suite {VERSION} at {url}")
     if not a.no_autostart:
         threading.Thread(target=suite.autostart, daemon=True).start()
-    if not a.no_window:
+    checking = threading.Event()
+    threading.Thread(target=upd.run_forever, args=(checking,), daemon=True, name="update-check").start()
+    # After an update, the window from before usually reconnects by itself: open a new one only
+    # if it doesn't show up.
+    window_due = time.time() + 8 if a.after_update else 0.0
+    if not a.no_window and not a.after_update:
         open_window(url)
     suite.last_ping = time.time() + 30  # give the window time to open
     try:
         tick = time.time()
-        while True:
-            time.sleep(2)
+        while not suite.quit.wait(2):
             now = time.time()
+            if window_due and now > window_due:
+                window_due = 0.0
+                if not suite.pings and not a.no_window:
+                    open_window(url)
+                    suite.last_ping = time.time() + 30
             gone = window_gone(suite, now, tick)
             tick = now
             # The window is gone: the suite's page stops. Segue and fxbox keep running.
             if not a.no_window and gone:
                 log("window closed: stopping the suite (Segue and fxbox keep running)")
                 break
+        if suite.quit.is_set():
+            log("closing the suite for its update (no tool is running)")
     except KeyboardInterrupt:
         pass
+    checking.set()
     srv.shutdown()
     return 0
 

@@ -1,7 +1,8 @@
 name: Release
 
-# Publishes DJ Suite as one download whenever main has a version (VERSION in djsuite.py) that
-# hasn't been released yet: the suite, Segue, fxbox and QueSet (with QueSet.exe built) in one zip.
+# Publishes DJ Suite whenever main has a version (VERSION in djsuite.py) that hasn't been released
+# yet: the suite, Segue, fxbox and QueSet (with QueSet.exe built) as a one-click setup
+# (DJ-Suite-Setup.exe, which DJ Suite's Update button also installs) and as a zip.
 # The tools inside it never update themselves from their old repos; DJ Suite updates them together.
 on:
   push:
@@ -60,6 +61,15 @@ jobs:
           New-Item -ItemType Directory -Force "out/DJ Suite/queset/dist" | Out-Null
           Copy-Item -Recurse queset/dist/QueSet "out/DJ Suite/queset/dist/QueSet"
           Compress-Archive -Path "out/DJ Suite" -DestinationPath DJ-Suite-windows.zip
+      - name: Build the one-click setup (DJ-Suite-Setup.exe, the same DJ Suite folder)
+        if: steps.version.outputs.new == 'true'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $v = "${{ steps.version.outputs.tag }}".TrimStart("v")
+          & $iscc "/DAppVersion=$v" "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Publish release
         if: steps.version.outputs.new == 'true'
         shell: bash
@@ -67,5 +77,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${{ steps.version.outputs.tag }}"
-          gh release create "$tag" DJ-Suite-windows.zip --target "$GITHUB_SHA" --title "DJ Suite $tag" \
-            --notes "DJ Suite $tag: Segue, fxbox and QueSet in one app. Unzip, then double-click \"DJ Suite.bat\" in the DJ Suite folder. See README.md for what's inside."
+          gh release create "$tag" dist/DJ-Suite-Setup.exe DJ-Suite-windows.zip --target "$GITHUB_SHA" --title "DJ Suite $tag" \
+            --notes "DJ Suite $tag: Segue, fxbox and QueSet in one app. Download DJ-Suite-Setup.exe and double-click it: it installs DJ Suite for you (no admin password) and puts it in the Start menu and on the Desktop. Already have DJ Suite 0.4 or newer? It offers this update by itself. The zip is the same DJ Suite folder, for running without installing. See README.md for what's inside."
