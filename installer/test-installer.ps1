@@ -43,13 +43,19 @@ Must ($s.TargetPath -like "*\DJ Suite.exe") "shortcut opens DJ Suite.exe"
 Must (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "DJ Suite.lnk")) "Desktop shortcut"
 
 # 2. The installed DJ Suite runs, and its updater is on (it's not a developer copy)
-$suite = Start-Process $exe -PassThru -ArgumentList @("--no-window", "--no-autostart", "--port", "8790")
+$env:DJSUITE_NO_POPUP = "1"  # a problem goes to the log, not a message box nobody can press
+$suite = Start-Process $exe -PassThru -ArgumentList @("--no-window", "--no-autostart", "--port", "8792")
 $st = $null
-foreach ($i in 1..30) {
+foreach ($i in 1..90) {  # the first start of a new exe: Windows Defender looks at it first
     Start-Sleep 1
-    try { $st = Invoke-RestMethod http://127.0.0.1:8790/api/status -TimeoutSec 3; break } catch { }
+    try { $st = Invoke-RestMethod http://127.0.0.1:8792/api/status -TimeoutSec 3; break } catch { }
 }
-Stop-Process $suite -Force
+if (-not $st) {
+    Write-Host "suite exited: $($suite.HasExited) code $($suite.ExitCode)"
+    Get-Content (Join-Path $env:APPDATA "DJ Suite\djsuite.log") -Tail 30 -ErrorAction SilentlyContinue | Write-Host
+    Get-ChildItem (Join-Path $env:APPDATA "DJ Suite\logs") -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 30 | Write-Host }
+}
+Stop-Process $suite -Force -ErrorAction SilentlyContinue
 Must ($st -and $st.app -eq "djsuite") "installed suite answers"
 Write-Host "version $($st.version), update state $($st.update.state)"
 Must ($st.update.state -ne "off") "updater is on in an installed copy"
