@@ -167,7 +167,8 @@ begin
     begin
       P := Procs.ItemIndex(I);
       Exe := '';
-      if not VarIsNull(P.ExecutablePath) then Exe := Lowercase(P.ExecutablePath);
+      if not VarIsNull(P.ExecutablePath) then Exe := P.ExecutablePath;
+      Exe := Lowercase(Exe);
       if Pos(Dir, Exe) > 0 then Result := True;
     end;
   except
