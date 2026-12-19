@@ -2,108 +2,222 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="dark">
 <title>DJ Suite</title>
 <link rel="icon" href="/icon.ico">
+<link rel="icon" type="image/png" href="/logo.png">
 <style>
   :root {
-    --bg: #111214; --panel: #1C1C1E; --line: #2C2C30; --text: #F2F2F4; --text-2: #A1A1A8; --text-3: #6B6B73;
-    --accent: #0A84FF; --ok: #30D158; --warn: #FFD60A; --bad: #FF453A;
+    --bg: #0B0B0E; --panel: #131317; --panel-2: #1C1C22; --line: rgba(255, 255, 255, .07); --line-2: rgba(255, 255, 255, .12);
+    --text: #F4F4F6; --text-2: #A6A6AF; --text-3: #6C6C76;
+    --live: #2E8BFF; --sets: #B45CFF; --fx: #FF6A2B; --cues: #2FD67B;
+    --ok: #30D158; --warn: #FFD60A; --bad: #FF453A;
+    --tab: var(--live);
     --spring: cubic-bezier(.2, .9, .25, 1.15);
   }
+  body[data-tab="sets"] { --tab: var(--sets); }
+  body[data-tab="fx"] { --tab: var(--fx); }
+  body[data-tab="cues"] { --tab: var(--cues); }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
-  .top { height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 14px;
-    background: var(--panel); border-bottom: 1px solid var(--line); }
-  .brand { font-weight: 650; letter-spacing: .2px; display: flex; align-items: center; gap: 8px; }
-  .brand .mark { width: 18px; height: 18px; border-radius: 6px; background: conic-gradient(from 200deg, #0A84FF, #BF5AF2, #FF375F, #FFD60A, #30D158, #0A84FF); }
-  .tabs { position: relative; display: flex; gap: 2px; background: #0E0E10; padding: 3px; border-radius: 10px; }
-  .tab { position: relative; z-index: 1; border: 0; background: none; color: var(--text-2); font: inherit; font-weight: 600;
-    padding: 6px 14px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 7px; }
+  body { display: flex; flex-direction: column; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--tab); outline-offset: 2px; }
+  svg { display: block; }
+
+  /* ---- top bar: dark glass, with a thin line in the open tab's color */
+  .top { position: relative; height: 54px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 14px 0 16px;
+    background: linear-gradient(180deg, #17171C, #111115); user-select: none; z-index: 2; }
+  .top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--tab) 30%, var(--tab) 70%, transparent); opacity: .4; transition: background .4s; }
+  .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .brand .mark { width: 28px; height: 28px; flex: none; display: block; }
+  .brand .name { font-weight: 700; font-size: 14px; letter-spacing: .2px; }
+  .brand .ver { color: var(--text-3); font-weight: 600; font-size: 10px; letter-spacing: .4px; padding: 2px 6px;
+    border: 1px solid var(--line-2); border-radius: 6px; }
+
+  .tabs { position: relative; display: flex; gap: 2px; background: rgba(0, 0, 0, .45); padding: 4px; border-radius: 12px;
+    border: 1px solid var(--line); }
+  .tab { --c: var(--live); position: relative; z-index: 1; border: 0; background: none; color: var(--text-2); font-weight: 650;
+    padding: 7px 14px 7px 11px; border-radius: 9px; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: color .2s; }
+  .tab[data-tab="sets"] { --c: var(--sets); } .tab[data-tab="fx"] { --c: var(--fx); } .tab[data-tab="cues"] { --c: var(--cues); }
+  .tab .ico { width: 16px; height: 16px; color: var(--text-3); transition: color .2s, filter .2s; }
   .tab:hover { color: var(--text); }
-  .tab.on { color: var(--text); }
-  .ink { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 8px; background: #2C2C30; transition: transform .28s var(--spring), width .28s var(--spring); }
+  .tab:hover .ico { color: var(--c); }
+  .tab[aria-selected="true"] { color: #fff; }
+  .tab[aria-selected="true"] .ico { color: var(--c); }
+  .tab kbd { font-family: inherit; font-size: 10px; line-height: 1; color: var(--text-3); border: 1px solid var(--line-2);
+    border-radius: 4px; padding: 2px 4px; margin-left: 2px; }
+  .ink { position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: 9px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--tab) 18%, #26262C), color-mix(in srgb, var(--tab) 8%, #1E1E23));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tab) 35%, transparent);
+    transition: transform .32s var(--spring), width .32s var(--spring), background .3s, box-shadow .3s; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); flex: none; }
-  .dot.running { background: var(--ok); box-shadow: 0 0 6px rgba(48, 209, 88, .6); }
+  .tab .dot { position: absolute; top: 5px; left: 22px; width: 6px; height: 6px; box-shadow: 0 0 0 2px #0F0F12; }
+  .dot.running { background: var(--ok); }
   .dot.starting { background: var(--warn); animation: pulse 1s ease-in-out infinite alternate; }
   .dot.stopped, .dot.missing, .dot.blocked { background: var(--bad); }
   @keyframes pulse { to { opacity: .35; } }
-  .spacer { flex: 1; }
-  .pill { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; padding: 4px 10px;
-    border: 1px solid var(--line); border-radius: 999px; }
-  .stage { position: absolute; top: 48px; left: 0; right: 0; bottom: 0; }
+  .spacer { flex: 1; min-width: 0; }
+  .chip { display: flex; align-items: center; gap: 7px; color: var(--text-2); font-size: 12px; font-weight: 600; padding: 5px 11px 5px 9px;
+    background: rgba(255, 255, 255, .03); border: 1px solid var(--line-2); border-radius: 999px; white-space: nowrap; transition: border-color .3s, color .3s; }
+  .chip.on { color: var(--text); border-color: rgba(48, 209, 88, .45); background: rgba(48, 209, 88, .08); }
+  .chip .ico { width: 14px; height: 14px; }
+  .toggle { display: flex; align-items: center; gap: 9px; color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .toggle input { position: absolute; opacity: 0; pointer-events: none; }
+  .toggle .track { width: 32px; height: 19px; border-radius: 10px; background: #34343A; position: relative; transition: background .2s, box-shadow .2s; flex: none; }
+  .toggle .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); transition: transform .22s var(--spring); }
+  .toggle input:checked + .track { background: var(--tab); }
+  .toggle input:checked + .track::after { transform: translateX(13px); }
+  .toggle input:focus-visible + .track { outline: 2px solid var(--tab); outline-offset: 2px; }
+  @media (max-width: 900px) { .toggle .words, .tab kbd, .brand .ver { display: none; } }
+  @media (max-width: 660px) { .brand .name { display: none; } .tab { padding: 7px 10px 7px 9px; } .chip span:last-child { display: none; } }
+
+  /* ---- the Serato warning: a strip under the bar, never on top of the tools' buttons */
+  .warnbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 9px 16px; font-size: 12px;
+    background: linear-gradient(90deg, #3A2C00, #241C00); color: #FFE58A; border-bottom: 1px solid #5A4800; }
+  .warnbar[hidden] { display: none; }
+  .warnbar b { color: #FFF1B8; }
+  .warnbar .ico { width: 16px; height: 16px; flex: none; color: var(--warn); }
+
+  /* ---- the tools */
+  .stage { position: relative; flex: 1; min-height: 0; }
   .view { position: absolute; inset: 0; display: none; }
   .view.on { display: block; }
-  iframe { width: 100%; height: 100%; border: 0; background: var(--bg); display: block; opacity: 0; transition: opacity .2s ease; }
+  iframe { width: 100%; height: 100%; border: 0; background: var(--bg); display: block; opacity: 0; transition: opacity .25s ease; }
   iframe.ready { opacity: 1; }
-  .cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); }
+  /* The covers: a still glow in the tool's color (nothing moves, so it costs nothing while it waits) */
+  .cover { --c: var(--live); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; overflow: auto;
+    background:
+      radial-gradient(60% 55% at 50% 40%, color-mix(in srgb, var(--c) 9%, transparent), transparent 70%),
+      var(--bg); }
+  [data-view="segue"] .cover { --c: var(--tab); }
+  [data-view="fx"] .cover { --c: var(--fx); }
+  [data-view="cues"] .cover { --c: var(--cues); }
   .cover[hidden] { display: none; }
-  .card { width: min(520px, 92%); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 26px 28px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
-  .card h2 { margin: 0 0 6px; font-size: 18px; }
-  .card p { margin: 0 0 14px; color: var(--text-2); }
+  .card { position: relative; width: min(560px, 100%); padding: 30px 32px 28px; border-radius: 16px;
+    background: linear-gradient(180deg, rgba(30, 30, 36, .92), rgba(19, 19, 23, .92));
+    border: 1px solid var(--line-2); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .7), 0 0 0 1px rgba(0, 0, 0, .4); }
+  .card::before { content: ""; position: absolute; left: 24px; right: 24px; top: -1px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--c, var(--tab)), transparent); opacity: .6; }
+  .card .head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+  .logo { width: 46px; height: 46px; border-radius: 14px; flex: none; display: grid; place-items: center; color: #fff;
+    background: linear-gradient(145deg, var(--c), color-mix(in srgb, var(--c) 45%, #000));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+  .logo .ico { width: 24px; height: 24px; }
+  .card h2 { margin: 0; font-size: 20px; font-weight: 750; letter-spacing: .2px; }
+  .card .sub { color: var(--text-3); font-size: 12px; margin-top: 1px; }
+  .badge { margin-left: auto; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; letter-spacing: .3px;
+    background: var(--panel-2); color: var(--text-2); border: 1px solid var(--line-2); display: inline-flex; align-items: center; gap: 6px; }
+  .badge:empty { display: none; }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .badge.running, .badge.ready { color: var(--ok); border-color: rgba(48, 209, 88, .35); background: rgba(48, 209, 88, .08); }
+  .badge.starting { color: var(--warn); border-color: rgba(255, 214, 10, .35); background: rgba(255, 214, 10, .07); }
+  .badge.stopped, .badge.missing, .badge.blocked { color: #FF6961; border-color: rgba(255, 69, 58, .35); background: rgba(255, 69, 58, .08); }
+  .card p { margin: 0 0 20px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
   .card .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  .btn { border: 0; border-radius: 9px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer;
-    background: #2C2C30; color: var(--text); transition: transform .12s, background .15s; }
-  .btn:hover { background: #3A3A3F; }
+  .btn { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 18px; font-weight: 650; cursor: pointer;
+    background: rgba(255, 255, 255, .05); color: var(--text); transition: transform .12s, background .15s, box-shadow .2s, filter .15s;
+    display: inline-flex; align-items: center; gap: 8px; }
+  .btn:hover { background: rgba(255, 255, 255, .1); }
   .btn:active { transform: scale(.97); }
-  .btn.main { background: var(--accent); color: #fff; }
-  .btn.main:hover { background: #2F95FF; }
-  .btn[disabled] { opacity: .45; cursor: default; }
-  .muted { color: var(--text-3); font-size: 12px; }
-  .note { margin-top: 12px; font-size: 12px; color: var(--warn); min-height: 1em; }
+  .btn .ico { width: 15px; height: 15px; }
+  .btn.main { border-color: transparent; color: #fff;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--c, var(--tab)) 88%, #fff), var(--c, var(--tab)));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+  .btn.main:hover { filter: brightness(1.08); }
+  .btn[disabled] { opacity: .55; cursor: default; transform: none; filter: none; }
+  .btn[hidden] { display: none; }
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); border-top-color: #fff;
+    animation: spin .8s linear infinite; flex: none; }
+  .spin[hidden] { display: none; }
+  .spin:not([hidden]) + .ico { display: none; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  .note { margin-top: 14px; font-size: 12px; color: var(--warn); }
+  .note:empty { display: none; }
   .note.ok { color: var(--ok); }
-  .path { font: 11px/1.4 Consolas, monospace; color: var(--text-3); word-break: break-all; margin-top: 10px; }
-  .cues { display: flex; align-items: center; justify-content: center; height: 100%; }
-  .tips { margin: 14px 0 0; padding: 0 0 0 18px; color: var(--text-2); }
-  .tips li { margin: 4px 0; }
-  .warnbar { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); z-index: 5; background: #3A2E00; color: #FFE58A;
-    border: 1px solid #6B5500; padding: 8px 14px; border-radius: 10px; font-size: 12px; max-width: 90%; }
-  .warnbar[hidden] { display: none; }
-  .switch { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; cursor: pointer; user-select: none; }
-  .switch input { accent-color: var(--accent); }
+  .hint { margin-top: 14px; font-size: 12px; color: var(--text-3); }
+  .hint:empty { display: none; }
+  .path { font: 11px/1.4 "Cascadia Mono", Consolas, monospace; color: var(--text-3); word-break: break-all; margin-top: 14px;
+    padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); }
+  .tips { margin: 18px 0 0; padding: 0; list-style: none; color: var(--text-2); display: grid; gap: 8px; }
+  .tips li { display: flex; gap: 10px; align-items: flex-start; }
+  .tips li::before { content: ""; flex: none; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--c); }
+
+  /* ---- the suite itself stopped (the tools keep running) */
+  .offline { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 24px;
+    background: rgba(8, 8, 10, .78); backdrop-filter: blur(6px); }
+  .offline .card { --c: var(--warn); }
+  .offline[hidden] { display: none; }
+
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 </style>
+
 </head>
-<body>
+<body data-tab="live">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-live" viewBox="0 0 24 24"><path d="M2 12h3l2.5-6 4 13 3.5-10 2 3H22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sets" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h8"/><circle cx="4" cy="6" r="1.3" fill="currentColor"/><circle cx="4" cy="12" r="1.3" fill="currentColor"/><circle cx="4" cy="18" r="1.3" fill="currentColor"/></g></symbol>
+  <symbol id="i-fx" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><path d="M12 12 16.5 7.5"/><path d="M12 1.5v1.8M22.5 12h-1.8M1.5 12h1.8M4.6 4.6l1.3 1.3M19.4 4.6l-1.3 1.3"/></g></symbol>
+  <symbol id="i-cues" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2.5 4L16 12H5"/></g></symbol>
+  <symbol id="i-deck" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 3a9 9 0 0 1 9 9" stroke-linecap="round" opacity=".5"/></g></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></g></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></g></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></g></symbol>
+</svg>
 <div class="top">
-  <div class="brand"><span class="mark"></span>DJ Suite</div>
-  <div class="tabs" id="tabs">
+  <div class="brand" id="brand" title="DJ Suite"><img class="mark" src="/logo.png" alt=""><span class="name">DJ Suite</span><span class="ver" id="ver"></span></div>
+  <div class="tabs" id="tabs" role="tablist" aria-label="Tools">
     <span class="ink" id="ink"></span>
-    <button class="tab" data-tab="live" title="Segue: what mixes well next (Ctrl+1)"><span class="dot" data-dot="segue"></span>Live</button>
-    <button class="tab" data-tab="sets" title="Segue: play a set you made (Ctrl+2)"><span class="dot" data-dot="segue"></span>Sets</button>
-    <button class="tab" data-tab="fx" title="fxbox: effects and stems from the LPD8 (Ctrl+3)"><span class="dot" data-dot="fxbox"></span>FX</button>
-    <button class="tab" data-tab="cues" title="QueSet: phrase hotcues (Ctrl+4)"><span class="dot" data-dot="queset"></span>Cues</button>
+    <button class="tab" role="tab" data-tab="live" title="Segue: what mixes well next (Ctrl+1)"><svg class="ico"><use href="#i-live"/></svg><span class="dot" data-dot="segue"></span>Live<kbd>1</kbd></button>
+    <button class="tab" role="tab" data-tab="sets" title="Segue: play a set you made (Ctrl+2)"><svg class="ico"><use href="#i-sets"/></svg><span class="dot" data-dot="segue"></span>Sets<kbd>2</kbd></button>
+    <button class="tab" role="tab" data-tab="fx" title="fxbox: effects and stems from the LPD8 (Ctrl+3)"><svg class="ico"><use href="#i-fx"/></svg><span class="dot" data-dot="fxbox"></span>FX<kbd>3</kbd></button>
+    <button class="tab" role="tab" data-tab="cues" title="QueSet: phrase hotcues (Ctrl+4)"><svg class="ico"><use href="#i-cues"/></svg><span class="dot" data-dot="queset"></span>Cues<kbd>4</kbd></button>
   </div>
   <div class="spacer"></div>
-  <label class="switch" title="Start fxbox and Segue when the suite opens, if they aren't running"><input type="checkbox" id="autostart"> Start tools with the suite</label>
-  <div class="pill" title="Serato DJ Pro"><span class="dot" id="serato-dot"></span><span id="serato-text">Serato</span></div>
+  <label class="toggle" title="Start fxbox and Segue when the suite opens, if they aren't running. The suite never stops them.">
+    <input type="checkbox" id="autostart"><span class="track"></span><span class="words">Start tools with the suite</span>
+  </label>
+  <div class="chip" id="serato-chip" title="Serato DJ Pro"><svg class="ico"><use href="#i-deck"/></svg><span class="dot" id="serato-dot"></span><span id="serato-text">Serato</span></div>
 </div>
-<div class="warnbar" id="warn" hidden></div>
+<div class="warnbar" id="warn" role="status" hidden><svg class="ico"><use href="#i-warn"/></svg><span id="warn-text"></span></div>
 
 <div class="stage">
-  <div class="view" data-view="segue">
+  <div class="view" data-view="segue" role="tabpanel">
     <iframe id="segue-frame" title="Segue"></iframe>
     <div class="cover" id="segue-cover"><div class="card">
-      <h2 id="segue-h">Segue</h2>
-      <p id="segue-p"></p>
-      <div class="row"><button class="btn main" id="segue-start">Start Segue</button><button class="btn" id="segue-pick">Find Segue's folder</button></div>
+      <div class="head"><span class="logo"><svg class="ico"><use href="#i-live"/></svg></span><div><h2>Segue</h2><div class="sub">Live mix suggestions and sets</div></div><span class="badge" id="segue-badge"></span></div>
+      <p id="segue-p">Checking…</p>
+      <div class="row">
+        <button class="btn main" id="segue-start"><span class="spin" hidden></span><svg class="ico"><use href="#i-play"/></svg><span class="label">Start Segue</span></button>
+        <button class="btn" id="segue-pick" hidden><svg class="ico"><use href="#i-folder"/></svg>Find Segue's folder</button>
+      </div>
+      <div class="hint" id="segue-hint"></div>
       <div class="note" id="segue-note"></div>
     </div></div>
   </div>
-  <div class="view" data-view="fx">
+  <div class="view" data-view="fx" role="tabpanel">
     <iframe id="fxbox-frame" title="fxbox"></iframe>
     <div class="cover" id="fxbox-cover"><div class="card">
-      <h2 id="fxbox-h">fxbox</h2>
-      <p id="fxbox-p"></p>
-      <div class="row"><button class="btn main" id="fxbox-start">Start fxbox</button><button class="btn" id="fxbox-pick">Find fxbox's folder</button></div>
+      <div class="head"><span class="logo"><svg class="ico"><use href="#i-fx"/></svg></span><div><h2>fxbox</h2><div class="sub">Serato effects and stems from the LPD8</div></div><span class="badge" id="fxbox-badge"></span></div>
+      <p id="fxbox-p">Checking…</p>
+      <div class="row">
+        <button class="btn main" id="fxbox-start"><span class="spin" hidden></span><svg class="ico"><use href="#i-play"/></svg><span class="label">Start fxbox</span></button>
+        <button class="btn" id="fxbox-pick" hidden><svg class="ico"><use href="#i-folder"/></svg>Find fxbox's folder</button>
+      </div>
+      <div class="hint" id="fxbox-hint"></div>
       <div class="note" id="fxbox-note"></div>
     </div></div>
   </div>
-  <div class="view" data-view="cues">
-    <div class="cues"><div class="card">
-      <h2>QueSet</h2>
+  <div class="view" data-view="cues" role="tabpanel">
+    <div class="cover"><div class="card">
+      <div class="head"><span class="logo"><svg class="ico"><use href="#i-cues"/></svg></span><div><h2>QueSet</h2><div class="sub">Phrase hotcues for Serato</div></div><span class="badge" id="queset-badge"></span></div>
       <p>Finds the phrases in your tracks and writes named, colored hotcues for Serato. It opens in its own window for now; it becomes a proper tab here later.</p>
-      <div class="row"><button class="btn main" id="queset-open">Open QueSet</button><button class="btn" id="queset-pick">Find QueSet</button></div>
+      <div class="row"><button class="btn main" id="queset-open"><svg class="ico"><use href="#i-open"/></svg><span class="label">Open QueSet</span></button><button class="btn" id="queset-pick"><svg class="ico"><use href="#i-folder"/></svg>Find QueSet</button></div>
       <div class="path" id="queset-path"></div>
       <ul class="tips">
         <li>Cues are written into the files. If Serato is open, QueSet waits and writes them as soon as Serato closes.</li>
@@ -114,36 +228,72 @@
   </div>
 </div>
 
+<div class="offline" id="offline" hidden><div class="card" role="alert">
+  <div class="head"><span class="logo"><svg class="ico"><use href="#i-plug"/></svg></span><div><h2>DJ Suite stopped</h2><div class="sub">Your tools are still running</div></div></div>
+  <p>fxbox and Segue keep running on their own; nothing you're playing is affected. Double-click <b>DJ Suite</b> to open it again. This window reconnects by itself when it's back.</p>
+</div></div>
+
 <script>
+"use strict";
 const $ = s => document.querySelector(s);
-const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }).then(r => r.json());
-let tab = localStorage.getItem("suite-tab") || "live";
-let st = null;
-const loaded = { segue: "", fxbox: "" };  // the URL each frame has loaded, once its tool answered
+const TABS = ["live", "sets", "fx", "cues"];
+const NAMES = { segue: "Segue", fxbox: "fxbox" };
 // Lighter on the computer: a tab you haven't looked at for a few minutes lets go of its page
 // (Segue and fxbox keep running; only the hidden page stops redrawing and asking for updates).
 // It comes back in well under a second when you open the tab again.
 const UNLOAD_AFTER = 3 * 60 * 1000;
+const POLL_SHOWN = 2500, POLL_HIDDEN = 10000, POLL_OFFLINE = 4000;
+
+let tab = TABS.includes(localStorage.getItem("suite-tab")) ? localStorage.getItem("suite-tab") : "live";
+let st = null;
+const loaded = { segue: "", fxbox: "" };  // the URL each frame has loaded, once its tool answered
 const hiddenSince = { segue: 0, fxbox: 0 };
 const shownNote = { segue: "", fxbox: "" };
 const viewOf = t => t === "live" || t === "sets" ? "segue" : t;
 
+// Only touch the page when something changed: a status arrives every few seconds and is
+// nearly always the same, so this keeps the window from re-laying itself out for nothing.
+const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+const setClass = (el, v) => { if (el.className !== v) el.className = v; };
+const setFlag = (el, prop, v) => { if (el[prop] !== v) el[prop] = v; };
+
+async function post(path, body) {
+  try {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    return await r.json();
+  } catch (e) {
+    return { ok: false, message: "The suite didn't answer. fxbox and Segue keep running; try again in a moment." };
+  }
+}
+function say(id, r) {
+  const n = $(id); n.textContent = r.message || ""; n.className = "note" + (r.ok ? " ok" : "");
+}
+
+// ---- tabs
 function moveInk() {
-  const on = document.querySelector(".tab.on"), ink = $("#ink");
+  const on = document.querySelector('.tab[aria-selected="true"]'), ink = $("#ink");
   if (!on) return;
   ink.style.width = on.offsetWidth + "px";
   ink.style.transform = `translateX(${on.offsetLeft - 3}px)`;
 }
 function show(t, fromSegue) {
-  tab = t; localStorage.setItem("suite-tab", t);
-  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  if (!TABS.includes(t)) return;
+  tab = t;
+  document.body.dataset.tab = t;
+  try { localStorage.setItem("suite-tab", t); } catch (e) { /* private mode or full: just don't remember */ }
+  document.querySelectorAll(".tab").forEach(b => {
+    const on = b.dataset.tab === t;
+    b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1;
+  });
   const view = viewOf(t);
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.dataset.view === view));
-  for (const k of ["segue", "fxbox"]) hiddenSince[k] = (k === view || (k === "fxbox" && view === "fx")) ? 0 : (hiddenSince[k] || Date.now());
+  const shownTool = view === "fx" ? "fxbox" : view;
+  for (const k of ["segue", "fxbox"]) hiddenSince[k] = k === shownTool ? 0 : (hiddenSince[k] || Date.now());
   if (st) { paintTool("segue", st.segue); paintTool("fxbox", st.fxbox); }
   moveInk();
   // Live and Sets are both Segue: tell it which one to show
   if (view === "segue" && !fromSegue) tellSegue(t);
+  if (t === "cues" && st && !st.queset.path) poll();  // look for QueSet now, not in a few seconds
 }
 function tellSegue(mode) {
   const f = $("#segue-frame");
@@ -151,104 +301,164 @@ function tellSegue(mode) {
 }
 const originOf = name => loaded[name] ? new URL(loaded[name]).origin : "";
 window.addEventListener("message", e => {
-  if (!e.data || !e.origin) return;
+  if (!e.data || typeof e.data !== "object" || !e.origin) return;
+  const fromSegue = e.origin === originOf("segue") && e.source === $("#segue-frame").contentWindow;
+  const fromFx = e.origin === originOf("fxbox") && e.source === $("#fxbox-frame").contentWindow;
   // Ctrl+1..4 pressed inside Segue or fxbox: both pass the key up the same way
-  if (e.data.segue === "key" && (e.origin === originOf("segue") || e.origin === originOf("fxbox")))
-    return show(["live", "sets", "fx", "cues"][e.data.n - 1] || tab);
-  if (e.origin !== originOf("segue")) return;
+  if (e.data.segue === "key" && (fromSegue || fromFx)) return show(TABS[e.data.n - 1] || tab);
+  if (!fromSegue) return;
   const m = e.data.segue === "mode" ? e.data.mode : "";
   if (m === "sets" && tab !== "sets") show("sets", true);
   else if (m && m !== "sets" && tab === "sets") show("live", true);
 });
 document.querySelectorAll(".tab").forEach(b => b.onclick = () => show(b.dataset.tab));
-document.addEventListener("keydown", e => {
-  if (e.ctrlKey && !e.altKey && ["1", "2", "3", "4"].includes(e.key)) { e.preventDefault(); show(["live", "sets", "fx", "cues"][+e.key - 1]); }
+$("#tabs").addEventListener("keydown", e => {  // arrow keys move along the tabs
+  const i = TABS.indexOf(tab), d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+  if (!d) return;
+  e.preventDefault(); show(TABS[(i + d + TABS.length) % TABS.length]);
+  document.querySelector('.tab[aria-selected="true"]').focus();
 });
-window.addEventListener("resize", moveInk);
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && ["1", "2", "3", "4"].includes(e.key)) { e.preventDefault(); show(TABS[+e.key - 1]); }
+});
+if ("ResizeObserver" in window) new ResizeObserver(moveInk).observe($("#tabs"));
+else window.addEventListener("resize", moveInk);
+if (document.fonts) document.fonts.ready.then(moveInk);
 
-const NAMES = { segue: "Segue", fxbox: "fxbox" };
+// ---- the tools' covers
 const WORDS = {
   stopped: n => `${n} isn't running. Start it here; it keeps running by itself even if you close this window.`,
   starting: n => `Starting ${n}…`,
   missing: n => n === "Segue"
     ? "Segue isn't installed on this computer yet. Double-click Segue-Setup on your Desktop to install it, then press Start. If it's installed somewhere else, point to its folder."
     : `${n} wasn't found on this computer. Point to its folder and the suite remembers it.`,
-  blocked: (n, by) => `Another program is using ${n}'s spot on this computer${by && by !== "other" ? ` (${by})` : ""}. Close it, then press Start.`,
+  blocked: (n, by) => `Another program is using ${n}'s spot on this computer${by && by !== "other" ? ` (${by === "segue" ? "an older Segue" : by})` : ""}. Close it, then press Start.`,
 };
+const BADGE = { stopped: "Not running", starting: "Starting", missing: "Not found", blocked: "Port in use", running: "Running" };
+function hintFor(name, t) {
+  if (t.state !== "starting") return "";
+  const s = t.starting_for || 0;
+  if (name === "segue" && s >= 20) return `${s} s. Segue reads your whole Serato library before it opens; a big library can take a minute or two.`;
+  if (name === "fxbox" && s >= 20) return `${s} s. The first start after a reboot loads the audio libraries and can take a while.`;
+  return s >= 5 ? `${s} s` : "";
+}
 function paintTool(name, t) {
-  document.querySelectorAll(`[data-dot="${name}"]`).forEach(d => { d.className = "dot " + t.state; d.title = `${NAMES[name]}: ${t.state}`; });
+  document.querySelectorAll(`[data-dot="${name}"]`).forEach(d => { setClass(d, "dot " + t.state); d.title = `${NAMES[name]}: ${BADGE[t.state] || t.state}`; });
   const frame = $(`#${name}-frame`), cover = $(`#${name}-cover`);
   if (t.state === "running") {
     const idle = hiddenSince[name] && Date.now() - hiddenSince[name] > UNLOAD_AFTER;
     if (idle && loaded[name]) unload(name, frame);
     else if (!idle && loaded[name] !== t.url) {
-      loaded[name] = t.url; frame.classList.remove("ready"); frame.src = t.url;
+      loaded[name] = t.url; frame.classList.remove("ready");
       frame.onload = () => {
         frame.classList.add("ready");
         if (name === "segue") { frame.contentWindow.postMessage({ segue: "hello" }, new URL(t.url).origin); if (tab === "live" || tab === "sets") tellSegue(tab); }
       };
+      frame.src = t.url;
     }
-    cover.hidden = true;
+    setFlag(cover, "hidden", !!loaded[name]);  // until the page is there, the cover says it's coming
+    if (!loaded[name]) { setText($(`#${name}-p`), `${NAMES[name]} is running. Its page loads when you open this tab.`); setText($(`#${name}-badge`), BADGE.running); setClass($(`#${name}-badge`), "badge running"); }
     return;
   }
   if (loaded[name]) unload(name, frame);  // it stopped: come back fresh when it's up
-  cover.hidden = false;
-  $(`#${name}-h`).textContent = NAMES[name];
-  $(`#${name}-p`).textContent = WORDS[t.state](NAMES[name], t.blocked_by);
-  $(`#${name}-start`).disabled = t.state === "starting" || t.state === "missing";
-  $(`#${name}-start`).textContent = t.state === "starting" ? "Starting…" : `Start ${NAMES[name]}`;
-  $(`#${name}-pick`).hidden = t.state !== "missing";
+  setFlag(cover, "hidden", false);
+  const badge = $(`#${name}-badge`);
+  setText(badge, BADGE[t.state] || ""); setClass(badge, "badge " + t.state);
+  setText($(`#${name}-p`), (WORDS[t.state] || WORDS.stopped)(NAMES[name], t.blocked_by));
+  const btn = $(`#${name}-start`), starting = t.state === "starting";
+  setFlag(btn, "disabled", starting || t.state === "missing");
+  setFlag(btn.querySelector(".spin"), "hidden", !starting);
+  setText(btn.querySelector(".label"), starting ? "Starting…" : `Start ${NAMES[name]}`);
+  setFlag($(`#${name}-pick`), "hidden", t.state !== "missing");
+  setText($(`#${name}-hint`), hintFor(name, t));
   // the suite's own note about this tool: shown while it lasts, cleared once it's gone
   // (a message from Find… stays: it isn't the suite's note)
   const n = $(`#${name}-note`);
-  if (t.note) { n.textContent = t.note; n.className = "note"; }
+  if (t.note) { setText(n, t.note); setClass(n, "note"); }
   else if (n.textContent && n.textContent === shownNote[name]) n.textContent = "";
   shownNote[name] = t.note || "";
 }
 function unload(name, frame) {
   loaded[name] = ""; frame.onload = null; frame.classList.remove("ready"); frame.src = "about:blank";
 }
+
+// ---- the status
 function paint(s) {
   st = s;
+  setText($("#ver"), s.version ? "v" + s.version : "");
   paintTool("segue", s.segue);
   paintTool("fxbox", s.fxbox);
-  document.querySelectorAll('[data-dot="queset"]').forEach(d => d.className = "dot " + (s.queset.running ? "running" : s.queset.path ? "" : "missing"));
-  $("#queset-path").textContent = s.queset.path || "QueSet.exe not found yet";
-  $("#queset-open").textContent = s.queset.running ? "Show QueSet" : "Open QueSet";
-  $("#serato-dot").className = "dot " + (s.serato ? "running" : "");
-  $("#serato-text").textContent = s.serato ? "Serato open" : "Serato closed";
-  $("#autostart").checked = s.autostart;
+  const q = s.queset;
+  const qState = q.running ? "running" : q.path ? "" : q.looking ? "starting" : "missing";
+  document.querySelectorAll('[data-dot="queset"]').forEach(d => setClass(d, "dot " + qState));
+  setText($("#queset-badge"), q.running ? "Open" : q.path ? "Ready" : q.looking ? "Looking…" : "Not found");
+  setClass($("#queset-badge"), "badge " + (q.running ? "running" : q.path ? "ready" : q.looking ? "starting" : "missing"));
+  setText($("#queset-path"), q.path || (q.looking ? "Looking for QueSet.exe…" : "QueSet.exe not found yet"));
+  setText($("#queset-open .label"), q.running ? "Show QueSet" : "Open QueSet");
+  setClass($("#serato-dot"), "dot " + (s.serato ? "running" : ""));
+  setText($("#serato-text"), s.serato ? "Serato open" : "Serato closed");
+  setClass($("#serato-chip"), "chip" + (s.serato ? " on" : ""));
+  if (document.activeElement !== $("#autostart")) setFlag($("#autostart"), "checked", !!s.autostart);
   // Serato only looks for MIDI ports when it starts, so fxbox has to be running first.
-  const w = $("#warn");
-  if (s.serato && s.fxbox.state !== "running") {
-    w.hidden = false;
-    w.textContent = "fxbox isn't running, and Serato only sees fxbox's MIDI port if fxbox starts first. Start fxbox, then restart Serato.";
-  } else w.hidden = true;
+  const w = $("#warn"), warn = s.serato && s.fxbox.state !== "running";
+  setFlag(w, "hidden", !warn);
+  if (warn) $("#warn-text").innerHTML = s.fxbox.state === "starting"
+    ? "<b>fxbox is starting while Serato is open.</b>&nbsp;Serato only sees fxbox's MIDI port if fxbox was running first: restart Serato once fxbox is up."
+    : "<b>fxbox isn't running.</b>&nbsp;Serato only sees fxbox's MIDI port if fxbox starts first. Start fxbox, then restart Serato.";
 }
-let pollTimer;
+let pollTimer, misses = 0, inFlight = false;
 async function poll() {
   clearTimeout(pollTimer);
-  try { paint(await (await fetch("/api/status" + (tab === "cues" ? "?cues=1" : ""))).json()); }
-  catch (e) { $("#serato-text").textContent = "Suite stopped"; }
-  pollTimer = setTimeout(poll, document.hidden ? 10000 : 2500);  // minimised: check less often
+  if (inFlight) return;  // one question at a time; the answer schedules the next
+  inFlight = true;
+  let next = document.hidden ? POLL_HIDDEN : POLL_SHOWN;
+  try {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
+    const r = await fetch("/api/status" + (tab === "cues" ? "?cues=1" : ""), { signal: ctl.signal, cache: "no-store" });
+    clearTimeout(timer);
+    if (!r.ok) throw new Error(r.status);
+    paint(await r.json());
+    misses = 0;
+    setFlag($("#offline"), "hidden", true);
+  } catch (e) {
+    // Two misses in a row: the suite's own server is gone (the tools aren't)
+    if (++misses >= 2) { setFlag($("#offline"), "hidden", false); setText($("#serato-text"), "Suite stopped"); next = POLL_OFFLINE; }
+    else next = 800;
+  } finally {
+    inFlight = false;
+  }
+  pollTimer = setTimeout(poll, next);  // minimised: check less often
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+
+// ---- buttons
 for (const name of ["segue", "fxbox"]) {
-  $(`#${name}-start`).onclick = async () => { $(`#${name}-note`).textContent = ""; paintTool(name, await post("/api/start", { tool: name })); };
+  $(`#${name}-start`).onclick = async () => {
+    const btn = $(`#${name}-start`);
+    btn.disabled = true; $(`#${name}-note`).textContent = "";
+    const r = await post("/api/start", { tool: name });
+    if (r && r.state) paintTool(name, r); else { btn.disabled = false; say(`#${name}-note`, r); }
+  };
   $(`#${name}-pick`).onclick = async () => {
-    const r = await post("/api/pick", { tool: name });
-    const n = $(`#${name}-note`); n.textContent = r.message; n.className = "note" + (r.ok ? " ok" : "");
+    const b = $(`#${name}-pick`); b.disabled = true;
+    say(`#${name}-note`, await post("/api/pick", { tool: name }));
+    b.disabled = false; poll();
   };
 }
 $("#queset-open").onclick = async () => {
-  const r = await post("/api/queset/open", {});
-  const n = $("#queset-note"); n.textContent = r.message; n.className = "note" + (r.ok ? " ok" : "");
+  const b = $("#queset-open"); b.disabled = true;
+  say("#queset-note", await post("/api/queset/open", {}));
+  setTimeout(() => { b.disabled = false; poll(); }, 1200);  // a double-click opens it once
 };
 $("#queset-pick").onclick = async () => {
-  const r = await post("/api/pick", { tool: "queset" });
-  const n = $("#queset-note"); n.textContent = r.message; n.className = "note" + (r.ok ? " ok" : "");
+  const b = $("#queset-pick"); b.disabled = true;
+  say("#queset-note", await post("/api/pick", { tool: "queset" }));
+  b.disabled = false; poll();
 };
-$("#autostart").onchange = e => post("/api/autostart", { on: e.target.checked });
+$("#autostart").onchange = async e => {
+  const on = e.target.checked, r = await post("/api/autostart", { on });
+  if (!r.ok) { e.target.checked = !on; say("#fxbox-note", r); }
+};
 show(tab);
 poll();
 </script>
