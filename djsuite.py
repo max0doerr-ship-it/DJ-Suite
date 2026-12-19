@@ -745,7 +745,8 @@ class Suite:
         held = []
         for name in ("queset", "segue", "fxbox"):
             port = self.ports[name]
-            if who(port, timeout=1.5) != name:
+            # the quick look first: on Windows a refused connection takes ~2 s, three times over in who()
+            if not port_open(port) or who(port, timeout=1.5) != name:
                 continue
             body = {"app": "fxbox"} if name == "fxbox" else {"when_idle": True}
             try:
@@ -1209,8 +1210,9 @@ def run_native_window(url: str, suite: Suite) -> None:
     threading.Thread(target=close_for_update, daemon=True).start()
     APP_DIR.mkdir(parents=True, exist_ok=True)
     # Not private: Segue's and fxbox's pages keep small things (the last tab, say) between starts
+    # Windows takes the window's icon from DJ Suite.exe itself (the logo); other systems need a file
     webview.start(gui="edgechromium" if os.name == "nt" else None, private_mode=False,
-                  storage_path=str(APP_DIR / "window"), icon=str(HERE / "logo.png"))
+                  storage_path=str(APP_DIR / "window"), icon=None if os.name == "nt" else str(HERE / "logo.png"))
 
 
 class _Server(ThreadingHTTPServer):
@@ -1270,6 +1272,12 @@ def main(argv: list[str] | None = None) -> int:
         return _cant_start(f"Another program is using port {a.port}, so DJ Suite can't open. "
                            "fxbox and Segue are not affected.")
 
+    if os.environ.get("DJSUITE_TRACE", "").isdigit():
+        # Tests: every thread's stack into trace.log every N seconds, to see where a hang is
+        import faulthandler
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+        faulthandler.dump_traceback_later(int(os.environ["DJSUITE_TRACE"]), repeat=True,
+                                          file=open(APP_DIR / "trace.log", "w", buffering=1))
     set_app_id()
     suite = Suite()
     upd = suite.updater = suite_update.Updater(HERE, VERSION, APP_DIR, suite.busy_reason, log=log)

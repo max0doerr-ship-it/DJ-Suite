@@ -90,9 +90,12 @@ foreach ($k in "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F301722
     if (Test-Path $k) { $wv = $true }
 }
 Write-Host "  WebView2 installed: $wv"
+$env:DJSUITE_TRACE = "15"  # if it hangs, trace.log shows where
 $win = Start-Process $exe -PassThru -ArgumentList @("--port", "8791")
+$env:DJSUITE_TRACE = ""
 $shown = Wait-For { $p = Get-Process -Id $win.Id -ErrorAction SilentlyContinue; $p -and $p.MainWindowTitle -eq "DJ Suite" } 60
-Must (Wait-For { $s = Status 8791; $s -and $s.segue.state -eq "running" -and $s.fxbox.state -eq "running" } 120) "tools run with the window"
+Get-Process -Id $win.Id -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  window: '$($_.MainWindowTitle)' handle $($_.MainWindowHandle)" }
+Must (Wait-For { $s = Status 8791; $s -and $s.segue.state -eq "running" -and $s.fxbox.state -eq "running" } 40) "tools run with the window"
 if ($wv) {
     Must $shown "DJ Suite.exe opens its own window titled DJ Suite"
     $p = Get-Process -Id $win.Id
