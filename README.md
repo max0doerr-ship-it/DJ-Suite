@@ -1,6 +1,6 @@
 # DJ Suite
 
-Segue, fxbox and QueSet in one window, with four tabs:
+Segue, fxbox and QueSet in one app, `DJ Suite.exe`, with four tabs:
 
 | Tab | Shows | Tool |
 |---|---|---|
@@ -10,16 +10,23 @@ Segue, fxbox and QueSet in one window, with four tabs:
 | Cues | QueSet's track list, waveform and pads: analyze, fix and write cues right in the tab | QueSet |
 
 **Install.** Download `DJ-Suite-Setup.exe` from the latest release and double-click it. It installs DJ Suite
-for you (no admin password) into `%LOCALAPPDATA%\Programs\DJ Suite`, puts DJ Suite in the Start menu and on the
-Desktop, and sets up the Python parts fxbox needs. DJ Suite runs on Python, which fxbox and Segue already use;
-if it isn't there, the setup offers to install it. Windows may say "Windows protected your PC" the first time
-(the setup isn't signed): press **More info**, then **Run anyway**. Without installing: unzip
-`DJ-Suite-windows.zip` and double-click `DJ Suite.bat`.
+for you (no admin password) into `%LOCALAPPDATA%\Programs\DJ Suite` and puts DJ Suite in the Start menu and on
+the Desktop, with its logo. Nothing else is needed: DJ Suite.exe carries everything fxbox, Segue and QueSet
+need (no Python to install). Windows may say "Windows protected your PC" the first time (the setup isn't
+signed): press **More info**, then **Run anyway**. Without installing: unzip `DJ-Suite-windows.zip` and
+double-click `DJ Suite.exe`.
 
-**Live safety.** Every tool keeps running as its own program. The suite only shows them, and starts one
-that isn't running (with "Start tools with the suite" on). It never stops one: closing the suite, or the
-suite crashing, leaves fxbox, Segue and QueSet running, and one tool crashing doesn't touch the others.
-QueSet starts the first time you open the Cues tab (it isn't needed mid-gig), not with the suite.
+**One app.** DJ Suite opens one window of its own (Windows' WebView2, the engine Windows apps use; no
+browser) and runs fxbox, Segue and QueSet inside it, out of sight: nothing else opens, and they show up in
+Task Manager under DJ Suite. Opening DJ Suite again while it's open brings its window to the front.
+
+**Live safety.** Inside DJ Suite each tool is a helper of its own, so one crashing never takes another down.
+A tool that crashes starts again by itself, in a couple of seconds (up to three times in ten minutes; then
+its tab says so). A healthy tool is never stopped. Closing the window closes the tools with it; while
+Serato is open DJ Suite asks first, since closing fxbox cuts Serato's pads and effects. QueSet still
+writing cues (or waiting for Serato to close to write them) finishes first, then closes by itself. If DJ
+Suite itself crashes, the tools keep running and the next DJ Suite picks them up. QueSet starts the first
+time you open the Cues tab (it isn't needed mid-gig), not with the suite.
 
 **Ports.** fxbox 8765, Segue 8766 (Segue 1.6 and newer; before that it also used 8765, and its "quit the
 old copy" message could stop fxbox), QueSet's page 8767, the suite 8770.
@@ -40,12 +47,16 @@ DJ Suite is its own project, and this repo (`DJ-Suite`) is the one home for all 
 
 | Folder | What | Version | Runs on its own with |
 |---|---|---|---|
-| (top) | the suite window: `djsuite.py`, `shell.html`, its updater `suite_update.py` | 0.4.1 | `DJ Suite.bat` |
+| (top) | the suite: `djsuite.py`, `shell.html`, its updater `suite_update.py`; `DJ Suite.exe` (built from `djsuite_exe.py` by `installer/dj-suite.spec`) | 0.5.0 | `python djsuite.py` |
 | `segue/` | Segue (live mix suggestions, set builder) | 1.6.4 | `python -m ai_dj` in `segue` |
 | `fxbox/` | fxbox (Serato FX and stems from the LPD8) | 4.33 | `fxbox hub.bat` in `fxbox` |
 | `queset/` | QueSet (phrase hotcues) | bug check 3 | `queset\run_queset.bat`, or `queset\dist\QueSet\QueSet.exe` once built |
 
-The suite starts and shows these copies. A copy it finds somewhere else (an older fxbox on the Desktop,
+DJ Suite.exe runs these folders' code as it is: it acts as Python for the tools (`DJ Suite.exe -m ai_dj`,
+`DJ Suite.exe hub.py`, `DJ Suite.exe main.py --web`), with the libraries they use built in. Those libraries are
+listed in `installer/exe_imports.py`, which `python installer/exe_deps.py` writes from the tools' own imports
+(the tests fail when it's out of date). From a git checkout, `python djsuite.py` runs the same suite on your
+Python. The suite starts and shows these copies. A copy it finds somewhere else (an older fxbox on the Desktop,
 a QueSet.exe you picked) is only used when DJ Suite's own copy isn't there. The first time DJ Suite's
 fxbox starts, it copies `settings.json` from the fxbox you used before; that old folder is left as it was.
 
@@ -54,28 +65,35 @@ off inside DJ Suite, so nothing is ever pulled in from the old `AI-DJ`, `fxbox` 
 repos are left as they were and keep working for the stand-alone apps.
 
 **Releases.** When `main` gets a new `VERSION` in `djsuite.py`, GitHub Actions tests every part, builds
-QueSet.exe and publishes `DJ-Suite-Setup.exe` (built from `installer/dj-suite.iss` with Inno Setup) and
+DJ Suite.exe (and tries it, `installer/test-exe.ps1`) and publishes `DJ-Suite-Setup.exe` (built from `installer/dj-suite.iss` with Inno Setup) and
 `DJ-Suite-windows.zip` (the same `DJ Suite` folder). So merging a version bump into `main` is shipping.
 
 **Updating.** DJ Suite looks for a new release when it opens and every six hours (one small question to
 GitHub). When there is one, a strip under the tabs says so; it hides while Serato is open. Nothing is
 downloaded until you press **Update**. The download is checked against GitHub's size and SHA-256 before it
-ever runs. It installs only while fxbox, Segue and QueSet are all closed (and Serato): DJ Suite never closes
-a tool to update. If something is running, it waits and installs the next time you open DJ Suite with
-nothing running (after a restart, say), then opens DJ Suite again by itself. The setup itself also refuses
-to install over a running tool, and never closes programs. A git checkout never updates itself.
+ever runs. **Install now** closes fxbox, Segue and QueSet (like closing DJ Suite does), installs, and opens
+DJ Suite again by itself. It never does that while Serato is open, nor while QueSet is writing cues. The
+setup itself refuses to install over a running tool, and never closes programs. A git checkout never
+updates itself.
 
-Settings (picked folders, QueSet.exe, the autostart switch) and a log are in `%APPDATA%\DJ Suite`.
+Settings (picked folders, the autostart switch) and a log are in `%APPDATA%\DJ Suite`; each tool's errors
+inside DJ Suite.exe are in `%APPDATA%\DJ Suite\logs`.
 
 **Tests** (all run on every pull request, Windows and Linux):
 
 - suite: `python -m pytest tests` (SUITE tests, the updater included)
-- setup (Windows): build with Inno Setup (`iscc installer\dj-suite.iss`), then `installer\test-installer.ps1 -Setup dist\DJ-Suite-Setup.exe`
+- DJ Suite.exe (Windows): `installer\build.ps1` (builds the exe and stages `out\DJ Suite`), then `installer\test-exe.ps1 -App "out\DJ Suite"`
+- setup (Windows): `iscc "/DStage=%CD%\out\DJ Suite" installer\dj-suite.iss`, then `installer\test-installer.ps1 -Setup dist\DJ-Suite-Setup.exe`
 - Segue: `cd segue` then `python -m unittest discover -s tests -t .` (259 tests)
 - fxbox: `cd fxbox` then `python tests.py` (55 tests)
 - QueSet: `cd queset` then `python -m pytest tests` (153 tests; needs its requirements and Tk)
 
-**Changes.** 0.4.1: QueSet is a real tab (its page runs inside the Cues tab, like Segue and fxbox); its
+**Changes.** 0.5.0: one app. DJ Suite.exe with the logo opens its own window (no browser) and runs fxbox,
+Segue and QueSet inside itself, with nothing else to install or open. A crashed tool restarts by itself.
+Closing DJ Suite closes the tools too (asks first while Serato is open). Update closes them itself. The old
+launchers (`DJ Suite.bat`, fxbox's and QueSet's .bat files) are gone from the install; each tool's code still
+runs on its own from a git checkout.
+0.4.1: QueSet is a real tab (its page runs inside the Cues tab, like Segue and fxbox); its
 own window still opens from there for watched folders and Compare with my cues.
 0.4.0: one-click setup (`DJ-Suite-Setup.exe`) and an Update button that never interrupts a set.
 0.3.1: much lighter on CPU while the window is open (Segue's and fxbox's pages stop redrawing all the time).

@@ -193,7 +193,7 @@
     <button class="tab" role="tab" data-tab="cues" title="QueSet: phrase hotcues (Ctrl+4)"><svg class="ico"><use href="#i-cues"/></svg><span class="dot" data-dot="queset"></span>Cues<kbd>4</kbd></button>
   </div>
   <div class="spacer"></div>
-  <label class="toggle" title="Start fxbox and Segue when the suite opens, if they aren't running. The suite never stops them.">
+  <label class="toggle" title="Start fxbox and Segue when DJ Suite opens, if they aren't running. They close when DJ Suite closes.">
     <input type="checkbox" id="autostart"><span class="track"></span><span class="words">Start tools with the suite</span>
   </label>
   <div class="chip" id="serato-chip" title="Serato DJ Pro"><svg class="ico"><use href="#i-deck"/></svg><span class="dot" id="serato-dot"></span><span id="serato-text">Serato</span></div>
@@ -246,7 +246,7 @@
       </div>
       <ul class="tips">
         <li>Cues are written into the files. If Serato is open, QueSet waits and writes them as soon as Serato closes.</li>
-        <li>QueSet runs on its own: closing this window or another tool never touches it, and it never touches fxbox or Segue.</li>
+        <li>QueSet runs inside DJ Suite on its own: it crashing never touches fxbox or Segue. Closing DJ Suite closes it, after any cues waiting to be written are written.</li>
       </ul>
       <div class="hint" id="queset-hint"></div>
       <div class="note" id="queset-note"></div>
@@ -256,7 +256,7 @@
 
 <div class="offline" id="offline" hidden><div class="card" role="alert">
   <div class="head"><span class="logo"><svg class="ico"><use href="#i-plug"/></svg></span><div><h2 id="off-h">DJ Suite stopped</h2><div class="sub" id="off-sub">Your tools are still running</div></div></div>
-  <p id="off-p">fxbox and Segue keep running on their own; nothing you're playing is affected. Double-click <b>DJ Suite</b> to open it again. This window reconnects by itself when it's back.</p>
+  <p id="off-p">fxbox and Segue keep running; nothing you're playing is affected. Open <b>DJ Suite</b> again: it picks them up where they are. This window reconnects by itself when it's back.</p>
 </div></div>
 
 <script>
@@ -357,7 +357,7 @@ if (document.fonts) document.fonts.ready.then(moveInk);
 
 // ---- the tools' covers
 const WORDS = {
-  stopped: n => `${n} isn't running. Start it here; it keeps running by itself even if you close this window.`,
+  stopped: n => `${n} isn't running. Start it here; it runs inside DJ Suite until you close DJ Suite.`,
   starting: n => `Starting ${n}…`,
   missing: n => n === "Segue"
     ? "Segue isn't installed on this computer yet. Double-click Segue-Setup on your Desktop to install it, then press Start. If it's installed somewhere else, point to its folder."
@@ -452,9 +452,9 @@ function paintUpdate(s) {
   else if (u.state === "failed") { text = esc(u.message || "The update didn't download."); btn = "Try again"; }
   else if (u.state === "installing") { text = `Installing ${v}. DJ Suite opens again by itself.`; }
   else if (u.state === "ready" && u.blocked) {
-    text = `${v} is downloaded. ${esc(u.blocked)} DJ Suite never closes your tools, so it installs once they're closed, or the next time you open DJ Suite with nothing running (after a restart, say).`;
+    text = `${v} is downloaded. ${esc(u.blocked)} It installs once that's done, or the next time you open DJ Suite.`;
     btn = "Install now"; canGo = false;
-  } else if (u.state === "ready") { text = `${v} is downloaded and ready. Installing takes about a minute; DJ Suite opens again by itself.`; btn = "Install now"; }
+  } else if (u.state === "ready") { text = `${v} is downloaded and ready. Installing closes fxbox, Segue and QueSet and takes about a minute; DJ Suite opens again by itself.`; btn = "Install now"; }
   if ($("#upd-text").innerHTML !== text) $("#upd-text").innerHTML = text;
   setFlag($("#upd-bar"), "hidden", u.state !== "downloading");
   $("#upd-bar i").style.width = (u.progress || 0) + "%";
@@ -463,7 +463,7 @@ function paintUpdate(s) {
   setFlag(go, "hidden", !btn);
   setText(go, btn);
   setFlag(go, "disabled", !canGo);
-  go.title = canGo ? "" : "Close fxbox, Segue and QueSet first (and Serato)";
+  go.title = canGo ? "" : "Close Serato first";
   setFlag($("#upd-later"), "hidden", busy);
 }
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);

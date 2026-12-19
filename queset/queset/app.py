@@ -14,7 +14,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import __version__, serato, settings as settings_mod, updater
+from . import __version__, base_dir, is_queset_exe, serato, settings as settings_mod, updater
 from .audio import SUPPORTED_EXTENSIONS
 from .cuetypes import SERATO_COLORS
 from . import worker, written as written_log
@@ -158,7 +158,7 @@ def set_pin_properties(hwnd: int, display_name: str = "QueSet") -> bool:
     import ctypes
     from ctypes import wintypes
 
-    if not getattr(sys, "frozen", False):
+    if not is_queset_exe():
         return False
     exe = sys.executable
 
@@ -300,7 +300,7 @@ class QueSetApp:
 
     # ------------------------------------------------------------------------------------------------ look
     def _set_icon(self):
-        base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+        base = base_dir()
         try:
             self._icon = tk.PhotoImage(file=str(base / "assets" / "icon.png"))
             self.root.iconphoto(True, self._icon)
@@ -1420,7 +1420,7 @@ class QueSetApp:
         cb = ttk.Checkbutton(wt, text="Open QueSet (minimized) when Windows starts", variable=startup,
                              style="Card.TCheckbutton")
         cb.pack(anchor="w", pady=(6, 0))
-        if not (os.name == "nt" and getattr(sys, "frozen", False)):
+        if not (os.name == "nt" and is_queset_exe()):
             cb.configure(state="disabled")
         ttk.Label(wt, text="Writing waits until Serato DJ Pro is closed, and tracks with your own hotcues are "
                            "never overwritten.", style="CardMuted.TLabel", wraplength=480).pack(anchor="w",

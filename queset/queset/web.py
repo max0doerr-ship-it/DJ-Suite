@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, core, serato, settings as settings_mod, updater, worker, written as written_log
+from . import __version__, base_dir, core, is_queset_exe, serato, settings as settings_mod, updater, worker, written as written_log
 from .audio import SUPPORTED_EXTENSIONS
 from .core import Track
 from .cuetypes import SERATO_COLORS
@@ -47,11 +47,6 @@ KIND_HELP = {
     "outro": "where the track winds down (mix out here)",
     "phrase": "spare pads on phrase starts",
 }
-
-
-def base_dir() -> Path:
-    """Where assets/ is: next to the queset package, or inside the .exe's bundle."""
-    return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
 
 
 def _plain(v):
@@ -97,6 +92,9 @@ class Session:
         self.progress = [0, 0]
         self.message = ("", "idle")           # the last thing that happened, for the status line
         self.pending_write: dict[str, Track] = {}
+        self.writes = False                   # the job that keeps QueSet busy writes files (not just analysis)
+        self.quit_when_idle = False           # DJ Suite closed: close once no write is waiting or running
+        self.quit_now = threading.Event()
         self.sc_lengths: dict[str, int] = {}
         self._jobs: list = []
         self._pool: ProcessPoolExecutor | None = None
@@ -633,6 +631,23 @@ class Session:
             else:
                 self._start(True, targets)
 
+    def writing(self) -> bool:
+        """Cues are being written, or wait for Serato to close to be written: closing now would lose them."""
+        with self.lock:
+            return bool(self.pending_write) or (self.busy and self.writes)
+
+    def quit(self, when_idle: bool) -> dict:
+        """DJ Suite is closing (or updating). A write in progress or waiting for Serato is finished first,
+        then QueSet closes by itself: {"held": true}. An analysis is just stopped."""
+        if when_idle and self.writing():
+            self.quit_when_idle = True
+            updater.log("web: asked to close: closing once the cues are written")
+            return {"ok": True, "held": True}
+        self.stop_flag.set()
+        self.quit_now.set()
+        updater.log("web: asked to close")
+        return {"ok": True}
+
     def cancel_wait(self) -> dict:
         with self.lock:
             self.pending_write.clear()
@@ -643,6 +658,7 @@ class Session:
     def _start(self, write: bool, targets: list[Track]):
         """Called with the lock held."""
         self.busy = True
+        self.writes = write
         self.stop_flag.clear()
         self.progress = [0, len(targets)]
         self.message = ("", "idle")
@@ -778,6 +794,7 @@ class Session:
                 return {"ok": False, "message": "Serato DJ Pro is open. Close it, then click Undo again: Serato keeps "
                                                 "SoundCloud cues in memory and would save over the old ones."}
             self.busy = True
+            self.writes = True
             self.phase = "Putting back the hotcues from before the last write…"
             self._bump()
             keep = [(str(t.path), t.result["_sig"], t.result) for t in self.tracks.values()
@@ -877,7 +894,7 @@ class Session:
     def open_window(self) -> dict:
         """The QueSet window, for what the page doesn't do (watching folders, Compare with my cues)."""
         try:
-            if getattr(sys, "frozen", False):
+            if is_queset_exe():
                 cmd = [sys.executable]
             else:
                 exe = Path(sys.executable)
@@ -1043,6 +1060,7 @@ def make_handler(session: Session):
                 "/api/options": lambda: session.set_options(b),
                 "/api/reveal": lambda: session.reveal(str(b.get("key"))),
                 "/api/window": session.open_window,
+                "/api/quit": lambda: session.quit(bool(b.get("when_idle", True))),
             }
             if p not in routes:
                 return self._send(404, {"error": "not found"})
@@ -1094,8 +1112,10 @@ def main(argv: list[str] | None = None) -> int:
     if not a.no_browser:
         webbrowser.open(url)
     try:
-        while True:
-            time.sleep(5)
+        while not session.quit_now.wait(5):
+            if session.quit_when_idle and not session.writing():
+                updater.log("web: the cues are written, closing as DJ Suite asked")
+                break
             session.let_go_of_pool()
             # Nothing in the list, nothing to do, and no page has asked for a while: close, so an unused QueSet
             # doesn't sit in memory. A list of tracks is never thrown away like this.

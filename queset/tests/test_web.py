@@ -211,3 +211,28 @@ def test_page_has_what_the_window_has():
     for bit in ("Analyze all", "Write all", "Undo last write", "Needs a look", "Looks fine", "Rename",
                 "Change type", "Delete cue", "SoundCloud", "Write when Serato closes", "Ctrl+Z"):
         assert bit.lower() in page.lower(), bit
+
+
+def test_dj_suite_closing_waits_for_a_write_then_lets_go(tmp_path):
+    """DJ Suite closes QueSet with the app. Cues waiting for Serato to close (or being written) are
+    never thrown away: QueSet says it's held, and closes by itself once they're written."""
+    s = web.Session()
+    s.pending_write["k"] = object()
+    assert s.quit(True) == {"ok": True, "held": True}
+    assert s.quit_when_idle and not s.quit_now.is_set()
+    s.pending_write.clear()
+    assert not s.writing()  # the main loop now closes QueSet
+    s2 = web.Session()
+    s2.busy, s2.writes = True, False  # only analysing: that just stops
+    assert s2.quit(True) == {"ok": True}
+    assert s2.quit_now.is_set() and s2.stop_flag.is_set()
+
+
+def test_queset_code_inside_dj_suite_exe_is_not_queset_exe(monkeypatch):
+    import queset
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", r"C:\DJ Suite\DJ Suite.exe")
+    assert not queset.is_queset_exe()  # no QueSet autostart entry or pin pointing at DJ Suite.exe
+    assert (queset.base_dir() / "assets" / "web.html").is_file()  # its own folder, not DJ Suite's bundle
+    monkeypatch.setattr(sys, "executable", r"C:\QueSet\QueSet.exe")
+    assert queset.is_queset_exe()
