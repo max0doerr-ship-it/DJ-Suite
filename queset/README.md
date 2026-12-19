@@ -52,6 +52,19 @@ quietly drifting.
 `dist\QueSet\QueSet.exe`, which runs on any Windows PC without Python. The included GitHub Actions workflow
 builds the same .exe in the cloud if the code is in a GitHub repository.
 
+## In DJ Suite (the Cues tab)
+
+`QueSet --web` (or `python main.py --web`) runs QueSet as a page at http://127.0.0.1:8767/, which DJ Suite shows
+in its Cues tab. Without `--no-browser` it opens in your browser, so it also works on its own. The page does what the
+window does day to day: add folders, files and SoundCloud playlists, analyze, check the tracks that need a look, move,
+rename, retype, add and delete cues on the waveform (same keys: drag, ←/→, Shift for beats, Del, Ctrl+Z, wheel to
+zoom), listen from a cue, write (waiting for Serato to close if it's open) and Undo last write. Watched folders,
+Compare with my cues and updates stay in the window (the open-window button at the top right of the page).
+
+Both use the same code for analysis and writing, the same settings, cache, backups and "written" log. Only this
+computer can reach the page. Idle, it lets go of its analysis processes after 3 minutes; with an empty list and
+nobody looking it closes itself after 20 minutes. A list of tracks is never thrown away like that.
+
 ## Updates
 
 The .exe checks GitHub for a newer build each time it starts and downloads it in the background. The

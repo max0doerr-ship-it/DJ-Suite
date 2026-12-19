@@ -339,7 +339,7 @@ def test_a_waiting_update_installs_at_start_when_nothing_runs(tmp_path, gh, monk
     monkeypatch.setattr(djsuite, "running_programs", lambda: set())
     monkeypatch.setattr(djsuite, "others_running_here", lambda folder: [])
     monkeypatch.setattr(djsuite, "SEGUE_PORT", _free_port())
-    monkeypatch.setattr(djsuite.Suite.__init__, "__defaults__", (None, _free_port(), _free_port()))
+    monkeypatch.setattr(djsuite.Suite.__init__, "__defaults__", (None, _free_port(), _free_port(), _free_port()))
     ran = []
     monkeypatch.setattr(suite_update.subprocess, "Popen", lambda cmd, **k: ran.append(cmd))
     opened = []
