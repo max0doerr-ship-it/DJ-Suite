@@ -1,0 +1,34 @@
+<SSLMetadata>
+    <AnalysisFlags>AAAAAAAAAOE=
+</AnalysisFlags>
+    <AutoGain>-2.058294</AutoGain>
+    <AutoGainAdj>0.000000</AutoGainAdj>
+    <TempoMap>AgAAAUBA3PRJbBXaAAAAAQAAAAAAAAAAQGBAATVVthU/0AAAAAAAAAEAAAAAAAAAAA==
+</TempoMap>
+    <BPM>130.000000</BPM>
+    <Key>C#m</Key>
+    <BitRate>259202</BitRate>
+    <SampleRate>44100.000000</SampleRate>
+    <AlbumArt>
+        <Art filename="2449255971.jpg"/>
+    </AlbumArt>
+    <Markers>
+        <Marker type="1" index="0">
+            <Position>34</Position>
+            <Color>13404160</Color>
+            <LpPos>-1</LpPos>
+            <Label/>
+        </Marker>
+        <Marker type="1" index="1">
+            <Position>33731</Position>
+            <Color>13369344</Color>
+            <LpPos>-1</LpPos>
+            <Label/>
+        </Marker>
+    </Markers>
+    <CueLoops/>
+    <Loops/>
+    <Flips/>
+    <PlayCount>1</PlayCount>
+    <RecentlyPlayed>1</RecentlyPlayed>
+</SSLMetadata>
