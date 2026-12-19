@@ -57,7 +57,9 @@ MinVersion=10.0
 SetupLogging=yes
 
 [Files]
-Source: "{#Stage}\*"; DestDir: "{app}"; Excludes: "\.git,\.github,\installer,\dist,\out,__pycache__,*.pyc,*.zip"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Only the top folder's zips are left out: DJ Suite.exe's own _internal\base_library.zip (Python's
+; standard library) and the compiled files in it must ship
+Source: "{#Stage}\*"; DestDir: "{app}"; Excludes: "\.git,\.github,\installer,\dist,\out,__pycache__,\*.zip"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
 ; Launchers from before 0.5.0: only DJ Suite.exe starts things now

@@ -28,7 +28,7 @@ function Must([bool] $ok, [string] $what) {
 # 1. A fresh install
 $code = Run-Setup "setup-1.log"
 Must ($code -eq 0) "setup installs"
-foreach ($f in "DJ Suite.exe", "_internal", "djsuite.py", "suite_update.py", "shell.html", "icon.ico",
+foreach ($f in "DJ Suite.exe", "_internal\base_library.zip", "djsuite.py", "suite_update.py", "shell.html", "icon.ico",
                "segue\ai_dj\app.py", "fxbox\hub.py", "queset\main.py", "queset\assets\web.html", "unins000.exe") {
     Must (Test-Path (Join-Path $dir $f)) "installed $f"
 }
