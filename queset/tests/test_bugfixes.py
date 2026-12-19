@@ -82,3 +82,19 @@ def test_pre_drop_cue_8_bars_before_each_drop():
     drops = [c for c in cues if c.kind == "drop"]
     pre = [c for c in cues if c.kind == "predrop"]
     assert pre and all(any(d.bar - p.bar == 8 for d in drops) for p in pre)
+
+
+def test_queset_inside_dj_suite_never_updates_from_the_queset_repo(tmp_path, monkeypatch):
+    from queset import updater
+
+    exe_dir = tmp_path / "DJ Suite" / "queset" / "dist" / "QueSet"
+    exe_dir.mkdir(parents=True)
+    assert not updater.in_dj_suite(exe_dir)
+    (tmp_path / "DJ Suite" / "djsuite.py").write_text("")
+    assert updater.in_dj_suite(exe_dir)
+
+    monkeypatch.setattr(updater.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(updater.os, "name", "nt")
+    monkeypatch.setattr(updater, "install_dir", lambda: exe_dir)
+    assert not updater.is_installed_build()
+    assert updater.check_and_download() is None

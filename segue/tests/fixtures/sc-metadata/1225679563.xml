@@ -1,0 +1,168 @@
+<SSLMetadata>
+    <Name>Take Care (AMBR Remix)</Name>
+    <Artist>AMBR</Artist>
+    <Album></Album>
+    <Genre></Genre>
+    <Length>03:25.69</Length>
+    <Size>0.0MB</Size>
+    <ByteSize>0</ByteSize>
+    <Bitrate>256.7kbps</Bitrate>
+    <Samplerate>48.0k</Samplerate>
+    <BPM>126.00</BPM>
+    <Comments></Comments>
+    <Grouping></Grouping>
+    <Remixer></Remixer>
+    <Label></Label>
+    <Composer></Composer>
+    <Year></Year>
+    <Rating></Rating>
+    <StartPlayTime></StartPlayTime>
+    <EndPlayTime></EndPlayTime>
+    <Playtime></Playtime>
+    <Effects></Effects>
+    <Period></Period>
+    <ReviewName></ReviewName>
+    <ReviewLocation></ReviewLocation>
+    <ReviewComment></ReviewComment>
+    <Notes></Notes>
+    <Key>Bm</Key>
+    <UniqueSMSID></UniqueSMSID>
+    <Application></Application>
+    <UTCOffset></UTCOffset>
+    <GaindB>0.000000</GaindB>
+    <AutoGain>3.086100</AutoGain>
+    <PlayCount>8</PlayCount>
+    <AutoGainAdj>0.000000</AutoGainAdj>
+    <LabelColour>0xffffff</LabelColour>
+    <RecentlyPlayed>1</RecentlyPlayed>
+    <AlbumArt>
+        <Art filename="1225679563.jpg" index="0"/>
+    </AlbumArt>
+    <Markers>
+        <Marker type="1" index="0">
+            <Position>0</Position>
+            <Color>204</Color>
+            <LpPos>-1</LpPos>
+            <Label></Label>
+        </Marker>
+        <Marker type="1" index="1">
+            <Position>15237</Position>
+            <Color>13404160</Color>
+            <LpPos>-1</LpPos>
+            <Label></Label>
+        </Marker>
+        <Marker type="0" index="2"/>
+        <Marker type="0" index="3"/>
+        <Marker type="0" index="4"/>
+        <Marker type="0" index="5"/>
+        <Marker type="0" index="6"/>
+        <Marker type="0" index="7"/>
+        <Marker type="0" index="8"/>
+        <Marker type="0" index="9"/>
+        <Marker type="0" index="10"/>
+        <Marker type="0" index="11"/>
+        <Marker type="0" index="12"/>
+        <Marker type="0" index="13"/>
+        <Marker type="0" index="14"/>
+        <Marker type="0" index="15"/>
+        <Marker type="0" index="16"/>
+        <Marker type="0" index="17"/>
+        <Marker type="0" index="18"/>
+        <Marker type="0" index="19"/>
+        <Marker type="0" index="20"/>
+        <Marker type="0" index="21"/>
+        <Marker type="0" index="22"/>
+        <Marker type="0" index="23"/>
+        <Marker type="0" index="24"/>
+        <Marker type="0" index="25"/>
+        <Marker type="0" index="26"/>
+        <Marker type="0" index="27"/>
+        <Marker type="0" index="28"/>
+        <Marker type="0" index="29"/>
+        <Marker type="0" index="30"/>
+        <Marker type="0" index="31"/>
+    </Markers>
+    <Loops>
+        <Loop type="3" index="0">
+            <Position>0</Position>
+            <Color>2599649</Color>
+            <LpPos>59</LpPos>
+            <LpEnable>0</LpEnable>
+            <LpLocked>0</LpLocked>
+        </Loop>
+        <Loop type="3" index="1">
+            <Position>-1</Position>
+            <Color>0</Color>
+            <LpPos>-1</LpPos>
+            <LpEnable>0</LpEnable>
+            <LpLocked>0</LpLocked>
+        </Loop>
+        <Loop type="3" index="2">
+            <Position>-1</Position>
+            <Color>0</Color>
+            <LpPos>-1</LpPos>
+            <LpEnable>0</LpEnable>
+            <LpLocked>0</LpLocked>
+        </Loop>
+        <Loop type="3" index="3">
+            <Position>-1</Position>
+            <Color>0</Color>
+            <LpPos>-1</LpPos>
+            <LpEnable>0</LpEnable>
+            <LpLocked>0</LpLocked>
+        </Loop>
+        <Loop type="3" index="4">
+            <Position>-1</Position>
+            <Color>0</Color>
+            <LpPos>-1</LpPos>
+            <LpEnable>0</LpEnable>
+            <LpLocked>0</LpLocked>
+        </Loop>
+        <Loop type="3" index="5">
+            <Position>-1</Position>
+            <Color>0</Color>
+            <LpPos>-1</LpPos>
+            <LpEnable>0</LpEnable>
+            <LpLocked>0</LpLocked>
+        </Loop>
+        <Loop type="3" index="6">
+            <Position>-1</Position>
+            <Color>0</Color>
+            <LpPos>-1</LpPos>
+            <LpEnable>0</LpEnable>
+            <LpLocked>0</LpLocked>
+        </Loop>
+        <Loop type="3" index="7">
+            <Position>-1</Position>
+            <Color>0</Color>
+            <LpPos>-1</LpPos>
+            <LpEnable>0</LpEnable>
+            <LpLocked>0</LpLocked>
+        </Loop>
+        <Loop type="3" index="8">
+            <Position>-1</Position>
+            <Color>0</Color>
+            <LpPos>-1</LpPos>
+            <LpEnable>0</LpEnable>
+            <LpLocked>0</LpLocked>
+        </Loop>
+    </Loops>
+    <Flips/>
+    <BeatGrid>
+        <BeatGridMarker>
+            <Position>0.000000</Position>
+            <BPM>126.000000</BPM>
+        </BeatGridMarker>
+    </BeatGrid>
+    <PercentPlayed>0.00</PercentPlayed>
+    <Track></Track>
+    <Plays></Plays>
+    <Deck></Deck>
+    <ReviewStartTime></ReviewStartTime>
+    <ReviewEndTime></ReviewEndTime>
+    <ReviewPlaytime></ReviewPlaytime>
+    <ReviewThreshold></ReviewThreshold>
+    <LastEdit></LastEdit>
+    <LastSubmit></LastSubmit>
+    <ApplicationVersion></ApplicationVersion>
+</SSLMetadata>

@@ -13,6 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import djsuite  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def no_bundled_tools(tmp_path_factory, monkeypatch):
+    """Most tests are about finding tools elsewhere: hide DJ Suite's own copies from them."""
+    monkeypatch.setattr(djsuite, "BUNDLE", tmp_path_factory.mktemp("empty-bundle"))
+
+
 def serve(answers):
     """A fake tool: GET path -> (code, body). Records every POST."""
     posts = []
@@ -70,7 +76,7 @@ def test_start_leaves_a_running_tool_alone(tmp_path, monkeypatch):
     spawned = []
     monkeypatch.setattr(djsuite, "spawn", lambda *a, **k: spawned.append(a))
     try:
-        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1])
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1], queset_port=free_port())
         assert s.start("fxbox")["state"] == "running"
         s.autostart()
         assert all("hub.py" not in " ".join(a[0]) for a in spawned)  # fxbox wasn't started again
@@ -87,7 +93,7 @@ def test_starts_a_stopped_tool_detached(tmp_path, monkeypatch):
     (fx / "fxbox.py").write_text("")
     spawned = []
     monkeypatch.setattr(djsuite, "spawn", lambda cmd, cwd, env=None: spawned.append((cmd, cwd)))
-    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
     s.settings["fxbox_dir"] = str(fx)
     t = s.start("fxbox")
     assert t["state"] == "starting"
@@ -99,7 +105,7 @@ def test_starts_a_stopped_tool_detached(tmp_path, monkeypatch):
 def test_another_program_on_the_port_is_left_alone(tmp_path):
     srv, posts = serve({})
     try:
-        s = djsuite.Suite(tmp_path / "s.json", segue_port=srv.server_address[1], fxbox_port=free_port())
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=srv.server_address[1], fxbox_port=free_port(), queset_port=free_port())
         t = s.start("segue")
         assert t["state"] == "blocked"
         assert posts == []
@@ -130,7 +136,7 @@ def test_finds_fxbox_in_onedrive_ai_projects(tmp_path, monkeypatch):
 
 
 def test_page_and_api_only_for_this_computer(tmp_path):
-    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
     srv = ThreadingHTTPServer(("127.0.0.1", 0), djsuite.make_handler(s))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -153,7 +159,7 @@ def test_page_and_api_only_for_this_computer(tmp_path):
 
 
 def test_pick_checks_what_was_picked(tmp_path, monkeypatch):
-    s = djsuite.Suite(tmp_path / "s.json")
+    s = djsuite.Suite(tmp_path / "s.json", queset_port=free_port())
     monkeypatch.setattr(djsuite, "ask_path", lambda what: str(tmp_path / "notes.txt"))
     assert not s.pick("queset")["ok"]
     exe = tmp_path / "QueSet.exe"
@@ -176,7 +182,7 @@ def test_a_tool_that_dies_at_start_says_where_to_look(tmp_path, monkeypatch):
             return 1
 
     monkeypatch.setattr(djsuite, "spawn", lambda *a, **k: Dead())
-    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
     s.settings["fxbox_dir"] = str(fx)
     s.start("fxbox")
     t = s.tool("fxbox")
@@ -190,7 +196,7 @@ def test_asks_who_only_once_per_newcomer(tmp_path, monkeypatch):
     real = djsuite.who
     monkeypatch.setattr(djsuite, "who", lambda port, timeout=0.8: calls.append(port) or real(port, timeout))
     try:
-        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1])
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1], queset_port=free_port())
         for _ in range(5):
             assert s.tool("fxbox")["state"] == "running"
         assert calls == [srv.server_address[1]]
@@ -228,7 +234,7 @@ def test_a_slow_tool_is_never_started_twice(tmp_path, monkeypatch):
     monkeypatch.setattr(djsuite, "spawn", lambda *a, **k: spawned.append(a))
     srv = slow_server(1.5)  # longer than the suite waits for an answer
     try:
-        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1])
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1], queset_port=free_port())
         s.settings["fxbox_dir"] = str(fx)
         assert s.tool("fxbox")["state"] == "starting"  # not "stopped": the page mustn't reload
         s.start("fxbox")
@@ -242,7 +248,7 @@ def test_a_slow_tool_is_never_started_twice(tmp_path, monkeypatch):
 def test_a_known_tool_that_is_slow_once_stays_running(tmp_path, monkeypatch):
     srv, _ = serve({"/api/whoami": (200, b'{"app": "fxbox"}')})
     try:
-        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1])
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1], queset_port=free_port())
         assert s.tool("fxbox")["state"] == "running"
         s.known.clear()  # as if the suite had to ask again, and fxbox was busy
         monkeypatch.setattr(djsuite, "who", lambda port, timeout=0.8: None)
@@ -265,7 +271,7 @@ def test_a_stranger_on_the_port_is_asked_again_later(tmp_path, monkeypatch):
     answers = {}
     srv, _ = serve(answers)
     try:
-        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1])
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=srv.server_address[1], queset_port=free_port())
         assert s.tool("fxbox")["state"] == "blocked"
         answers["/api/whoami"] = (200, b'{"app": "fxbox"}')  # fxbox took the port over between two looks
         assert s.tool("fxbox")["state"] == "blocked"  # not asked again straight away
@@ -321,7 +327,7 @@ def test_a_program_that_isnt_a_web_server_is_blocked_not_a_crash(tmp_path):
     try:
         port = ls.getsockname()[1]
         assert djsuite.who(port) == "other"
-        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=port)
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=port, queset_port=free_port())
         srv, base = suite_server(s)
         try:
             d = json.loads(urllib.request.urlopen(base + "/api/status", timeout=5).read())
@@ -358,7 +364,7 @@ def test_a_slow_first_start_is_never_started_twice(tmp_path, monkeypatch):
     fx = make_fxbox(tmp_path)
     spawned = []
     monkeypatch.setattr(djsuite, "spawn", lambda *a, **k: spawned.append(a) or Alive())
-    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
     s.settings["fxbox_dir"] = str(fx)
     s.start("fxbox")
     s.starting["fxbox"] -= 3600  # an hour later, still loading and not on its port yet
@@ -373,7 +379,7 @@ def test_a_tool_that_dies_after_the_grace_time_still_says_so(tmp_path, monkeypat
     fx = make_fxbox(tmp_path)
     proc = Alive()
     monkeypatch.setattr(djsuite, "spawn", lambda *a, **k: proc)
-    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
     s.settings["fxbox_dir"] = str(fx)
     s.start("fxbox")
     s.starting["fxbox"] -= 600
@@ -384,7 +390,7 @@ def test_a_tool_that_dies_after_the_grace_time_still_says_so(tmp_path, monkeypat
 
 
 def test_a_crash_inside_the_suite_is_an_answer_not_a_dead_window(tmp_path):
-    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
     srv, base = suite_server(s)
     real = s.status
     s.status = lambda **k: 1 / 0
@@ -402,7 +408,7 @@ def test_a_crash_inside_the_suite_is_an_answer_not_a_dead_window(tmp_path):
 @pytest.mark.parametrize("length", ["-5", "abc", "99999999"])
 def test_bad_lengths_are_refused_without_hanging(tmp_path, length):
     import http.client
-    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
     srv, _ = suite_server(s)
     try:
         c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=5)
@@ -418,7 +424,7 @@ def test_bad_lengths_are_refused_without_hanging(tmp_path, length):
 
 def test_one_connection_serves_many_polls(tmp_path):
     import http.client
-    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
     srv, _ = suite_server(s)
     try:
         c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=5)
@@ -436,7 +442,7 @@ def test_one_connection_serves_many_polls(tmp_path):
 
 
 def test_only_one_find_window_at_a_time(tmp_path, monkeypatch):
-    s = djsuite.Suite(tmp_path / "s.json")
+    s = djsuite.Suite(tmp_path / "s.json", queset_port=free_port())
     gate = threading.Event()
     monkeypatch.setattr(djsuite, "ask_path", lambda what: gate.wait(5) and "")
     t = threading.Thread(target=s.pick, args=("queset",))
@@ -451,7 +457,7 @@ def test_only_one_find_window_at_a_time(tmp_path, monkeypatch):
 
 def test_picking_the_folder_around_fxbox_is_fine(tmp_path, monkeypatch):
     fx = make_fxbox(tmp_path)
-    s = djsuite.Suite(tmp_path / "s.json")
+    s = djsuite.Suite(tmp_path / "s.json", queset_port=free_port())
     monkeypatch.setattr(djsuite, "ask_path", lambda what: str(tmp_path))
     r = s.pick("fxbox")
     assert r["ok"] and s.settings["fxbox_dir"] == str(fx)
@@ -460,7 +466,7 @@ def test_picking_the_folder_around_fxbox_is_fine(tmp_path, monkeypatch):
 def test_a_stopped_tool_doesnt_search_the_disk_every_poll(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(djsuite, "find_fxbox", lambda st: calls.append(1) or None)
-    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
     for _ in range(10):
         assert s.tool("fxbox")["state"] == "missing"
     assert len(calls) == 1
@@ -470,16 +476,16 @@ def test_looking_for_queset_never_holds_up_the_window(tmp_path, monkeypatch):
     import time as _t
     gate = threading.Event()
     monkeypatch.setattr(djsuite, "find_queset", lambda st: gate.wait(5) and None)
-    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
     t0 = _t.time()
     d = s.status(look_for_queset=True)
-    assert _t.time() - t0 < 2 and d["queset"]["looking"]
+    assert _t.time() - t0 < 2 and d["queset_window"]["looking"]
     assert "Still looking" in s.open_queset()["message"]
     gate.set()
 
 
 def test_a_settings_file_that_cant_be_written_is_reported(tmp_path, monkeypatch):
-    s = djsuite.Suite(tmp_path / "s.json")
+    s = djsuite.Suite(tmp_path / "s.json", queset_port=free_port())
 
     def locked(*a, **k):
         raise PermissionError(13, "locked by OneDrive")
@@ -488,7 +494,7 @@ def test_a_settings_file_that_cant_be_written_is_reported(tmp_path, monkeypatch)
 
 
 def test_sleeping_laptop_doesnt_close_the_suite(tmp_path):
-    s = djsuite.Suite(tmp_path / "s.json")
+    s = djsuite.Suite(tmp_path / "s.json", queset_port=free_port())
     now = 1_000_000.0
     s.last_ping = now - 3600  # the lid was closed for an hour
     assert not djsuite.window_gone(s, now, now - 3600)  # just woke up: give the window a chance
@@ -531,7 +537,7 @@ def test_something_else_grabbing_a_tools_port_between_looks_is_noticed(tmp_path,
     answers = {"/api/whoami": (200, b'{"app": "segue"}')}
     srv, _ = serve(answers)
     try:
-        s = djsuite.Suite(tmp_path / "s.json", segue_port=srv.server_address[1], fxbox_port=free_port())
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=srv.server_address[1], fxbox_port=free_port(), queset_port=free_port())
         assert s.tool("segue")["state"] == "running"
         answers["/api/whoami"] = (200, b'{"app": "something"}')  # Segue crashed, a stranger took the port
         s.known_at[srv.server_address[1]] -= djsuite.RECHECK_KNOWN + 1
@@ -539,3 +545,192 @@ def test_something_else_grabbing_a_tools_port_between_looks_is_noticed(tmp_path,
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+# ------------------------------------------------------------------ DJ Suite's own copies
+
+def _bundle(root: Path) -> Path:
+    (root / "segue" / "ai_dj").mkdir(parents=True)
+    for f in ("__init__.py", "app.py"):
+        (root / "segue" / "ai_dj" / f).write_text("")
+    (root / "fxbox").mkdir()
+    for f in ("hub.py", "fxbox.py"):
+        (root / "fxbox" / f).write_text("")
+    (root / "queset").mkdir()
+    for f in ("main.py", "run_queset.bat"):
+        (root / "queset" / f).write_text("")
+    return root
+
+
+def test_the_real_repo_carries_all_three_tools():
+    root = Path(djsuite.__file__).resolve().parent
+    assert djsuite.is_segue_dir(root / "segue")
+    assert djsuite.is_fxbox_dir(root / "fxbox")
+    assert (root / "queset" / "main.py").is_file() and (root / "queset" / "run_queset.bat").is_file()
+
+
+def test_bundled_copies_come_first(tmp_path, monkeypatch):
+    b = _bundle(tmp_path / "DJ Suite")
+    monkeypatch.setattr(djsuite, "BUNDLE", b)
+    other = tmp_path / "elsewhere" / "fxbox"
+    other.mkdir(parents=True)
+    (other / "hub.py").write_text("")
+    (other / "fxbox.py").write_text("")
+    st = {"fxbox_dir": str(other)}
+    assert djsuite.find_segue(st) == b / "segue"
+    assert djsuite.find_fxbox(st) == b / "fxbox"
+    assert djsuite.find_other_fxbox(st) == other
+    exe = b / "queset" / "dist" / "QueSet" / "QueSet.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    saved = tmp_path / "old" / "QueSet.exe"
+    saved.parent.mkdir()
+    saved.write_bytes(b"")
+    assert djsuite.find_queset({"queset_exe": str(saved)}) == exe
+    assert djsuite.queset_source() == b / "queset" / "run_queset.bat"
+
+
+def test_bundled_fxbox_takes_the_old_settings_once(tmp_path):
+    b = _bundle(tmp_path / "DJ Suite")
+    old = tmp_path / "AI PROJECTS" / "fxbox"
+    old.mkdir(parents=True)
+    for f in ("hub.py", "fxbox.py"):
+        (old / f).write_text("")
+    (old / "settings.json").write_text('{"bpm": 128}')
+    djsuite.bring_fxbox_settings(b / "fxbox", {"fxbox_dir": str(old)})
+    assert (b / "fxbox" / "settings.json").read_text() == '{"bpm": 128}'
+    assert (old / "settings.json").read_text() == '{"bpm": 128}'  # the old fxbox keeps its own
+    (old / "settings.json").write_text('{"bpm": 90}')
+    djsuite.bring_fxbox_settings(b / "fxbox", {"fxbox_dir": str(old)})
+    assert (b / "fxbox" / "settings.json").read_text() == '{"bpm": 128}'  # never overwritten
+
+
+def test_suite_starts_its_own_fxbox_and_segue(tmp_path, monkeypatch):
+    b = _bundle(tmp_path / "DJ Suite")
+    monkeypatch.setattr(djsuite, "BUNDLE", b)
+    spawned = []
+    monkeypatch.setattr(djsuite, "spawn", lambda cmd, cwd, env=None: spawned.append((cmd, cwd)) or _Alive())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+    s.start("fxbox")
+    s.start("segue")
+    assert [c for _, c in spawned] == [b / "fxbox", b / "segue"]
+    assert str(b / "fxbox" / "hub.py") in spawned[0][0]
+
+
+class _Alive:
+    returncode = None
+
+    def poll(self):
+        return None
+
+
+# ------------------------------------------------------------------ QueSet as a real tab
+
+def test_tells_queset_apart():
+    srv, _ = serve({"/api/whoami": (200, b'{"app": "queset"}')})
+    try:
+        assert djsuite.who(srv.server_address[1]) == "queset"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_cues_tab_shows_a_running_queset(tmp_path):
+    srv, posts = serve({"/api/whoami": (200, b'{"app": "queset"}')})
+    try:
+        port = srv.server_address[1]
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=port)
+        q = s.status()["queset"]
+        assert q["state"] == "running" and q["url"] == f"http://127.0.0.1:{port}/?embed=1"
+        assert s.start("queset")["state"] == "running" and posts == []  # a running QueSet is left alone
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def _queset_code(b: Path) -> None:
+    (b / "queset" / "queset").mkdir(parents=True, exist_ok=True)
+    (b / "queset" / "queset" / "web.py").write_text("")
+
+
+def test_how_queset_page_starts(tmp_path, monkeypatch):
+    b = _bundle(tmp_path / "DJ Suite")
+    monkeypatch.setattr(djsuite, "BUNDLE", b)
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    assert djsuite.queset_page_cmd() is None  # a QueSet from before its page existed: only its window
+    _queset_code(b)
+    monkeypatch.setattr(djsuite, "_has_queset_parts", lambda: True)
+    cmd, cwd, kind = djsuite.queset_page_cmd()
+    assert kind == "python" and cwd == b / "queset" and cmd[1:3] == ["main.py", "--web"]
+    assert "--no-browser" in cmd and str(djsuite.QUESET_PORT) in cmd
+    venv = tmp_path / "local" / "QueSet" / "venv" / "Scripts"
+    venv.mkdir(parents=True)
+    (venv / "pythonw.exe").write_bytes(b"")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    assert djsuite.queset_page_cmd()[0][0] == str(venv / "pythonw.exe")  # QueSet's own Python first
+    exe = b / "queset" / "dist" / "QueSet" / "QueSet.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    cmd, cwd, kind = djsuite.queset_page_cmd()
+    assert kind == "exe" and cmd[:2] == [str(exe), "--web"]  # the built QueSet.exe before anything
+
+
+def test_queset_first_run_setup_shows_and_keeps_starting(tmp_path, monkeypatch):
+    b = _bundle(tmp_path / "DJ Suite")
+    _queset_code(b)
+    monkeypatch.setattr(djsuite, "BUNDLE", b)
+    monkeypatch.setattr(djsuite, "queset_page_cmd", lambda: (["cmd.exe", "/c", "run_queset.bat", "--web"],
+                                                             b / "queset", "setup"))
+    spawned = []
+
+    class Done:
+        """The first-run launcher: busy setting up for minutes, then it starts QueSet and closes."""
+        returncode = None
+
+        def poll(self):
+            return self.returncode
+
+    monkeypatch.setattr(djsuite, "spawn", lambda cmd, cwd, env=None, console=False:
+                        spawned.append(console) or Done())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+    s.start("queset")
+    assert spawned == [True]  # the setup runs where Max can see it
+    assert s.tool("queset")["state"] == "starting"
+    s.starting["queset"] -= 600  # a long setup: the launcher finishes minutes after it started
+    s.procs["queset"].returncode = 0
+    t = s.tool("queset")
+    assert t["state"] == "starting" and not s.note.get("queset")  # QueSet is on its way, not "closed"
+    assert s.start("queset")["state"] == "starting" and spawned == [True]  # never a second copy
+
+
+def test_queset_crash_says_where_to_look(tmp_path, monkeypatch):
+    b = _bundle(tmp_path / "DJ Suite")
+    _queset_code(b)
+    monkeypatch.setattr(djsuite, "BUNDLE", b)
+    monkeypatch.setattr(djsuite, "_has_queset_parts", lambda: True)
+
+    class Crashed:
+        returncode = 1
+
+        def poll(self):
+            return 1
+
+    monkeypatch.setattr(djsuite, "spawn", lambda cmd, cwd, env=None, console=False: Crashed())
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+    t = s.start("queset")
+    assert t["state"] == "stopped" and "QueSet closed right after starting" in t["note"]
+
+
+def test_autostart_leaves_queset_for_the_cues_tab(tmp_path, monkeypatch):
+    started = []
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+    monkeypatch.setattr(s, "start", lambda name: started.append(name))
+    s.autostart()
+    assert "queset" not in started  # QueSet starts when the Cues tab is opened, not with every suite start
+
+
+def test_the_cues_tab_is_a_page_like_the_others():
+    page = (Path(djsuite.__file__).resolve().parent / "shell.html").read_text(encoding="utf-8")
+    assert 'id="queset-frame"' in page and 'id="queset-start"' in page
+    assert "fromQs" in page  # Ctrl+1..4 inside QueSet's page switch tabs
+    assert "never stops it" in page.lower() or "never stop" in page.lower()

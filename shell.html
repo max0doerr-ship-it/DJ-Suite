@@ -82,6 +82,19 @@
   .warnbar b { color: #FFF1B8; }
   .warnbar .ico { width: 16px; height: 16px; flex: none; color: var(--warn); }
 
+  /* ---- a new DJ Suite: a quiet strip under the bar, hidden while Serato is open */
+  .updbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 16px; font-size: 12px; color: var(--text-2);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--live) 14%, var(--panel)), var(--panel)); border-bottom: 1px solid var(--line-2); }
+  .updbar[hidden] { display: none; }
+  .updbar b { color: var(--text); }
+  .updbar .ico { width: 15px; height: 15px; flex: none; color: var(--live); }
+  .updbar .grow { flex: 1; min-width: 0; }
+  .updbar a { color: var(--text-2); }
+  .updbar .btn { padding: 5px 12px; font-size: 12px; border-radius: 8px; }
+  .updbar .btn.main { background: var(--live); }
+  .updbar .bar { width: 120px; height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; flex: none; }
+  .updbar .bar i { display: block; height: 100%; width: 0; background: var(--live); transition: width .3s; }
+
   /* ---- the tools */
   .stage { position: relative; flex: 1; min-height: 0; }
   .view { position: absolute; inset: 0; display: none; }
@@ -167,6 +180,7 @@
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></g></symbol>
   <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></g></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></g></symbol>
   <symbol id="i-plug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></g></symbol>
 </svg>
 <div class="top">
@@ -185,6 +199,13 @@
   <div class="chip" id="serato-chip" title="Serato DJ Pro"><svg class="ico"><use href="#i-deck"/></svg><span class="dot" id="serato-dot"></span><span id="serato-text">Serato</span></div>
 </div>
 <div class="warnbar" id="warn" role="status" hidden><svg class="ico"><use href="#i-warn"/></svg><span id="warn-text"></span></div>
+<div class="updbar" id="upd" role="status" hidden><svg class="ico"><use href="#i-down"/></svg>
+  <span class="grow" id="upd-text"></span>
+  <span class="bar" id="upd-bar" hidden><i></i></span>
+  <a id="upd-page" href="#" target="_blank" rel="noopener" hidden>What's new</a>
+  <button class="btn main" id="upd-go" hidden></button>
+  <button class="btn" id="upd-later" title="Hide until the next version">Later</button>
+</div>
 
 <div class="stage">
   <div class="view" data-view="segue" role="tabpanel">
@@ -214,42 +235,50 @@
     </div></div>
   </div>
   <div class="view" data-view="cues" role="tabpanel">
-    <div class="cover"><div class="card">
+    <iframe id="queset-frame" title="QueSet"></iframe>
+    <div class="cover" id="queset-cover"><div class="card">
       <div class="head"><span class="logo"><svg class="ico"><use href="#i-cues"/></svg></span><div><h2>QueSet</h2><div class="sub">Phrase hotcues for Serato</div></div><span class="badge" id="queset-badge"></span></div>
-      <p>Finds the phrases in your tracks and writes named, colored hotcues for Serato. It opens in its own window for now; it becomes a proper tab here later.</p>
-      <div class="row"><button class="btn main" id="queset-open"><svg class="ico"><use href="#i-open"/></svg><span class="label">Open QueSet</span></button><button class="btn" id="queset-pick"><svg class="ico"><use href="#i-folder"/></svg>Find QueSet</button></div>
-      <div class="path" id="queset-path"></div>
+      <p id="queset-p">Checking…</p>
+      <div class="row">
+        <button class="btn main" id="queset-start"><span class="spin" hidden></span><svg class="ico"><use href="#i-play"/></svg><span class="label">Start QueSet</span></button>
+        <button class="btn" id="queset-open" title="QueSet's own window: watched folders, Compare with my cues, updates"><svg class="ico"><use href="#i-open"/></svg><span class="label">Open in its own window</span></button>
+        <button class="btn" id="queset-pick" hidden><svg class="ico"><use href="#i-folder"/></svg>Find QueSet.exe</button>
+      </div>
       <ul class="tips">
         <li>Cues are written into the files. If Serato is open, QueSet waits and writes them as soon as Serato closes.</li>
-        <li>Opening QueSet never touches fxbox or Segue.</li>
+        <li>QueSet runs on its own: closing this window or another tool never touches it, and it never touches fxbox or Segue.</li>
       </ul>
+      <div class="hint" id="queset-hint"></div>
       <div class="note" id="queset-note"></div>
     </div></div>
   </div>
 </div>
 
 <div class="offline" id="offline" hidden><div class="card" role="alert">
-  <div class="head"><span class="logo"><svg class="ico"><use href="#i-plug"/></svg></span><div><h2>DJ Suite stopped</h2><div class="sub">Your tools are still running</div></div></div>
-  <p>fxbox and Segue keep running on their own; nothing you're playing is affected. Double-click <b>DJ Suite</b> to open it again. This window reconnects by itself when it's back.</p>
+  <div class="head"><span class="logo"><svg class="ico"><use href="#i-plug"/></svg></span><div><h2 id="off-h">DJ Suite stopped</h2><div class="sub" id="off-sub">Your tools are still running</div></div></div>
+  <p id="off-p">fxbox and Segue keep running on their own; nothing you're playing is affected. Double-click <b>DJ Suite</b> to open it again. This window reconnects by itself when it's back.</p>
 </div></div>
 
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
 const TABS = ["live", "sets", "fx", "cues"];
-const NAMES = { segue: "Segue", fxbox: "fxbox" };
+const NAMES = { segue: "Segue", fxbox: "fxbox", queset: "QueSet" };
+const TOOLS = ["segue", "fxbox", "queset"];
 // Lighter on the computer: a tab you haven't looked at for a few minutes lets go of its page
-// (Segue and fxbox keep running; only the hidden page stops redrawing and asking for updates).
+// (the tools keep running, QueSet with its track list; only the hidden page stops redrawing and asking for updates).
 // It comes back in well under a second when you open the tab again.
 const UNLOAD_AFTER = 3 * 60 * 1000;
 const POLL_SHOWN = 2500, POLL_HIDDEN = 10000, POLL_OFFLINE = 4000;
 
 let tab = TABS.includes(localStorage.getItem("suite-tab")) ? localStorage.getItem("suite-tab") : "live";
 let st = null;
-const loaded = { segue: "", fxbox: "" };  // the URL each frame has loaded, once its tool answered
-const hiddenSince = { segue: 0, fxbox: 0 };
-const shownNote = { segue: "", fxbox: "" };
+const loaded = { segue: "", fxbox: "", queset: "" };  // the URL each frame has loaded, once its tool answered
+const hiddenSince = { segue: 0, fxbox: 0, queset: 0 };
+const shownNote = { segue: "", fxbox: "", queset: "" };
 const viewOf = t => t === "live" || t === "sets" ? "segue" : t;
+const toolOf = view => view === "fx" ? "fxbox" : view === "cues" ? "queset" : view;
+let quesetAsked = false;  // QueSet starts the first time the Cues tab is opened (it isn't needed mid-gig)
 
 // Only touch the page when something changed: a status arrives every few seconds and is
 // nearly always the same, so this keeps the window from re-laying itself out for nothing.
@@ -287,13 +316,13 @@ function show(t, fromSegue) {
   });
   const view = viewOf(t);
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.dataset.view === view));
-  const shownTool = view === "fx" ? "fxbox" : view;
-  for (const k of ["segue", "fxbox"]) hiddenSince[k] = k === shownTool ? 0 : (hiddenSince[k] || Date.now());
-  if (st) { paintTool("segue", st.segue); paintTool("fxbox", st.fxbox); }
+  const shownTool = toolOf(view);
+  for (const k of TOOLS) hiddenSince[k] = k === shownTool ? 0 : (hiddenSince[k] || Date.now());
+  if (st) for (const k of TOOLS) paintTool(k, st[k]);
   moveInk();
   // Live and Sets are both Segue: tell it which one to show
   if (view === "segue" && !fromSegue) tellSegue(t);
-  if (t === "cues" && st && !st.queset.path) poll();  // look for QueSet now, not in a few seconds
+  if (t === "cues") startQueset();
 }
 function tellSegue(mode) {
   const f = $("#segue-frame");
@@ -304,8 +333,9 @@ window.addEventListener("message", e => {
   if (!e.data || typeof e.data !== "object" || !e.origin) return;
   const fromSegue = e.origin === originOf("segue") && e.source === $("#segue-frame").contentWindow;
   const fromFx = e.origin === originOf("fxbox") && e.source === $("#fxbox-frame").contentWindow;
-  // Ctrl+1..4 pressed inside Segue or fxbox: both pass the key up the same way
-  if (e.data.segue === "key" && (fromSegue || fromFx)) return show(TABS[e.data.n - 1] || tab);
+  const fromQs = e.origin === originOf("queset") && e.source === $("#queset-frame").contentWindow;
+  // Ctrl+1..4 pressed inside Segue, fxbox or QueSet: they all pass the key up the same way
+  if (e.data.segue === "key" && (fromSegue || fromFx || fromQs)) return show(TABS[e.data.n - 1] || tab);
   if (!fromSegue) return;
   const m = e.data.segue === "mode" ? e.data.mode : "";
   if (m === "sets" && tab !== "sets") show("sets", true);
@@ -331,6 +361,8 @@ const WORDS = {
   starting: n => `Starting ${n}…`,
   missing: n => n === "Segue"
     ? "Segue isn't installed on this computer yet. Double-click Segue-Setup on your Desktop to install it, then press Start. If it's installed somewhere else, point to its folder."
+    : n === "QueSet"
+    ? "DJ Suite's queset folder is missing, so QueSet can't show here. You can still open a QueSet.exe in its own window."
     : `${n} wasn't found on this computer. Point to its folder and the suite remembers it.`,
   blocked: (n, by) => `Another program is using ${n}'s spot on this computer${by && by !== "other" ? ` (${by === "segue" ? "an older Segue" : by})` : ""}. Close it, then press Start.`,
 };
@@ -340,6 +372,7 @@ function hintFor(name, t) {
   const s = t.starting_for || 0;
   if (name === "segue" && s >= 20) return `${s} s. Segue reads your whole Serato library before it opens; a big library can take a minute or two.`;
   if (name === "fxbox" && s >= 20) return `${s} s. The first start after a reboot loads the audio libraries and can take a while.`;
+  if (name === "queset" && s >= 8) return `${s} s. The very first start sets QueSet up in a window of its own, which takes a minute or two.`;
   return s >= 5 ? `${s} s` : "";
 }
 function paintTool(name, t) {
@@ -369,7 +402,7 @@ function paintTool(name, t) {
   setFlag(btn, "disabled", starting || t.state === "missing");
   setFlag(btn.querySelector(".spin"), "hidden", !starting);
   setText(btn.querySelector(".label"), starting ? "Starting…" : `Start ${NAMES[name]}`);
-  setFlag($(`#${name}-pick`), "hidden", t.state !== "missing");
+  if (name !== "queset") setFlag($(`#${name}-pick`), "hidden", t.state !== "missing");
   setText($(`#${name}-hint`), hintFor(name, t));
   // the suite's own note about this tool: shown while it lasts, cleared once it's gone
   // (a message from Find… stays: it isn't the suite's note)
@@ -386,15 +419,11 @@ function unload(name, frame) {
 function paint(s) {
   st = s;
   setText($("#ver"), s.version ? "v" + s.version : "");
-  paintTool("segue", s.segue);
-  paintTool("fxbox", s.fxbox);
-  const q = s.queset;
-  const qState = q.running ? "running" : q.path ? "" : q.looking ? "starting" : "missing";
-  document.querySelectorAll('[data-dot="queset"]').forEach(d => setClass(d, "dot " + qState));
-  setText($("#queset-badge"), q.running ? "Open" : q.path ? "Ready" : q.looking ? "Looking…" : "Not found");
-  setClass($("#queset-badge"), "badge " + (q.running ? "running" : q.path ? "ready" : q.looking ? "starting" : "missing"));
-  setText($("#queset-path"), q.path || (q.looking ? "Looking for QueSet.exe…" : "QueSet.exe not found yet"));
-  setText($("#queset-open .label"), q.running ? "Show QueSet" : "Open QueSet");
+  for (const k of TOOLS) paintTool(k, s[k]);
+  // QueSet's own window, for what its page doesn't do (watched folders, Compare with my cues)
+  const q = s.queset_window;
+  setFlag($("#queset-pick"), "hidden", !!q.path || q.looking);
+  setText($("#queset-open .label"), q.running ? "Show its own window" : "Open in its own window");
   setClass($("#serato-dot"), "dot " + (s.serato ? "running" : ""));
   setText($("#serato-text"), s.serato ? "Serato open" : "Serato closed");
   setClass($("#serato-chip"), "chip" + (s.serato ? " on" : ""));
@@ -406,6 +435,52 @@ function paint(s) {
     ? "<b>fxbox is starting while Serato is open.</b>&nbsp;Serato only sees fxbox's MIDI port if fxbox was running first: restart Serato once fxbox is up."
     : "<b>fxbox isn't running.</b>&nbsp;Serato only sees fxbox's MIDI port if fxbox starts first. Start fxbox, then restart Serato.";
 }
+// ---- updates: Max decides when; the suite installs only while no tool is running
+let firstVersion = "", updating = false;
+function paintUpdate(s) {
+  const u = s.update || {}, bar = $("#upd"), go = $("#upd-go");
+  let later = "";
+  try { later = localStorage.getItem("suite-update-later") || ""; } catch (e) { /* fine */ }
+  const busy = ["downloading", "installing"].includes(u.state);
+  const show = !s.serato && u.latest && (busy || (["available", "ready", "failed"].includes(u.state) && later !== u.latest));
+  setFlag(bar, "hidden", !show);
+  if (!show) return;
+  let text = "", btn = "", canGo = true;
+  const v = `<b>DJ Suite ${esc(u.latest)}</b>`;
+  if (u.state === "available") { text = `${v} is out.`; btn = "Update"; }
+  else if (u.state === "downloading") { text = `Downloading ${v}… ${u.progress || 0}%`; }
+  else if (u.state === "failed") { text = esc(u.message || "The update didn't download."); btn = "Try again"; }
+  else if (u.state === "installing") { text = `Installing ${v}. DJ Suite opens again by itself.`; }
+  else if (u.state === "ready" && u.blocked) {
+    text = `${v} is downloaded. ${esc(u.blocked)} DJ Suite never closes your tools, so it installs once they're closed, or the next time you open DJ Suite with nothing running (after a restart, say).`;
+    btn = "Install now"; canGo = false;
+  } else if (u.state === "ready") { text = `${v} is downloaded and ready. Installing takes about a minute; DJ Suite opens again by itself.`; btn = "Install now"; }
+  if ($("#upd-text").innerHTML !== text) $("#upd-text").innerHTML = text;
+  setFlag($("#upd-bar"), "hidden", u.state !== "downloading");
+  $("#upd-bar i").style.width = (u.progress || 0) + "%";
+  setFlag($("#upd-page"), "hidden", !u.page);
+  if (u.page && $("#upd-page").href !== u.page) $("#upd-page").href = u.page;
+  setFlag(go, "hidden", !btn);
+  setText(go, btn);
+  setFlag(go, "disabled", !canGo);
+  go.title = canGo ? "" : "Close fxbox, Segue and QueSet first (and Serato)";
+  setFlag($("#upd-later"), "hidden", busy);
+}
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+$("#upd-go").onclick = async () => {
+  const go = $("#upd-go"), u = (st && st.update) || {};
+  go.disabled = true;
+  const r = await post(u.state === "ready" ? "/api/update/install" : "/api/update/download", {});
+  if (r.ok && u.state === "ready") updating = true;
+  if (!r.ok && r.message) { $("#upd-text").textContent = r.message; }
+  if (r.update && st) { st.update = r.update; paintUpdate(st); }
+  go.disabled = false;
+};
+$("#upd-later").onclick = () => {
+  try { localStorage.setItem("suite-update-later", (st && st.update && st.update.latest) || ""); } catch (e) { /* fine */ }
+  setFlag($("#upd"), "hidden", true);
+};
+
 let pollTimer, misses = 0, inFlight = false;
 async function poll() {
   clearTimeout(pollTimer);
@@ -417,12 +492,25 @@ async function poll() {
     const r = await fetch("/api/status" + (tab === "cues" ? "?cues=1" : ""), { signal: ctl.signal, cache: "no-store" });
     clearTimeout(timer);
     if (!r.ok) throw new Error(r.status);
-    paint(await r.json());
+    const s = await r.json();
+    // The suite came back as a new version (it updated): load its new page
+    if (firstVersion && s.version && s.version !== firstVersion) return location.reload();
+    firstVersion = firstVersion || s.version || "";
+    paint(s);
+    paintUpdate(s);
+    updating = updating && s.update && s.update.state === "installing";
+    if (tab === "cues") startQueset();
     misses = 0;
     setFlag($("#offline"), "hidden", true);
   } catch (e) {
     // Two misses in a row: the suite's own server is gone (the tools aren't)
-    if (++misses >= 2) { setFlag($("#offline"), "hidden", false); setText($("#serato-text"), "Suite stopped"); next = POLL_OFFLINE; }
+    if (++misses >= 2) {
+      if (updating) {  // closed on purpose, to update: no tool was running
+        setText($("#off-h"), "Updating DJ Suite"); setText($("#off-sub"), "Back in about a minute");
+        setText($("#off-p"), "No tool was running, so nothing you play is affected. This window reconnects by itself when the new version is up.");
+      }
+      setFlag($("#offline"), "hidden", false); setText($("#serato-text"), "Suite stopped"); next = POLL_OFFLINE;
+    }
     else next = 800;
   } finally {
     inFlight = false;
@@ -432,13 +520,21 @@ async function poll() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
 
 // ---- buttons
-for (const name of ["segue", "fxbox"]) {
+async function startQueset() {
+  // the first look at the Cues tab starts QueSet's page, if it isn't running (it never stops it)
+  if (quesetAsked || !st || st.queset.state !== "stopped") return;
+  quesetAsked = true;
+  const r = await post("/api/start", { tool: "queset" });
+  if (r && r.state) paintTool("queset", r);
+}
+for (const name of TOOLS) {
   $(`#${name}-start`).onclick = async () => {
     const btn = $(`#${name}-start`);
     btn.disabled = true; $(`#${name}-note`).textContent = "";
     const r = await post("/api/start", { tool: name });
     if (r && r.state) paintTool(name, r); else { btn.disabled = false; say(`#${name}-note`, r); }
   };
+  if (name === "queset") continue;
   $(`#${name}-pick`).onclick = async () => {
     const b = $(`#${name}-pick`); b.disabled = true;
     say(`#${name}-note`, await post("/api/pick", { tool: name }));

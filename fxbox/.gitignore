@@ -1,0 +1,10 @@
+# personal / generated files: never pushed, never overwritten by Update
+settings.json
+settings.json.tmp
+fxbox.log
+*.wav
+__pycache__/
+*.lnk
+update_rollback.txt
+update_note.txt
+!samples/*.wav

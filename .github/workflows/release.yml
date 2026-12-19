@@ -1,0 +1,81 @@
+name: Release
+
+# Publishes DJ Suite whenever main has a version (VERSION in djsuite.py) that hasn't been released
+# yet: the suite, Segue, fxbox and QueSet (with QueSet.exe built) as a one-click setup
+# (DJ-Suite-Setup.exe, which DJ Suite's Update button also installs) and as a zip.
+# The tools inside it never update themselves from their old repos; DJ Suite updates them together.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Is this version already released?
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="v$(python -c 'import re; print(re.search(r"^VERSION = \"([^\"]+)\"", open("djsuite.py").read(), re.M).group(1))')"
+          echo "tag=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "$v" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"; echo "$v is already released"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"; echo "Releasing $v"
+          fi
+      - name: Test every part
+        if: steps.version.outputs.new == 'true'
+        shell: bash
+        run: |
+          python -m pip install pytest pyinstaller soundfile -r queset/requirements.txt -r fxbox/requirements.txt
+          python -m pytest -q tests
+          (cd segue && python -m unittest discover -s tests -t .)
+          (cd fxbox && python tests.py)
+          (cd queset && python -m pytest -q tests)
+      - name: Build QueSet.exe
+        if: steps.version.outputs.new == 'true'
+        working-directory: queset
+        shell: bash
+        run: |
+          echo "BUILD = ${GITHUB_RUN_NUMBER}" > queset/_build.py
+          pyinstaller --noconfirm --clean --windowed --name QueSet --icon assets/icon.ico --add-data "assets;assets" --collect-submodules av --collect-binaries av --collect-all tkinterdnd2 main.py
+      - name: Put DJ Suite together
+        if: steps.version.outputs.new == 'true'
+        shell: pwsh
+        run: |
+          git archive --format=zip --prefix="DJ Suite/" -o base.zip HEAD
+          Expand-Archive base.zip -DestinationPath out
+          Remove-Item -Recurse -Force "out/DJ Suite/.github"
+          New-Item -ItemType Directory -Force "out/DJ Suite/queset/dist" | Out-Null
+          Copy-Item -Recurse queset/dist/QueSet "out/DJ Suite/queset/dist/QueSet"
+          Compress-Archive -Path "out/DJ Suite" -DestinationPath DJ-Suite-windows.zip
+      - name: Build the one-click setup (DJ-Suite-Setup.exe, the same DJ Suite folder)
+        if: steps.version.outputs.new == 'true'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $v = "${{ steps.version.outputs.tag }}".TrimStart("v")
+          & $iscc "/DAppVersion=$v" "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Publish release
+        if: steps.version.outputs.new == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ steps.version.outputs.tag }}"
+          gh release create "$tag" dist/DJ-Suite-Setup.exe DJ-Suite-windows.zip --target "$GITHUB_SHA" --title "DJ Suite $tag" \
+            --notes "DJ Suite $tag: Segue, fxbox and QueSet in one app. Download DJ-Suite-Setup.exe and double-click it: it installs DJ Suite for you (no admin password) and puts it in the Start menu and on the Desktop. Already have DJ Suite 0.4 or newer? It offers this update by itself. The zip is the same DJ Suite folder, for running without installing. See README.md for what's inside."

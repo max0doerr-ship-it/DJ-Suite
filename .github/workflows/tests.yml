@@ -1,13 +1,15 @@
 name: Tests
 
+# Every part of DJ Suite, on Windows (what Max runs) and Linux.
 on:
   push:
     branches: [main]
   pull_request:
 
 jobs:
-  test:
+  suite:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
@@ -18,3 +20,83 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install pytest
       - run: python -m pytest -q tests
+
+  segue:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: segue
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests -t . -v
+
+  fxbox:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: fxbox
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: runner.os == 'Windows'
+        run: python -m pip install -r requirements.txt
+      - if: runner.os == 'Linux'  # python-rtmidi needs ALSA headers on Linux; the tests don't need it
+        run: |
+          sudo apt-get install -y -q libportaudio2
+          python -m pip install numpy scipy sounddevice mido aalink
+      - run: python tests.py
+
+  queset:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: queset
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt pytest soundfile
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -q xvfb
+          xvfb-run -a python -m pytest -q -rs tests
+      - if: runner.os == 'Windows'
+        run: python -m pytest -q -rs tests
+
+  # The one-click setup, for real on Windows: installs, runs, refuses to touch a running tool,
+  # updates in place keeping the tools' settings, and uninstalls.
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the setup (without QueSet.exe, which only the release builds)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc /DAppVersion=0.0.1 "/DStage=$PWD" installer\dj-suite.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Install, run, refuse while a tool runs, update in place, uninstall
+        shell: pwsh
+        run: installer\test-installer.ps1 -Setup dist\DJ-Suite-Setup.exe

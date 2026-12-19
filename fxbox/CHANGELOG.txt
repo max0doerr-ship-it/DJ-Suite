@@ -1,0 +1,949 @@
+FXBOX CHANGELOG
+===============
+Newest changes at the top.
+
+
+VERSION 4.33  (17 Dec 2026)  -  Lighter on the laptop
+-----------------------------------------------------
+  - The page asked fxbox for news 7 times a second. Now it asks once and
+    fxbox answers as soon as something changes (a pad, a knob, the next
+    beat), or after a second. Pad hits show up sooner, and the window
+    does far less work.
+  - The LIVE dot breathes a few times when fxbox goes live, then glows
+    still. Breathing for the whole gig kept the window redrawing 60
+    times a second. With the FX tab open the window now uses about a
+    seventh of the CPU it did.
+  - Nothing about the pads, the drums or the MIDI to Serato changed.
+
+VERSION 4.32  (17 Dec 2026)  -  The DJ Suite look
+-------------------------------------------------
+  - fxbox uses the same colors, text and corners as the DJ Suite, Segue and
+    QueSet, so they read as one app. Orange is fxbox's own color, like its
+    FX tab in the suite. Nothing about how it works changed.
+
+
+VERSION 4.31  (17 Dec 2026)  -  Harder to break, lighter on the laptop
+----------------------------------------------------------------------
+  - Fixed: unplugging the LPD8 (or a loose USB cable) while holding a
+    drum pad left that roll going until PANIC. Now its pads let go.
+  - Fixed: a very quick tap on the on-screen pad (or the phone page)
+    could leave the pad stuck on, because the "let go" overtook the
+    "press" on the way to fxbox. Messages are numbered now.
+  - Fixed: a broken settings.json (a wrong value in it) stopped fxbox
+    from starting at all. Now just that value goes back to its default.
+  - Fixed: settings the page can't use (an empty LPD8 name, which grabbed
+    every MIDI device, or numbers out of range) are ignored, never saved.
+  - Fixed: the LPD8 could be opened twice at the same moment, which made
+    every pad hit count twice.
+  - Fixed: if fxbox's inner timing loop ever stopped, the pads stayed dead
+    with nothing on screen. Now it can't stop that way, and if it does
+    the watchdog starts it again by itself.
+  - Safer: another web site open in Edge or Chrome can no longer stop
+    fxbox or press its pads. Only fxbox's own pages, the DJ Suite and the
+    phone page can.
+  - Safer on Windows: a second copy of fxbox can't take over the same
+    port any more (the two used to answer each other at random).
+  - Lighter: while drums roll, fxbox wakes up only just before each hit
+    instead of 500 times a second: about half the CPU, and hits land
+    closer to the beat (about 0.4 ms instead of 1 ms on average).
+  - Lighter: the fxbox page no longer redraws itself all the time: about
+    a third less work for the browser while it's open.
+  - Looks: K8 shows "±0" (was a cut-off "original"); in a narrower window
+    the status chips move to their own row so LIVE stays top right, and
+    the test pads no longer grow into huge squares.
+  - RATE knob help text now says what it does since 4.28 (locked steps
+    x1/4 to x4).
+
+VERSION 4.30  (17 Dec 2026)  -  Lighter inside the DJ Suite
+-----------------------------------------------------------
+  - In the DJ Suite, fxbox's page checks in every 2 seconds instead of
+    7 times a second while you're on another tab (the same as when the
+    fxbox window is minimised), so it uses less of the computer.
+  - Ctrl+1 to Ctrl+4 switch the suite's tabs while you're in the FX tab.
+
+VERSION 4.29  (17 Dec 2026)  -  Segue can't switch fxbox off any more
+---------------------------------------------------------------------
+  - Fixed: opening Segue, or closing Serato while Segue was set to
+    follow it, could stop fxbox in the middle of a set. Both apps used
+    the same spot on your computer (port 8765), and Segue's "close the
+    old copy" message reached fxbox instead. Now only fxbox's own Quit
+    button can stop fxbox. (Segue 1.6 also moves to its own port.)
+  - fxbox can show as the FX tab of the new DJ Suite window. It keeps
+    running on its own behind it, so closing the suite never stops it.
+
+VERSION 4.28  (7 Dec 2026)  -  RATE moves in locked steps
+---------------------------------------------------------
+  - The snare and kick RATE knobs no longer glide. They click between
+    locked speeds that always stay on the beat: x1/4, x1/2, x1 (the
+    pad's own speed), x2 and x4. On a 1/8 pad that's 1/2, 1/4, 1/8,
+    1/16 and 1/32 notes. Turn about a fifth of the way per step.
+  - Still relative: only the direction you turn from where the knob
+    sat counts, and a new pad press starts at its own speed again.
+  - Rolls stay between half notes and 1/64 notes, however far you turn.
+  - Fixed: pad 4 (KICK 1/32) could flam on its very first hit, because
+    of the short wait that keeps PANIC (pads 4 + 8) from firing a hit.
+
+VERSION 4.27  (7 Dec 2026)  -  Update reopens fxbox for you
+-----------------------------------------------------------
+  - After Update, the fxbox window now reloads by itself on the new
+    version. No more holding Quit and reopening it from the desktop
+    icon to see what's new. If an update is rolled back, it stays as is.
+
+VERSION 4.26  (7 Dec 2026)  -  Drums start on time, Quit closes the window
+--------------------------------------------------------------------------
+  - Fixed: rolls sounded like they start late, even with Link on.
+      - Serato plays a Sampler hit a moment (one audio buffer) after it
+        gets the note, so every hit landed a little behind the music.
+        With Link, fxbox now sends each hit 20 ms early to make up for it.
+      - A pad pressed a bit after the beat used to fire its first hit
+        right away, up to 110 ms late on a 1/4 roll. Now a press more
+        than 60 ms late waits for the next beat instead, so the roll
+        starts on the beat.
+    Still a touch early or late on your setup? Drag the Nudge slider
+    under Tempo (earlier = left) until the kick sits with the track.
+  - Holding Quit now closes the fxbox window too, instead of leaving an
+    empty "fxbox is closed" page open. Only fxbox's own window closes,
+    never a normal Edge or Chrome window.
+
+VERSION 4.25  (7 Dec 2026)  -  Drums land on time
+--------------------------------------------------
+  - Fixed: drum hits could land up to 15 ms late. Windows only wakes
+    programs every 15.6 ms unless asked; fxbox now asks for 1 ms timing
+    (like DJ and audio apps do), so rolls are tight.
+  - When fxbox isn't linked to Serato it now says so plainly at the top:
+    the drums then follow the typed BPM and can't know where Serato's
+    beat is, so they drift off. Link fixes it (see below), or TAP on
+    the beat a few times.
+  - The log notes when Link connects or drops, so timing problems can be
+    traced.
+  - Fixed: after an Update that couldn't go through, fxbox didn't always
+    start again by itself.
+  - Fixed: the knobs could mess with the pads. An LPD8 knob that flickers
+    by a step (a hand resting on it) counted as a turn, so:
+      - a resting VOLUME knob kept a let-go drum rolling on and on,
+      - a brushed RATE knob took over the roll's speed and kept it
+        gliding off the beat.
+    Small flickers are ignored now; only a real turn counts.
+  - Fixed: drums sounding like they play twice on the 1/4 and 1/8 pads.
+    After turning RATE, the roll snaps back onto the beat; that snap
+    could fire a hit right on top of the last one (a flam). It now waits
+    for the next beat step instead. Checked over hundreds of simulated
+    knob turns: no more double hits.
+
+  To lock the drums to Serato's beat (once):
+    1. Serato: Setup > DJ Preferences, turn on Sync (Simple or Smart)
+       and Snap to Beatgrid.
+    2. Click Link at the top left of Serato.
+    3. Press LINK (the SYNC button) on the deck that's playing.
+    4. If Windows ever asks whether Python may use the network, click
+       Allow (Link uses it, even on one laptop).
+    The Link light at the top of fxbox turns green when it's working.
+
+
+VERSION 4.24  (7 Dec 2026)  -  RATE follows the direction you turn
+--------------------------------------------------------------------
+  - RATE no longer cares where the knob sits. During a roll, turn it up
+    from wherever it is and the roll speeds up from the pad's own speed;
+    turn it down and it slows down. About half a turn either way is x2
+    or x1/2. It still glides while you turn, then snaps onto the beat.
+    (The LPD8's knobs stop at the ends, so if RATE is already all the
+    way up it can only go slower: leave it near the middle.)
+
+
+VERSION 4.23  (7 Dec 2026)  -  Update works after using the drum sounds
+-------------------------------------------------------------------------
+  - Fixed: Update stopped with "files in the fxbox folder were changed".
+    Serato writes its own tags into a sample once it's in the Sampler,
+    which made the drum files look changed. Update now keeps a copy of
+    any changed drum file in samples\before update\ and puts the
+    shipped one back, so it always goes through.
+
+
+VERSION 4.22  (7 Dec 2026)  -  KEY knob, tighter kick
+-----------------------------------------------------
+  - K8 is now KEY: it shifts the key of the deck the effects are on, one
+    semitone per step, up to 6 up or 6 down. The middle is the track's
+    own key. It only acts when you turn it, PANIC puts both decks back
+    in their own key, and a new song starts in its own key.
+    (Serato's Sampler can't be retuned over MIDI, so KEY moves the
+    track, not the drums.)
+  - FX DECK moved to K4 (it was free).
+  - Pad 4 is now KICK 1/32 instead of ECHO OUT (your GRV6 already has
+    echo out), so the kick row goes 1/4, 1/8, 1/16, 1/32 like the snare
+    row, and pad 4 lights bright red. PANIC is still pads 4 + 8 hit
+    together. ECHO OUT is still in Customize if you want it back. The
+    LPD8 gets the new colour by itself; press PROGRAM + pad 1 to see it.
+  - Kick sound: the same kick with a bit less sub boom and a slightly
+    shorter tail, so it isn't overpowering under a house track.
+    Drag the new "fxbox kick.wav" onto Serato's Sampler slot 2 once
+    (Show files in Setup). The old one is kept as
+    "fxbox kick (old deep).wav".
+  - fxbox updates its Serato preset by itself for KEY. In Serato:
+    Setup > MIDI, pick fxbox and press Load once more.
+
+
+VERSION 4.21  (7 Dec 2026)  -  Ride the volume, the roll keeps going
+---------------------------------------------------------------------
+  - Let go of a snare or kick pad while you're turning its VOLUME knob
+    and the drum keeps rolling, at its speed, for as long as the knob
+    is moving. Ride it up and down by hand. Stop turning and the
+    roll-out starts from there (ROLLOUT knob; with ROLLOUT off it
+    stops on the next step).
+  - A drum pad always plays its own speed (1/4, 1/8 ...), wherever the
+    RATE knob was left. RATE only changes the roll once you move it
+    while that roll plays; the next pad press is back to the pad's own
+    speed. The RATE label shows "pad" until you move it.
+
+
+VERSION 4.20  (7 Dec 2026)  -  One live LPD8 view, connection lights
+---------------------------------------------------------------------
+  - One LPD8 view instead of the separate Decks and LPD8 panels. It
+    follows your LPD8 live: PROGRAM + pad 1 and the screen says EFFECTS
+    (amber) with the effect pads, PROGRAM + pad 2 and it says STEMS
+    (purple) with the stem pads, lit red while a stem is out. In
+    effects mode a slim strip shows which deck the effects are on and
+    which stems are out.
+  - Hotkeys under the pads, for the mode you're in: PROGRAM + pad 1 / 2,
+    pads 4 + 8 = PANIC, hold and slide for a build-up, keys 1-8 to test,
+    double-click a knob to reset it.
+  - Connection lights at the top: LPD8, Serato and Link, each green
+    (connected / linked), amber (Link off, using your BPM) or red (needs
+    fixing). Hover one to see what to do.
+  - Fixed: with "Pads at top" on, the on-screen pads and Customize
+    showed the wrong colours (kick colours on the snare pads). They now
+    match what the LPD8 lights.
+  - The cheat sheet follows "Pads at top" too: pads 1-4 left, 5-8
+    right, knobs K5-K8 left, K1-K4 right, as they sit on your LPD8.
+  - A knob set to OFF shows nothing instead of "0%".
+  - The Error log is cleaner: the self-test that runs during Update no
+    longer writes pretend messages into it, it's saved as UTF-8, and it
+    never grows past about 1.5 MB.
+
+
+VERSION 4.19  (7 Dec 2026)  -  Finished-product polish
+------------------------------------------------------
+  Can't be left stopped by accident any more
+  - The big red Stop button is gone. Top right now shows a green LIVE
+    button: hold it for a second to stop (a click does nothing). Quit
+    works the same way.
+  - Stopped by mistake anyway? Hit any LPD8 pad and fxbox starts again
+    by itself (it says so at the top). The "stopped" warning is red now,
+    and the decks and LPD8 panels go grey while stopped.
+
+  Better sounding build-ups and roll-outs
+  - BUILD's riser now starts low and climbs faster and faster into the
+    drop, like a real riser (it used to rise in a straight line, which
+    got loud too early).
+  - BUILD's roll now steps down exactly on bar lines, counted from the
+    beat you pressed it on: 4 bars of 1 beat, 2 bars of 1/2, 1 bar of
+    1/4, then 1/8 and the last 2 beats at 1/16. Before, the steps could
+    land in the middle of a beat.
+  - Fixed: a second BUILD blasted the riser at full for a split second
+    before starting from the bottom. The riser now goes back down when
+    you let go, and starts quiet every time.
+  - Drum roll-out fades like a hand on a fader: it holds for a moment,
+    then dies away smoothly (it used to drop off straight away).
+
+  Steadier under the hood
+  - If something goes wrong inside fxbox, it keeps going and says so at
+    the top, instead of quietly stopping the pads. Each new kind of
+    error is written to the Error log once.
+  - A bad message from the LPD8 can't break its connection any more.
+  - Settings are saved safely even when Windows or OneDrive holds the
+    file for a moment, and odd values from the page are ignored.
+  - When Serato Link can't start, fxbox no longer fills the log with
+    the same warning every second (it retries every 30 s quietly).
+  - fxbox looks for updates every 30 minutes while it runs (not only at
+    start). When one is ready, the Update button turns blue and says
+    "Update ready".
+  - Fixed: a broken Python package could stop the hub from opening.
+
+  Look and feel
+  - Setup folds itself away once everything is done ("all done, ready
+    to play", press Show to see it again).
+  - Tidier deck panel (only the deck the effect pads are on is marked),
+    the FXBOX logo in its colours, and the app buttons sit under the
+    LPD8 so the page is balanced.
+
+
+VERSION 4.18  (7 Dec 2026)  -  Roll-out, rate knobs, smooth volume
+--------------------------------------------------------------------
+  - Roll-out: let go of a snare or kick pad and the drum keeps rolling
+    at its speed and fades away, like an RMX. The ROLLOUT knob sets how
+    long: off (stops dead), 1/2 beat, 1 beat, 2 beats or 1 bar. Hit a
+    drum pad again to pick it back up. PANIC still stops it dead.
+  - RATE knob next to each volume: glides smoothly while you turn it
+    (left = half speed, middle = what the pad says, right = double),
+    then a moment after you let go of the knob it snaps to the nearest
+    on-beat speed (x1/2, x1 or x2) and the drum lands back on the beat.
+  - Volume knobs glide now: turning one fast no longer makes the drums
+    choppy (fxbox moves Serato's Sampler volume in small smooth steps).
+  - New knob layout (change it in Customize):
+        K1 SNARE VOLUME   K2 SNARE RATE   K3 SNARE ROLLOUT   K4 free
+        K5 KICK VOLUME    K6 KICK RATE    K7 KICK ROLLOUT    K8 FX DECK
+
+
+VERSION 4.17  (7 Dec 2026)  -  Drum pads reach the Sampler
+------------------------------------------------------------
+  - Fixed: the drum pads did nothing. The Serato preset pointed them at
+    the wrong place; Serato's Sampler needs its own address. fxbox
+    installs the fixed preset by itself. In Serato: Setup > MIDI, pick
+    the fxbox preset and press Load once more.
+  - Don't press Stop: while fxbox is stopped no pad reaches Serato.
+
+
+VERSION 4.16  (7 Dec 2026)  -  Drum pads show up after updating
+-----------------------------------------------------------------
+  - Fixed: if you had ever pressed Save in Customize, fxbox kept the old
+    pads (ECHO, REVERB, ROLL, SNARE, loops) and old colours instead of
+    4.15's drum pads. Old defaults now switch to the drum layout and
+    colours by themselves (pads you picked by hand are kept). The LPD8
+    gets the new colours by itself: press PROGRAM + pad 1 to see them.
+
+
+VERSION 4.15  (7 Dec 2026)  -  RMX-style snare and kick
+-------------------------------------------------------
+  - New drum pads, played like an RMX: SNARE 1/4, 1/8, 1/16, 1/32 and
+    KICK 1/4, 1/8, 1/16, 1/32. Hold one and that drum plays on the beat
+    at that speed. For a build-up, hold 1/4 and slide across to 1/8,
+    1/16, 1/32: the newest pad you hold sets the speed, so the build
+    lasts as long as you play it. Let go for the drop.
+  - New default effect pads (PROGRAM + pad 1):
+        top row:     SNARE 1/4   SNARE 1/8   SNARE 1/16   SNARE 1/32
+        bottom row:  KICK 1/4    KICK 1/8    KICK 1/16    ECHO OUT
+    Echo, reverb, roll, loops and the rest are still in Customize.
+    Pads you saved before keep working (SNARE ROLL is now SNARE 1/16).
+  - New default pad colours: kick row red, snare row amber, brighter as
+    they get faster. fxbox sends them to the LPD8 by itself.
+  - Knobs have jobs now, set in Customize (new Knobs row):
+        K1 SNARE VOLUME   K2 KICK VOLUME   K8 FX DECK (left = deck 1,
+        right = deck 2)   K3-K7 free
+    The stem-level knobs can still be picked (Serato can't take stem
+    levels over MIDI, so they only pick a deck).
+  - PANIC is pads 4 + 8 hit together. Holding pad 8 (SNARE 1/32) and
+    hitting pad 4 (ECHO OUT) a moment later no longer sets off PANIC.
+  - The drums play from Serato's Sampler, so they're in your mix with no
+    interface. Once: press "Show files" next to Drum sounds in Setup,
+    drag "fxbox snare.wav" onto Sampler slot 1 and "fxbox kick.wav" onto
+    slot 2 (your own samples work too). Keep the slots on Trigger.
+  - The Serato preset has the kick and the two Sampler volumes. fxbox
+    installs it by itself; in Serato press Load on the fxbox preset
+    once more (Setup > MIDI).
+
+
+VERSION 4.14  (5 Dec 2026)  -  New songs keep your stems
+--------------------------------------------------------
+  - New song on a deck: the stems you had out stay out on the new song,
+    so the LPD8's lit pads are always right. No PROGRAM presses. Tap a
+    pad to bring its stem back.
+  - Removed the Light test button and the firmware-patch idea.
+
+
+VERSION 4.12  (5 Dec 2026)  -  Colours fix
+------------------------------------------
+  - Fixed: with Pads at top on, saved colours went to the wrong pads.
+    Colours now follow the turned LPD8, and turning it re-sends them.
+  - The LPD8 only shows new colours once you pick the program again:
+    after saving, press PROGRAM + pad 1 or PROGRAM + pad 2. fxbox now
+    says so.
+  - New song on a deck: all its stems come back. Press PROGRAM + pad 2
+    on the LPD8 to clear the lit pads (it reloads the program dark).
+    Note: that clears the other deck's lit pads too.
+
+
+VERSION 4.11  (4 Dec 2026)  -  Sets itself up
+---------------------------------------------
+  - fxbox sets up the LPD8 by itself when it plugs in (or fxbox starts)
+    and its programs are missing or old. No need to press Set up.
+  - It also installs the Serato preset by itself when it's missing or
+    old. You still pick fxbox and press Load in Serato's Setup > MIDI
+    once.
+
+
+VERSION 4.10  (4 Dec 2026)  -  Two programs, loops press on / off, fast pads
+--------------------------------------------------------------------------
+  - Two separate LPD8 programs, NOTE or CC doesn't matter:
+      PROGRAM + pad 1 = effects (hold pads)
+      PROGRAM + pad 2 = stems (toggle pads, red while a stem is out)
+    The screen follows on your first pad hit. Press Set up once after
+    updating. The pad style menu from 4.9 is gone.
+  - LOOP pads: one press turns the loop on, the next press turns it off,
+    however long you hold. Pressing a different LOOP pad switches loops.
+  - Fixed: hitting pads fast could flip the screen (and the pads) to
+    stems. Releases on program 1 never switch anything now.
+  - Program 2 stem pads work even while the screen shows effects.
+  - A loop keeps going on its own deck while you use the stem pads
+    (it used to stop when the screen switched to stems).
+  - Screen text updated for the two programs (Effects = PROGRAM 1,
+    Stems = PROGRAM 2). The cheat sheet always shows the effect pads.
+  - Slimmer: removed the unused Serato stem-light following code and the
+    MIDI message list fxbox kept for the old activity box.
+
+
+VERSION 4.9  (4 Dec 2026)  -  Decks turn with the LPD8
+----------------------------------------------------
+  - Pads at top: the Decks card turns too. Deck 1 is the left column and
+    deck 2 the right, stems top to bottom, like the turned LPD8.
+  - No more PROGRAM + pad 1/2. Set up writes the same LPD8 program into
+    both slots: NOTE = effects, CC = stems. Press Set up once after
+    updating. The screen switches on your first pad hit after NOTE or CC
+    (those buttons don't send anything fxbox can hear).
+  - Toggle pads (default): tap on, tap off, lit while on. Hold pads: the
+    old hold-to-play effects, lit only while pressed. Two programs: the
+    old way (PROGRAM + pad 1 = hold effects, pad 2 = toggle pads). Pick
+    in the menu next to Set up; picking writes it to the LPD8.
+  - Toggle pads: PANIC is pads 4 and 8 hit together.
+  - Update restarts fxbox when the files on disk are newer than the
+    version running, even if GitHub had nothing new.
+
+
+VERSION 4.8  (4 Dec 2026)  -  NOTE / CC switch the screen, no more lag
+---------------------------------------------------------
+  - On the lit-pads program, pressing CC or NOTE on the LPD8 now switches
+    the screen straight away. (The LPD8 lets go of all its lit pads when
+    you switch, and fxbox reads that.) On program 1 the screen still
+    switches on your next pad hit.
+  - Fixed: the screen flipped back to effects when the LPD8 let go of
+    its pads, so CC never seemed to stick.
+  - Fixed: on the lit-pads program, a pad left lit (on) plus pad 8 set
+    off PANIC by accident.
+  - Removed the "What's happening" box. It redrew on every knob turn and
+    made the screen and knobs lag. fxbox no longer keeps a list of knob
+    messages at all.
+  - Fixed: leaving CC mode on the LPD8 switched stems off. The LPD8 lets
+    go of all its pads when you switch, and fxbox now ignores that.
+  - Fixed: stem pads could work backwards. fxbox no longer tries to read
+    Serato's stem lights (it could learn them the wrong way round). It
+    keeps track of the stems it switched itself.
+  - New song on a deck: fxbox spots it (Serato lights all four stems at
+    once) and forgets that deck's stems, so the next pad press takes a
+    stem out again. If any were out it also re-sends the LPD8's stem
+    program, which should turn its lit pads off (not tried on the real
+    LPD8 yet). This also turns off the other deck's lit pads.
+  - LPD8 colours back to off-first (4.6 swapped them the wrong way).
+    Press Set up for pad lights once more after updating.
+  - Set up for pad lights tries every LPD8 port, and when it can't send it
+    says why in plain words. The message stays up for a minute.
+
+VERSION 4.7  (4 Dec 2026)  -  loop pads, snare roll, Customize
+--------------------------------------------------------------
+  - New effect pads: pads 5-8 are loops of 1, 2, 4 and 8 beats. Tap one
+    and the loop stays on (tap again to stop). Hold one and it loops only
+    while you hold it.
+  - Pad 4 is now SNARE ROLL: it plays Serato's Sampler slot 1 on the beat
+    while held (load a snare there). Knob 4 sets the speed, 1/2 to 1/32.
+  - PANIC (pads 4 + 8) also stops loops, and never starts the snare or a
+    loop by accident.
+  - New Customize button: pick what each effect pad does, and set the
+    LPD8's pad colours (resting and pressed) for effects and for stems.
+    Save sends them to the LPD8. Reset to default puts everything back.
+  - The Serato preset has the new loop and sampler controls: press Again
+    next to Serato preset, then Load it in Serato once more.
+
+VERSION 4.6  (4 Dec 2026)  -  pads-at-top mode, NOTE/CC display fix
+---------------------------------------------------------------------
+  - New "Pads at top" button on the LPD8 card. Turn the LPD8 a quarter
+    turn clockwise so the pads are at the top: the left column (pads
+    1-4) is deck 1, the right column (pads 5-8) is deck 2, and the knobs
+    below follow the same sides. The on-screen LPD8 turns to match.
+  - On the lit-pads program (PROGRAM + pad 2), NOTE now switches the
+    screen to effects. Before, every pad there showed stems. In NOTE an
+    effect stays on while its pad is lit; hit it again to stop it.
+  - Simpler: removed the old "map Serato by hand" steps (the one-click
+    preset replaced them), the demo-sound settings and the LPD8 Find
+    button (it's found by itself). fxbox now always drives Serato.
+  - Fixed: the "First time?" message still pointed at the old mapping.
+  - Pad lights were the wrong way round (red while a stem was in).
+    Press "Set up" next to LPD8 pad lights once more to fix them.
+  - fxbox was flipping its idea of what Serato's stem lights mean on
+    every press. Now it learns once, and if Serato's lights keep
+    disagreeing with fxbox's own presses, it stops following them
+    (Setup shows "off") instead of showing stems the wrong way round.
+  - fxbox.log now lists the first messages Serato sends back, to help
+    sort out any stem-light trouble.
+
+VERSION 4.5  (4 Dec 2026)  -  one-click Serato preset, no spinner
+------------------------------------------------------------------
+  - No more mapping by hand. Press Install next to "Serato preset" in
+    Setup: fxbox writes a ready-made Serato MIDI preset. In Serato's
+    Setup > MIDI pick "fxbox" and press Load. That's it.
+    The stems part follows a known-working Serato 5 stems mapping. The
+    echo / reverb / build / roll / reverse parts use Serato 5.1's own
+    command names but haven't been tried on a real setup yet.
+    Serato has no MIDI command for stem levels, so the knobs don't move
+    Serato's stem levels.
+  - fxbox lets go of buttons with "Note On, velocity 0" (what Serato's
+    Note On mappings expect), so held rolls and reverse let go properly.
+  - After an update, fxbox restarts itself in the background. Windows
+    could keep showing the "loading" spinner on the mouse while it waited
+    for a window that never comes. fxbox now tells Windows not to.
+
+
+VERSION 4.4  (4 Dec 2026)  -  NOTE = effects, CC = stems, smoother
+-------------------------------------------------------------------
+  - The LPD8's buttons, simpler: NOTE = effect pads, CC = stem toggles.
+    PROG CHNG does nothing now. The hub's switch says the same. (On the
+    lit stem program, PROGRAM + pad 2, the pads are always stems.)
+  - Fix: the status bar at the top no longer stutters. It was being
+    redrawn 7 times a second, restarting its slide-in each time. The hub
+    now only redraws text that actually changed.
+  - Update works without pressing Stop first in Serato mode, and fxbox
+    starts again by itself afterwards.
+  - When fxbox is stopped, the status bar says so: the pads don't reach
+    Serato until you press Start.
+
+
+VERSION 4.3  (4 Dec 2026)  -  the "fxbox" MIDI port stays put
+--------------------------------------------------------------
+  - fxbox's "fxbox" MIDI port now stays open the whole time fxbox is
+    open, even when you press Stop. Before, Stop / Start made a new port
+    each time and Serato lost it. Serato only looks for MIDI ports when
+    it starts, so open fxbox first, then Serato. If "fxbox" isn't in
+    Serato's Setup > MIDI, restart Serato while fxbox is open.
+
+
+VERSION 4.2  (4 Dec 2026)  -  faster updates, animated update screen
+--------------------------------------------------------------------
+Press Stop, then Update in fxbox. (This one update still looks the old
+way, because the old version does it. From the next one on you get the
+new screen.)
+
+  - Updating is much quicker. The check fxbox runs before switching to a
+    new version now skips the long demo-sound tests, which took over a
+    minute on the laptop while Serato was open. fxbox itself starts in
+    about half a second.
+  - Pressing Update shows an animated screen with the steps:
+    Downloading, Checking it works (with a percentage), Restarting, then
+    "Updated" with the new version number. If something goes wrong it
+    says what, in plain words.
+  - The start-up screen has the same animated pads.
+  - Smoother, more polished hub:
+      - Pads squash and flash with a ripple when hit (on the LPD8 or the
+        test pad).
+      - The Effects / Stems switch slides between the two modes.
+      - The BPM thumps on every beat, harder on the 1, and the beat dots
+        bounce (the 1 is red).
+      - Stems pop when they go OUT or come back, and an OUT stem gets
+        moving red stripes.
+      - "Effects on this deck" pulses, and new effects pop in.
+      - Cards fade in when the hub opens. Buttons lift on hover and press
+        in when clicked. Stop glows while fxbox drives Serato. PANIC shakes
+        the screen. Setup ticks pop when a step gets done.
+    All of it is plain CSS animation in the window, so it never touches the
+    MIDI timing, and it turns off if Windows is set to reduce animations.
+
+
+VERSION 4.1  (4 Dec 2026)  -  stem pads, mode buttons, own MIDI cable
+---------------------------------------------------------------------
+Press Stop, then Update in fxbox.
+
+  - The LPD8's NOTE / PROG CHNG / CC buttons now switch what the pads do:
+      NOTE      = the effect pads
+      PROG CHNG = stems: top row deck 1 (left), bottom row deck 2 (right),
+      or CC       vocals, melody, bass, drums. Hit = out, hit again = back.
+    Stems you take out stay out when you go back to NOTE. PANIC brings
+    everything back. The test pad sends the same messages as the LPD8 in
+    each mode.
+  - Knobs are now stem levels, laid out like the stem pads: top row
+    K1-K4 = deck 1 (left), bottom row K5-K8 = deck 2 (right), vocals,
+    melody, bass, drums.
+  - The effect pads work on the deck you last touched (a stem knob or a
+    stem pad). ROLL is a 1/4-beat roll and BUILD lasts 8 bars.
+  - Stems are toggles in both PROG CHNG and CC mode.
+  - Pad lights: "Set up LPD8 lights" in the hub writes two programs to
+    the LPD8 once. PROGRAM + pad 2 = stem pads in the LPD8's own toggle
+    mode, coloured by stem and RED while that stem is out. PROGRAM + pad 1
+    = the effect pads. (It overwrites programs 1 and 2 on the LPD8.)
+  - Fix: the LPD8 MK2's pads send CC 12-19 in CC mode (not 16-23).
+  - Pad 8 is now DRUMS ONLY (vocals, melody and bass out while held).
+  - fxbox makes its own "fxbox" MIDI port to Serato. Press "Install MIDI
+    cable" once in the hub (Windows asks for permission once). You never
+    have to open loopMIDI or add a port. Windows 11's built-in MIDI
+    loopback also works.
+  - Mapping helper: 18 steps per deck now (stem levels added). Remap
+    once after updating.
+  - Checked over and polished:
+      - Pads reach Serato in about 1 ms (fxbox acts the moment a pad or
+        knob moves instead of checking every few ms), and it uses almost
+        no CPU while nothing is happening.
+      - Opens faster: the sound libraries only load in fxbox (demo) mode.
+      - Serato mode connects by itself when fxbox opens.
+      - Turning the other deck's knob while holding an effect no longer
+        moves the effect to that deck mid-hold.
+      - Mapping Serato works whichever pad mode the LPD8 is in, and knob
+        steps leave the stem levels at full.
+      - The hub's PANIC button works on the stem pads too.
+      - Clearer, shorter Serato setup card. Messages clear by themselves.
+  - fxbox follows Serato's stems: switch a stem on the GRV6 (or in
+    Serato) and fxbox knows. The hub shows it, and the next pad hit does
+    the right thing instead of getting out of step. It uses the lights
+    Serato sends back for mapped buttons: in Serato tick Setup > MIDI >
+    Enable output lighting, and press L on the keyboard when mapping
+    each stem button. fxbox learns which way round the light works after
+    you switch a stem on the LPD8 twice, then remembers it. (The LPD8's
+    own pad lights can't follow, because a computer can't light them.)
+  - New look for the hub: a big Effects / Stems switch at the top (same
+    as the LPD8's buttons), both decks with each stem ON or OUT and its
+    level, which deck the effect pads are on, one LPD8 panel that shows
+    the real pads and knobs and doubles as the test pad, a tempo card,
+    and a setup checklist (cable, LPD8, pad lights, mapping, Link,
+    following Serato). Works in a narrow window too.
+  - 5 more self-tests (20 in all).
+
+
+VERSION 4.0  (4 Dec 2026)  -  the LPD8 drives Serato, no interface
+-------------------------------------------------------------------
+Press Stop, then Update in fxbox. Then do the one-time Serato setup in
+the hub (Serato setup card, about 5 minutes per deck).
+
+  - New default mode, "Serato's FX": fxbox no longer makes the sound.
+    It sends MIDI to Serato through loopMIDI (a free virtual MIDI cable),
+    and Serato's own echo, reverb, loop rolls, censor and stems do the
+    sound on your real mix. No USB audio interface needed.
+  - Same 8 pads, same hold-to-play feel:
+      1 ECHO, 2 REVERB, 3 ROLL, 4 BASS KILL (bass stem out),
+      5 ECHO OUT (echo, then the track cuts on the next beat),
+      6 BUILD (roll keeps getting shorter while FX slot 3 rises),
+      7 REVERSE (Serato's censor), 8 STEMS (drums only, drums + bass,
+      no vocals or acapella, picked on K4).
+    PANIC (pads 4 + 8) switches off everything fxbox switched on.
+  - Knobs: K1 echo amount, K2 reverb amount, K3 how far BUILD's FX rises,
+    K4 what pad 8 keeps, K5 roll length, K6 build length, K7 free (map
+    it to anything in Serato), K8 deck 1 or 2.
+  - Mapping helper in the hub: it shows one Serato control at a time,
+    you click it in Serato and press pad 1 on the LPD8. Serato stays in
+    front the whole time.
+  - The hub shows the loopMIDI link, which deck you're on and what fxbox
+    has switched on in Serato, and lists every message sent to Serato.
+  - fxbox's own sound is still there: pick "fxbox (demo)" as the mode.
+  - 5 new self-tests for the Serato mode (15 in all).
+  - Also finds Windows 11's built-in MIDI loopback, so loopMIDI isn't
+    needed if your Windows has it (fxbox sends into loopback A, Serato
+    listens on loopback B).
+
+
+VERSION 3.8  (3 Dec 2026)  -  works with Serato open
+----------------------------------------------------
+Press Stop, then Update in fxbox.
+
+  - Fix: "Device unavailable [PaErrorCode -9985]" when Serato was open.
+    Windows' default output on this laptop is the GRV6, and Serato keeps
+    the GRV6's sound card to itself while it runs, so fxbox couldn't
+    open it. (Link wasn't the cause.)
+  - Now, with the output on "Windows default", fxbox tries the default
+    first and, if it's busy, plays through the laptop's speakers or
+    headphones instead. The status line says which one it picked.
+  - If you picked the GRV6 as the output yourself and Serato has it, the
+    status line now says so in plain words and how to fix it, and fxbox
+    starts by itself as soon as the GRV6 is free.
+  - Clearer message if a device doesn't accept the sample rate.
+
+
+VERSION 3.7  (3 Dec 2026)  -  better, not bigger
+------------------------------------------------
+No new features. Press Stop, then Update in fxbox.
+
+Smoother, no clicks
+  - Every pad now fades in and out over about 3 ms from the exact moment
+    you hit or let go of it. Before, the fade was under 1 ms and could
+    click on deep house bass. Checked on a 55 Hz bass tone: BASS KILL,
+    ECHO and ROLL on and off no longer click.
+  - ECHO OUT: letting go now fades the tail out instead of cutting it.
+
+Cleaner sound for house
+  - REVERB: the bass is cut going into the reverb, so the tail no longer
+    muddies the kick. The level is nudged up a little to make up for it.
+  - ECHO and REVERB: the track dips less while you hold them (25%
+    instead of 50%), so the groove keeps going under the effect.
+  - FILTER low-pass: less resonance near the bottom, so a full low-pass
+    sweep doesn't boom.
+
+Steadier beat finder (when Link is off)
+  - It listens more to the kick and less to off-beat hi-hats.
+  - It won't jump to a different spot in the beat on one reading; it has
+    to hear the new spot twice in a row first.
+  - It rests while Link or a manual BPM is in charge (less CPU).
+
+Snappier screen
+  - The hub updates faster (beat dots, pads and knobs follow you more
+    closely), and still slows right down when it's minimised.
+
+
+VERSION 3.6  (3 Dec 2026)  -  set up for the LPD8 MK2
+-----------------------------------------------------
+No new Python packages needed. Press Stop, then Update in fxbox.
+
+  - fxbox is now set up for the LPD8 MK2 on its default program 1:
+    pads send notes 36-43, knobs send CC 70-77. It's found by its name
+    ("LPD8 mk2") as soon as you plug it in, on any MIDI channel.
+  - Keep the MK2's pads in NOTE mode (not CC or PROG CHANGE).
+  - The test pad and the phone pad now send CC 70-77 for the knobs,
+    exactly like the MK2. The original LPD8's CC 1-8 still work too.
+  - Cheat sheet and README updated for the MK2.
+  - New self-test check for the MK2 notes and knob numbers.
+  - Pad lights: the MK2's stock firmware doesn't let a computer light
+    its pads, so fxbox can't show which effect is on. The pads still
+    light when you hit them, and you can choose their colours in Akai's
+    free LPD8 MK2 editor.
+
+
+VERSION 3.5  (3 Dec 2026)  -  safer backend
+-------------------------------------------
+No new Python packages needed. Press Stop, then Update in fxbox.
+
+Safe to have between the GRV6 and your speakers
+  - Never cuts the music: if an effect ever hits a bug, your mix passes
+    straight through untouched instead of going silent, and the status
+    line says so.
+  - True bypass: with no pads held, the music comes out exactly as it
+    went in (checked bit for bit by the self-test). The old always-on
+    soft limiter is gone. A clean limiter only steps in if effects would
+    push the level over the top, then lets go smoothly.
+  - Reconnects by itself: if the audio interface drops out or Windows
+    resets its audio, fxbox keeps trying to start again about once a
+    second and carries on as soon as it can. The status line shows
+    "Audio dropped out - reconnecting by itself".
+
+Safer updates
+  - Update won't run while the effects are playing (press Stop first),
+    so an update can't cut the music mid-set.
+  - Each update is tested before fxbox switches to it. If the new
+    version fails its self-test, fxbox stays on the version you had.
+  - If the new version doesn't start, fxbox goes back to the version
+    before it by itself and tells you in the status line. Your settings
+    are always kept.
+
+Tighter pad timing
+  - Pad hits now start at the exact sample they were hit at (one audio
+    block later, always the same delay) instead of landing anywhere from
+    0 to one block late. Makes ECHO, REVERB, BASS KILL, ROLL, BUILD and
+    PANIC feel tighter, most of all at buffer 512 or 1024.
+
+Self-test
+  - New tests.py checks every pad, the knobs at their extremes, PANIC,
+    true bypass, the limiter, pad timing and the beat finder, without a
+    sound card. It runs before every update (about 10 seconds).
+  - Small fix: holding pads 4 + 8 and then pressing another pad no
+    longer sets off PANIC again.
+
+
+VERSION 3.4  (3 Dec 2026)  -  looks, speed, house-ready BUILD and ECHO OUT
+--------------------------------------------------------------------------
+No new Python packages needed. Press Update in fxbox to get it.
+
+Taskbar icon
+  - The fxbox window now has its own taskbar button with the fxbox icon
+    and name, instead of sitting under Edge or Chrome.
+  - Right-click that button and choose "Pin to taskbar": the pinned
+    fxbox icon starts fxbox itself.
+
+Cleaner look
+  - Tidier layout: tempo, sync, LPD8 and audio at the top, then the test
+    pad, then live pads/knobs and MIDI on the left, audio setup on the
+    right. Consistent spacing, buttons and type, and a Cheat sheet
+    button next to Start.
+
+Faster and lighter
+  - The window opens straight away with a "Starting..." screen while the
+    audio libraries load, instead of nothing happening for a while.
+  - About half the CPU per audio block: echo, reverb, the filter and the
+    bass kill now switch themselves off when they're not doing anything
+    (and warm up before switching back on, so no clicks).
+  - Fewer audio glitches: the audio gets the CPU sooner, and Python's
+    memory clean-up can't pause in the middle of an audio block as much.
+  - The beat finder uses about a third of the CPU it did.
+  - The app window updates only what changed, and slows its updates down
+    when it's minimised.
+
+BUILD, made for house (pad 6)
+  - Now a roll that keeps getting shorter: 1 beat, 1/2, 1/4, 1/8, then
+    1/16 at the end, with the rising filter, reverb and a softer riser.
+  - Let go and everything stops dead, including the reverb, for a clean
+    drop.
+  - BUILD LEN (knob 7) is now in bars to match house phrasing: 2, 4, 8 or
+    16 bars. It starts at 8 bars.
+
+ECHO OUT, made for house (pad 5)
+  - The echoes thin out on every repeat (less bass each time), so they
+    don't muddy the kick of the next track, and the tail fades away over
+    about 4 beats.
+
+Left alone on purpose
+  - No Space-style filter and no echo or reverb tweaks: the GRV6 and
+    Serato already do filter, echo and reverb, so fxbox doesn't
+    duplicate them.
+
+
+VERSION 3.3  (3 Dec 2026)  -  tighter sync, better sound, panic, cheat sheet
+--------------------------------------------------------------------------
+No new Python packages needed. Press Update in the hub to get it.
+
+Tighter sync with Serato
+  - With Link on, fxbox now corrects for the audio delay of your sound
+    card, so echoes, rolls and the release FX land on Serato's beat
+    instead of a few milliseconds off.
+  - No Link? fxbox now finds the BPM and the beat by itself by listening
+    to the music coming in from your audio interface. The hub shows
+    SYNC: LISTENING. (In tests: within 0.05 BPM and about 2 ms of the
+    beat.) Link still wins when it's on, because it's the tightest.
+  - TAP button and a BPM box in the hub's Tempo tile for setting the
+    tempo by hand. AUTO goes back to Link / listening.
+  - "Sync nudge" slider in Audio setup: moves the effects a few ms
+    earlier or later if they still feel off against Serato.
+  - The status line now gives the right Serato steps for Link:
+    Setup > DJ Preferences, turn on Sync and Snap to Beatgrid, then click
+    Link at the top left (the GRV6 must be plugged in).
+
+Better sounding effects
+  - ECHO: each repeat gets a little darker and thinner like a hardware
+    echo, bounces left/right, soft-saturates instead of clipping, and
+    turning ECHO TIME crossfades instead of clicking.
+  - FILTER (knob 1): steeper 24 dB DJ-mixer style filter with resonance
+    that builds as you turn further, and smooth sweeps with no steps.
+    The BUILD sweep gets the same resonant filter.
+  - ROLL: no more click at the loop point, and the roll fades in and out
+    smoothly when you press and let go.
+  - ECHO OUT, BACKSPIN, VINYL STOP: the track fades back in when you let
+    go instead of snapping in with a click.
+
+PANIC
+  - Hit pads 4 and 8 together (the right-hand column) to stop every
+    effect at once: echo and reverb tails fade out in a few ms, and roll,
+    build, backspin, vinyl stop and echo out stop.
+  - FILTER and CRUSH switch off too, until you turn those knobs again.
+    Pads you're still holding stay silent until you let them go.
+  - The hub flashes PANIC. The test pad has a PANIC button that sends the
+    same two notes as the real LPD8 (or press keys 4 and 8).
+
+Cheat sheet
+  - "Cheat sheet" button in the hub: every pad and knob on one page,
+    laid out like the LPD8, plus PANIC and how to stay in time.
+  - Print button on the sheet: fits one A4 page, landscape.
+
+
+VERSION 3.2  (3 Dec 2026)  -  the hub
+-------------------------------------
+Installed on the laptop on 3 Dec 2026 (old 3.1 files replaced,
+test.wav kept). No new Python packages needed.
+
+New: fxbox hub, one page to run everything
+  - Double-click "fxbox hub.bat". The hub opens at http://127.0.0.1:8765/
+  - Start and Stop button. No more command-line flags.
+  - Pick the sound source (demo beat or audio interface), the output
+    and the buffer size. Changes apply straight away and are saved.
+  - Shows tempo, Link/Serato sync, LPD8 connected or not, CPU, delay
+    and audio glitches, plus live pads and knob values.
+  - Live list of MIDI coming in, marked LPD8 or VIRTUAL.
+  - Buttons for the virtual LPD8, this changelog and the error log.
+  - Runs in the background: close the tab and Serato keeps focus.
+    "Quit fxbox" in the hub closes it fully.
+  - Option to start the effects as soon as the hub opens.
+
+Sturdier
+  - The LPD8 is found automatically, even if you plug it in after
+    starting, and reconnects if you unplug and replug it.
+  - If your output only runs at 44.1 kHz, fxbox switches to it by itself
+    instead of failing.
+  - If the audio interface gets unplugged, the hub says so.
+  - Errors are written to fxbox.log (Error log button in the hub).
+  - "fxbox hub (show errors).bat" starts the hub with a visible window.
+
+Fixes and additions, later on 3 Dec 2026
+  - Startup fix: on this laptop the hub looked dead ("site can't be
+    reached"). No crash: the first load of scipy after an install or a
+    restart took longer than the wait, and with no window there was no
+    sign it was still starting. Now problems always show up (below), and
+    "fxbox hub.bat" falls back to pyw, then python, if pythonw is missing.
+  - Desktop app: an "fxbox" icon on the desktop (fxbox.ico, a pad grid).
+    It starts the hub in the background with no console window and opens
+    it in its own app window (Edge app mode, then Chrome, then your normal
+    browser). Clicking it when fxbox is already running just shows the hub.
+  - Self-healing start: if a needed Python package is missing, a popup
+    says which one and fxbox installs requirements.txt by itself, once.
+    If that fails, a second popup says so. All of it goes in fxbox.log.
+  - Clear status: one status area at the top of the hub with plain
+    one-line messages (LPD8 not found, Serato BPM not detected, audio
+    device missing, audio error), or a green "All good". If the hub stops
+    answering, the page says so instead of going blank.
+  - Test pad: the virtual LPD8 (8 pads + 8 knobs) is now built into the
+    hub, with a show/hide button that remembers your choice. It sends the
+    same MIDI as the real LPD8. The /pad page still works for phones.
+  - Update button: fxbox lives on GitHub now. Update pulls the newest
+    version, installs new packages only if requirements.txt changed, then
+    restarts the hub. The hub checks once at start and says when an update
+    is available. Your settings.json is never touched.
+
+
+VERSION 3.1  (3 Dec 2026)  -  set up for the LPD8 MK1
+-----------------------------------------------------
+  - Knobs now listen for CC 1-8, which is what the original LPD8 (MK1)
+    sends. The MK2's CC 70-77 still work too.
+  - The on-screen virtual LPD8 now sends CC 1-8 for the knobs, so it
+    matches the MK1 exactly. Pads are unchanged (notes 36-43).
+  - On-screen knobs are now in LPD8 order: K1-K4 on top, K5-K8 below.
+  - No pad lights or colours to set up: the MK1 doesn't have RGB pads.
+
+
+VERSION 3  (24 Nov 2026)  -  back to basics
+------------------------------------------
+Made it simple so the LPD8 can be played blind with Serato in focus.
+
+  - No more pages. One fixed layout of 8 pads and 8 knobs.
+  - Pads, bottom row: 1 ECHO, 2 REVERB, 3 ROLL, 4 BASS KILL
+  - Pads, top row:    5 ECHO OUT, 6 BUILD, 7 BACKSPIN, 8 VINYL STOP
+  - Knobs: 1 FILTER, 2 ECHO TIME, 3 FEEDBACK, 4 FX LEVEL,
+           5 ROLL LEN, 6 VERB SIZE, 7 BUILD LEN, 8 CRUSH
+  - CRUSH is now just a knob: all the way left is off.
+  - Echo time steps are now just 1/4, 1/2, 3/4 and 1 beat.
+  - Removed: pages, gate, kill mid/high, dub, mute, tap and panic pads.
+  - The LPD8 works whatever window is in front. The on-screen pad is
+    only needed if you don't have the LPD8 plugged in.
+  - The on-screen pad is now a true virtual LPD8: it sends the same MIDI
+    notes (36-43) and knob CCs (70-77) as the real one, through the same
+    code. It shows the last message it sent, and --show-midi prints them all.
+
+
+VERSION 2  (24 Nov 2026)
+------------------------
+New: 3 pages of pads
+  - The 8 pads now have 3 pages: BEAT (orange), DROP (red), MAIN (blue).
+  - Switch on screen with the tabs or the Tab key.
+  - Switch on the LPD8: press PROG CHNG, tap pad 1/2/3, press PAD again.
+  - Effects you're holding keep going when you switch pages.
+
+New: beat-step pads (page 1 BEAT)
+  - Pads 1-4: echo at 1/8, 1/4, 1/2 and 1 beat.
+  - Pads 5-8: roll at 1/8, 1/4, 1/2 and 1 beat.
+  - Rolls now start on the beat grid, so they always loop in time.
+
+New: release FX (page 2 DROP, pads 5-7)
+  - ECHO OUT, BACKSPIN, VINYL STOP.
+  - They wait for the next beat (the pad blinks), then fire.
+  - The track stays off until you let go, then comes straight back.
+
+New: isolator, crush and gate (page 2 DROP)
+  - KILL LOW / KILL MID / KILL HIGH: hold to remove that part of the sound.
+  - CRUSH: lo-fi bit crush. Knob 6 sets how crunchy.
+  - GATE: chops the sound in time with the beat. Knob 7 sets the speed.
+
+New on page 3 MAIN
+  - DUB: echo and reverb together.
+  - MUTE: drops the track out while echo and reverb tails keep going.
+  - ROLL 1/16: a fast stutter.
+
+Changed
+  - Knob 6 is now CRUSH (was ROLL LEN, now set by which roll pad you use).
+  - Knob 7 is now GATE RATE (was BRAKE LEN).
+  - BASS CUT and BRAKE pads are replaced by KILL LOW and VINYL STOP.
+  - ECHO TIME (knob 1) now only sets the page 3 ECHO and DUB pads.
+  - The offline test (--render) now plays through all the new effects.
+
+
+VERSION 1  (24 Nov 2026)
+------------------------
+  - First version, rebuilt from scratch.
+  - Effects: echo, reverb, build-up, roll, brake, bass cut, filter, tap tempo, panic.
+  - On-screen LPD8 pad in the browser, with a phone mode (--phone).
+  - Built-in house beat for testing (--demo).
+  - Follows Serato's BPM through Link, with tap tempo as a backup.
+  - Works with a real Akai LPD8 over MIDI.

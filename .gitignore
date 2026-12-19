@@ -1,2 +1,8 @@
 __pycache__/
 *.pyc
+# QueSet.exe built on this computer (queset\build_exe.bat) and its build files
+queset/dist/
+queset/build/
+queset/.build-venv/
+queset/*.spec
+queset/queset/_build.py

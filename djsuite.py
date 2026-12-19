@@ -4,7 +4,7 @@ One window with four tabs:
 
   Live, Sets  Segue (live mix suggestions, and sets from the set builder)
   FX          fxbox (Serato's effects and stems from the LPD8)
-  Cues        QueSet (phrase hotcues), which opens in its own window from here
+  Cues        QueSet (phrase hotcues), as a page like Segue and fxbox (its window still opens too)
 
 Live safety: each tool keeps running as its own program. The suite only
 shows them, starts one that isn't running, and never stops one. Closing the
@@ -22,6 +22,7 @@ import argparse
 import http.client
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -34,11 +35,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-VERSION = "0.2.0"
+import suite_update
+
+VERSION = "0.4.1"
 HERE = Path(__file__).resolve().parent
+# DJ Suite carries its own copies of the tools, next to this file: segue/, fxbox/ and queset/
+# (with queset/dist/QueSet/QueSet.exe once it's built). The suite uses those first. Each one
+# still runs on its own from its folder, exactly as before.
+BUNDLE = HERE
 PORT = 8770  # the suite's own page
 SEGUE_PORT = 8766  # Segue 1.6+ (Segue up to 1.5 used 8765, the same as fxbox)
 FXBOX_PORT = 8765
+QUESET_PORT = 8767  # QueSet's page (QueSet --web), shown in the Cues tab
 APP_DIR = Path(os.environ.get("APPDATA") or Path.home() / ".config") / "DJ Suite"
 SETTINGS = APP_DIR / "settings.json"
 LOG = APP_DIR / "djsuite.log"
@@ -120,7 +128,61 @@ def is_fxbox_dir(p: Path) -> bool:
     return (p / "hub.py").is_file() and (p / "fxbox.py").is_file()
 
 
+def bundled(name: str) -> Path | None:
+    """DJ Suite's own copy of a tool: Segue's or fxbox's folder, or QueSet.exe once built."""
+    if name == "segue":
+        p = BUNDLE / "segue"
+        return p if is_segue_dir(p) else None
+    if name == "fxbox":
+        p = BUNDLE / "fxbox"
+        return p if is_fxbox_dir(p) else None
+    p = BUNDLE / "queset" / "dist" / "QueSet" / "QueSet.exe"
+    return p if p.is_file() else None
+
+
+def queset_source() -> Path | None:
+    """QueSet's launcher in DJ Suite's queset folder, for when QueSet.exe hasn't been built:
+    it sets up QueSet's Python parts the first time, then opens it."""
+    p = BUNDLE / "queset" / "run_queset.bat"
+    return p if p.is_file() and (BUNDLE / "queset" / "main.py").is_file() else None
+
+
+def _has_queset_parts() -> bool:
+    """Can this Python run QueSet's analysis (numpy, scipy, av, mutagen)? Looked up, not imported."""
+    import importlib.util
+    try:
+        return all(importlib.util.find_spec(m) is not None for m in ("numpy", "scipy", "av", "mutagen"))
+    except (ImportError, ValueError):
+        return False
+
+
+def queset_page_cmd() -> tuple[list[str], Path, str] | None:
+    """How to start QueSet's page (the Cues tab): (command, folder, kind). Only DJ Suite's own
+    QueSet: an older QueSet.exe found elsewhere has no page, and still opens as its own window.
+    kind "setup" is QueSet's launcher setting up its Python parts the first time, in a window
+    of its own so Max sees it working."""
+    q = BUNDLE / "queset"
+    args = ["--web", "--no-browser", "--port", str(QUESET_PORT)]
+    exe = bundled("queset")
+    if exe:
+        return [str(exe), *args], exe.parent, "exe"
+    if not (q / "main.py").is_file() or not (q / "queset" / "web.py").is_file():
+        return None
+    if os.environ.get("LOCALAPPDATA"):
+        venv = Path(os.environ["LOCALAPPDATA"]) / "QueSet" / "venv" / "Scripts"
+        for name in ("pythonw.exe", "python.exe"):
+            if (venv / name).is_file():
+                return [str(venv / name), "main.py", *args], q, "python"
+    if _has_queset_parts():
+        return [pythonw(), "main.py", *args], q, "python"
+    if os.name == "nt" and queset_source():
+        return ["cmd.exe", "/c", str(queset_source()), *args], q, "setup"
+    return None
+
+
 def find_segue(settings: dict) -> Path | None:
+    if bundled("segue"):
+        return bundled("segue")
     cands = [settings.get("segue_dir")]
     if os.environ.get("LOCALAPPDATA"):
         cands.append(Path(os.environ["LOCALAPPDATA"]) / "Segue")
@@ -131,6 +193,11 @@ def find_segue(settings: dict) -> Path | None:
 
 
 def find_fxbox(settings: dict) -> Path | None:
+    return bundled("fxbox") or find_other_fxbox(settings)
+
+
+def find_other_fxbox(settings: dict) -> Path | None:
+    """An fxbox folder outside DJ Suite: the one picked before, or one on the Desktop."""
     cands: list = [settings.get("fxbox_dir")]
     for d in _desktops():
         cands += [d / "AI PROJECTS" / "fxbox", d / "AI Projects" / "fxbox", d / "fxbox"]
@@ -149,6 +216,8 @@ def find_fxbox(settings: dict) -> Path | None:
 
 def find_queset(settings: dict, max_depth: int = 3) -> Path | None:
     """QueSet.exe: the one picked before, or the first found in the usual places."""
+    if bundled("queset"):
+        return bundled("queset")
     saved = settings.get("queset_exe")
     if saved and Path(saved).is_file():
         return Path(saved)
@@ -197,7 +266,7 @@ def who(port: int, timeout: float = 0.8) -> str | None:
     try:
         d = get("/api/whoami")
         app = d.get("app") if isinstance(d, dict) else None
-        return app if app in ("segue", "fxbox", "djsuite") else "other"
+        return app if app in ("segue", "fxbox", "queset", "djsuite") else "other"
     except (urllib.error.HTTPError, ValueError):
         pass  # no /api/whoami, or not JSON: try the older pages
     except http.client.HTTPException:
@@ -285,6 +354,21 @@ def serato_open(names: set[str]) -> bool:
 
 # ------------------------------------------------------------------ starting a tool
 
+def bring_fxbox_settings(folder: Path, settings: dict) -> None:
+    """The first time DJ Suite's own fxbox starts, it takes the settings of the fxbox Max used
+    before (copied: that fxbox folder is left exactly as it was, and still works on its own)."""
+    dst = folder / "settings.json"
+    if dst.exists():
+        return
+    try:
+        old = find_other_fxbox(settings)
+        if old and old.resolve() != folder.resolve() and (old / "settings.json").is_file():
+            shutil.copy2(old / "settings.json", dst)
+            log(f"copied fxbox settings from {old}")
+    except OSError as exc:
+        log(f"couldn't copy fxbox settings: {exc}")
+
+
 def pythonw() -> str:
     """The console-less Python next to this one, so nothing flashes up."""
     p = Path(sys.executable)
@@ -292,26 +376,70 @@ def pythonw() -> str:
     return str(w) if os.name == "nt" and w.is_file() else sys.executable
 
 
-def spawn(cmd: list[str], cwd: Path, env: dict | None = None) -> subprocess.Popen:
-    """Start a program that lives on by itself: closing the suite never takes it down."""
-    kw: dict = dict(cwd=str(cwd), close_fds=True, stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    env={**os.environ, **(env or {})})
+def spawn(cmd: list[str], cwd: Path, env: dict | None = None, console: bool = False) -> subprocess.Popen:
+    """Start a program that lives on by itself: closing the suite never takes it down.
+    console: in a window of its own (QueSet's first-run setup, so Max sees it working)."""
+    kw: dict = dict(cwd=str(cwd), close_fds=True, env={**os.environ, **(env or {})})
+    if not console:
+        kw.update(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if os.name == "nt":
-        kw["creationflags"] = 0x8 | 0x200 | 0x08000000  # detached, own group, no window
+        # a console of its own and its own group / detached, own group, no window
+        kw["creationflags"] = (0x10 | 0x200) if console else (0x8 | 0x200 | 0x08000000)
     else:
         kw["start_new_session"] = True
     return subprocess.Popen(cmd, **kw)
+
+
+NAMES = {"segue": "Segue", "fxbox": "fxbox", "queset": "QueSet"}
+
+
+def others_running_here(folder: Path) -> list[str]:
+    """Programs running from DJ Suite's folder (an fxbox or Segue started on its own and still
+    loading, say), other than the suite itself. Windows only; asks Windows for command lines."""
+    if os.name != "nt":
+        return []
+    ps = ("Get-CimInstance Win32_Process | ForEach-Object { "
+          "\"$($_.ProcessId)`t$($_.ExecutablePath)`t$($_.CommandLine)\" }")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                             capture_output=True, text=True, timeout=20, creationflags=0x08000000).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        log(f"can't list command lines: {exc}")
+        return []
+    return running_from(out, folder, os.getpid())
+
+
+def running_from(listing: str, folder: Path, own_pid: int) -> list[str]:
+    """From "pid<TAB>exe<TAB>command line" lines: which tools run from this folder."""
+    here = str(folder).lower().rstrip("\\/")
+    found: list[str] = []
+    for line in listing.splitlines():
+        parts = line.split("\t", 2)
+        if len(parts) < 3 or not parts[0].strip().isdigit() or int(parts[0]) == own_pid:
+            continue
+        exe, cmd = parts[1].lower(), parts[2].lower()
+        # Segue starts as "pythonw -m ai_dj" (no folder in its command line), and QueSet from
+        # its code runs on its own Python in %LOCALAPPDATA%\QueSet: count those wherever they are.
+        if here not in exe and here not in cmd and " -m ai_dj" not in cmd and "\\queset\\venv\\" not in exe:
+            continue
+        if "djsuite.py" in cmd and "hub.py" not in cmd:
+            continue  # another DJ Suite window: just the suite, nothing that plays
+        name = ("QueSet" if "queset" in exe or "queset" in cmd else
+                "fxbox" if "hub.py" in cmd or "fxbox" in cmd else
+                "Segue" if "ai_dj" in cmd or "segue" in cmd else "A program from DJ Suite's folder")
+        if name not in found:
+            found.append(name)
+    return found
 
 
 class Suite:
     """What the window shows, and the few things it can do. Never stops a tool."""
 
     def __init__(self, settings_file: Path | None = None, segue_port: int = SEGUE_PORT,
-                 fxbox_port: int = FXBOX_PORT):
+                 fxbox_port: int = FXBOX_PORT, queset_port: int = QUESET_PORT):
         self.settings_file = settings_file or SETTINGS
         self.settings = load_settings(self.settings_file)
-        self.ports = {"segue": segue_port, "fxbox": fxbox_port}
+        self.ports = {"segue": segue_port, "fxbox": fxbox_port, "queset": queset_port}
         self.lock = threading.Lock()  # one start at a time
         self.probe = threading.Lock()  # one look at the ports at a time (two windows, or a poll and a click)
         self.starting: dict[str, float] = {}  # tool -> when the suite started it
@@ -327,6 +455,10 @@ class Suite:
         self.known: dict[int, str] = {}  # port -> who answered there last time
         self.known_at: dict[int, float] = {}
         self.procs: dict[str, subprocess.Popen] = {}  # tools the suite started, to spot an early crash
+        self.updater: suite_update.Updater | None = None
+        self.pings = 0  # how often the window asked for the status
+        self.quit = threading.Event()  # set when the suite should close (to install an update)
+        self.kinds: dict[str, str] = {}  # how a tool was started ("setup": QueSet's first-run launcher)
 
     # -- state
     def programs(self) -> set[str]:
@@ -356,6 +488,9 @@ class Suite:
     def folder(self, name: str) -> Path | None:
         """Where Segue or fxbox lives. Remembered for a while: a stopped tool's tab asks every
         couple of seconds, and looking through the Desktop each time is wasted disk work."""
+        if name == "queset":
+            how = queset_page_cmd()
+            return how[1] if how else None
         at, found = self._found.get(name, (0.0, None))
         if time.time() - at > FIND_AGAIN or (found and not found.is_dir()):
             found = find_segue(self.settings) if name == "segue" else find_fxbox(self.settings)
@@ -410,7 +545,7 @@ class Suite:
             # which can take minutes). Never "stopped" while it lives: Start would then launch a
             # second copy, and a second Segue closes the first one when it's ready.
             state = "starting"
-        elif time.time() - self.starting.get(name, 0) < START_GRACE and not self._died(name):
+        elif not self._died(name) and time.time() - self.starting.get(name, 0) < START_GRACE:
             state = "starting"
         else:
             self._died(name)
@@ -430,11 +565,18 @@ class Suite:
         if p is None or p.poll() is None:
             return False
         self.procs.pop(name, None)
+        if self.kinds.pop(name, None) == "setup" and p.returncode == 0:
+            # QueSet's launcher is done setting up and has started QueSet: its page opens soon
+            self.starting[name] = time.time()
+            return False
         self.starting.pop(name, None)
-        self.note[name] = ("Segue closed right after starting. Its log, segue.log, is in Segue's folder."
-                           if name == "segue" else
-                           "fxbox closed right after starting. Double-click \"fxbox hub (show errors).bat\" "
-                           "in fxbox's folder to see why.")
+        self.note[name] = {
+            "segue": "Segue closed right after starting. Its log, segue.log, is in Segue's folder.",
+            "fxbox": "fxbox closed right after starting. Double-click \"fxbox hub (show errors).bat\" "
+                     "in fxbox's folder to see why.",
+            "queset": "QueSet closed right after starting. Its log, update.log, is in %APPDATA%\\QueSet. "
+                      "Open QueSet in its own window to see more.",
+        }[name]
         log(f"{name} exited right after starting (code {p.returncode})")
         return True
 
@@ -445,15 +587,55 @@ class Suite:
             "app": "djsuite", "version": VERSION,
             "segue": self.tool("segue"),
             "fxbox": self.tool("fxbox"),
-            "queset": {"path": str(q) if q else "", "running": "queset.exe" in names,
-                       "looking": bool(self._queset_search and self._queset_search.is_alive())},
+            # QueSet's page, shown in the Cues tab like Segue and fxbox
+            "queset": self.tool("queset"),
+            # QueSet's own window (watched folders, Compare with my cues): QueSet.exe, or DJ Suite's
+            # own QueSet from its code (Windows) when no QueSet.exe is anywhere
+            "queset_window": {"path": str(q or (queset_source() if os.name == "nt" else None) or ""),
+                              "running": "queset.exe" in names,
+                              "looking": bool(self._queset_search and self._queset_search.is_alive())},
             "serato": serato_open(names),
             "autostart": self.settings.get("autostart", True),
+            "update": self.updater.status() if self.updater else {"state": "off"},
         }
+
+    def busy_reason(self, thorough: bool = False) -> str:
+        """What is running that an update must wait for: "" when nothing is. An update never
+        stops a tool, so it only installs when fxbox, Segue, QueSet and Serato are all closed.
+        thorough: also look for any program running from DJ Suite's folder (slower: only right
+        before installing, never on every status)."""
+        # QueSet's page (Cues tab) counts as QueSet, like its own window
+        running = [NAMES[n] for n in ("fxbox", "segue", "queset") if port_open(self.ports[n]) or self._alive(n)]
+        names = running_programs() if thorough else self.programs()
+        if "queset.exe" in names and "QueSet" not in running:
+            running.append("QueSet")
+        if thorough and not running:
+            running += others_running_here(BUNDLE)
+        if running:
+            return (f"{running[0]} is running." if len(running) == 1 else
+                    f"{', '.join(running[:-1])} and {running[-1]} are running.")
+        if serato_open(names):
+            return "Serato is open."
+        return ""
+
+    def update_action(self, what: str) -> dict:
+        u = self.updater
+        if not u:
+            return {"ok": False, "message": "Updates are off."}
+        if what == "check":
+            return {"ok": True, "update": u.check()}
+        if what == "download":
+            return {"ok": True, "update": u.download()}
+        r = u.install(pythonw())
+        if r.get("ok"):
+            # Only the suite closes, so the setup can replace its files. No tool is running
+            # (install refuses otherwise). The answer goes out first.
+            threading.Timer(1.0, self.quit.set).start()
+        return {**r, "update": u.status()}
 
     # -- actions
     def start(self, name: str) -> dict:
-        """Start Segue or fxbox if it isn't running. A running one is left exactly as it is."""
+        """Start Segue, fxbox or QueSet's page if it isn't running. A running one is left exactly as it is."""
         with self.lock:
             if port_open(self.ports[name]):  # anything at all on its port: never start a second copy
                 return self.tool(name)
@@ -464,7 +646,16 @@ class Suite:
             try:
                 self._found.pop(name, None)  # look again: it may have been moved or installed
                 folder = self.folder(name)
-                if name == "segue":
+                if name == "queset":
+                    how = queset_page_cmd()
+                    if not how:
+                        self.note[name] = ("QueSet's page needs DJ Suite's queset folder. Open QueSet in its own "
+                                           "window instead.")
+                        return self.tool(name)
+                    cmd, folder, kind = how
+                    self.procs[name] = spawn(cmd, folder, console=kind == "setup")
+                    self.kinds[name] = kind
+                elif name == "segue":
                     if not folder:
                         self.note[name] = "Segue isn't installed in the usual place. Pick its folder."
                         return self.tool(name)
@@ -474,6 +665,7 @@ class Suite:
                     if not folder:
                         self.note[name] = "fxbox's folder wasn't found. Pick it."
                         return self.tool(name)
+                    bring_fxbox_settings(folder, self.settings)
                     self.procs[name] = spawn([pythonw(), str(folder / "hub.py"), "--no-browser", "--port",
                                               str(self.ports[name])], folder)
                 self.starting[name] = time.time()
@@ -495,18 +687,35 @@ class Suite:
 
     def open_queset(self) -> dict:
         q = self.queset_path(look=True)
+        if not q and queset_source() and os.name == "nt":
+            return self._open_queset_source()
         if not q:
             if self._queset_search and self._queset_search.is_alive():
                 return {"ok": False, "message": "Still looking for QueSet.exe. Try again in a moment."}
             return {"ok": False, "message": "QueSet.exe wasn't found. Press Find QueSet and pick it."}
-        if "queset.exe" in self.programs():
-            focus_window("QueSet")
+        # QueSet.exe may be running as the Cues tab's page, with no window: then open the window
+        if "queset.exe" in self.programs() and focus_window("QueSet"):
             return {"ok": True, "message": "QueSet is already open."}
         try:
             spawn([str(q)], q.parent)
             self._names_at = 0
             log(f"opened QueSet: {q}")
             return {"ok": True, "message": "QueSet is opening in its own window."}
+        except Exception as exc:
+            return {"ok": False, "message": f"Couldn't open QueSet: {exc}"}
+
+    def _open_queset_source(self) -> dict:
+        """No QueSet.exe built yet: open DJ Suite's own QueSet from its Python code. Its launcher
+        sets QueSet's parts up the first time, in a window of its own so Max sees it working."""
+        if focus_window("QueSet"):
+            return {"ok": True, "message": "QueSet is already open."}
+        bat = queset_source()
+        try:
+            subprocess.Popen(["cmd", "/c", str(bat)], cwd=str(bat.parent), close_fds=True,
+                             stdin=subprocess.DEVNULL, creationflags=0x10 | 0x200)  # own console, own group
+            log(f"opened QueSet from {bat}")
+            return {"ok": True, "message": "QueSet is opening in its own window (the first time it sets "
+                                           "itself up, which takes a minute or two)."}
         except Exception as exc:
             return {"ok": False, "message": f"Couldn't open QueSet: {exc}"}
 
@@ -587,9 +796,10 @@ def ask_path(what: str) -> str:
     return result[0] if result and isinstance(result[0], str) else ""
 
 
-def focus_window(title_start: str) -> None:
+def focus_window(title_start: str) -> bool:
+    """Bring a window whose title starts with this to the front. True if there was one."""
     if os.name != "nt":
-        return
+        return False
     try:
         import ctypes
         import ctypes.wintypes as wt
@@ -611,8 +821,10 @@ def focus_window(title_start: str) -> None:
         for h in found:
             user32.ShowWindow(h, 9)  # SW_RESTORE
             user32.SetForegroundWindow(h)
+        return bool(found)
     except Exception as exc:
         log(f"focus {title_start}: {exc}")
+        return False
 
 
 # ------------------------------------------------------------------ the suite's own page
@@ -683,6 +895,7 @@ def make_handler(suite: Suite):
                 return self._send(200, {"app": "djsuite", "version": VERSION})
             if p == "/api/status":
                 suite.last_ping = time.time()
+                suite.pings += 1
                 return self._send(200, suite.status(look_for_queset="cues=1" in (urlparse(self.path).query or "")))
             return self._send(404, {"error": "not found"})
 
@@ -706,7 +919,7 @@ def make_handler(suite: Suite):
                 return self._send(400, {"error": "bad json"})
             p = urlparse(self.path).path
             tool = body.get("tool")
-            if p == "/api/start" and tool in ("segue", "fxbox"):
+            if p == "/api/start" and tool in ("segue", "fxbox", "queset"):
                 return self._send(200, suite.start(tool))
             if p == "/api/queset/open":
                 return self._send(200, suite.open_queset())
@@ -714,6 +927,8 @@ def make_handler(suite: Suite):
                 return self._send(200, suite.pick(tool))
             if p == "/api/autostart":
                 return self._send(200, suite.set_autostart(bool(body.get("on"))))
+            if p in ("/api/update/check", "/api/update/download", "/api/update/install"):
+                return self._send(200, suite.update_action(p.rsplit("/", 1)[1]))
             return self._send(404, {"error": "not found"})
 
     return H
@@ -776,6 +991,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--no-window", action="store_true", help="just run the server")
     ap.add_argument("--no-autostart", action="store_true", help="don't start Segue or fxbox")
+    # Opened again by the update's setup: an old window may still be up, and reconnects by itself
+    ap.add_argument("--after-update", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     url = f"http://127.0.0.1:{a.port}/"
 
@@ -789,6 +1006,14 @@ def main(argv: list[str] | None = None) -> int:
                            "fxbox and Segue are not affected.")
 
     suite = Suite()
+    upd = suite.updater = suite_update.Updater(HERE, VERSION, APP_DIR, suite.busy_reason, log=log)
+    if upd.state == "ready" and not a.after_update:
+        # Max pressed Update earlier and the tools were running then. Now nothing is: install it
+        # before anything starts. If something is running, the suite just opens as usual.
+        r = upd.install(pythonw())
+        if r.get("ok"):
+            return 0
+        log(f"update waits: {r.get('message')}")
     try:
         srv = _Server(("127.0.0.1", a.port), make_handler(suite))
     except OSError as exc:
@@ -801,22 +1026,34 @@ def main(argv: list[str] | None = None) -> int:
     log(f"DJ Suite {VERSION} at {url}")
     if not a.no_autostart:
         threading.Thread(target=suite.autostart, daemon=True).start()
-    if not a.no_window:
+    checking = threading.Event()
+    threading.Thread(target=upd.run_forever, args=(checking,), daemon=True, name="update-check").start()
+    # After an update, the window from before usually reconnects by itself: open a new one only
+    # if it doesn't show up.
+    window_due = time.time() + 8 if a.after_update else 0.0
+    if not a.no_window and not a.after_update:
         open_window(url)
     suite.last_ping = time.time() + 30  # give the window time to open
     try:
         tick = time.time()
-        while True:
-            time.sleep(2)
+        while not suite.quit.wait(2):
             now = time.time()
+            if window_due and now > window_due:
+                window_due = 0.0
+                if not suite.pings and not a.no_window:
+                    open_window(url)
+                    suite.last_ping = time.time() + 30
             gone = window_gone(suite, now, tick)
             tick = now
             # The window is gone: the suite's page stops. Segue and fxbox keep running.
             if not a.no_window and gone:
                 log("window closed: stopping the suite (Segue and fxbox keep running)")
                 break
+        if suite.quit.is_set():
+            log("closing the suite for its update (no tool is running)")
     except KeyboardInterrupt:
         pass
+    checking.set()
     srv.shutdown()
     return 0
 
