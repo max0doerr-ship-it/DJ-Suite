@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 HERE = Path(__file__).resolve().parent
 PORT = 8770  # the suite's own page
 SEGUE_PORT = 8766  # Segue 1.6+ (Segue up to 1.5 used 8765, the same as fxbox)
@@ -41,7 +41,11 @@ FXBOX_PORT = 8765
 APP_DIR = Path(os.environ.get("APPDATA") or Path.home() / ".config") / "DJ Suite"
 SETTINGS = APP_DIR / "settings.json"
 LOG = APP_DIR / "djsuite.log"
-NO_PING_QUIT = 40.0  # seconds without the window before the suite's own server stops
+# Seconds without the window before the suite's own server stops. Edge and Chrome slow a
+# minimised window's timers down to about once a minute after five minutes, so this has to be
+# well above a minute, or a minimised suite would stop itself mid-gig.
+NO_PING_QUIT = 180.0
+RECHECK_OTHER = 15.0  # seconds before asking again who an unknown program on a tool's port is
 
 
 def log(msg: str) -> None:
@@ -184,10 +188,10 @@ def who(port: int, timeout: float = 0.8) -> str | None:
         d = get("/api/whoami")
         app = d.get("app") if isinstance(d, dict) else None
         return app if app in ("segue", "fxbox", "djsuite") else "other"
-    except urllib.error.HTTPError:
-        pass
-    except (OSError, ValueError):
-        return None
+    except (urllib.error.HTTPError, ValueError):
+        pass  # no /api/whoami, or not JSON: try the older pages
+    except OSError:
+        return None  # nothing there, or it didn't answer in time
     try:
         d = get("/api/status")
         if isinstance(d, dict) and ("running" in d or "starting" in d):
@@ -287,6 +291,7 @@ class Suite:
         self._names: set[str] = set()
         self._names_at = 0.0
         self.known: dict[int, str] = {}  # port -> who answered there last time
+        self.known_at: dict[int, float] = {}
         self.procs: dict[str, subprocess.Popen] = {}  # tools the suite started, to spot an early crash
 
     # -- state
@@ -312,11 +317,17 @@ class Suite:
         if not port_open(port):
             self.known.pop(port, None)
             return None
-        if port not in self.known:
+        k = self.known.get(port)
+        # Ask again about a stranger now and then: fxbox or Segue may have taken the port over
+        # between two looks (a quick restart), and "blocked" would otherwise stay forever.
+        if k is None or (k == "other" and time.time() - self.known_at.get(port, 0) > RECHECK_OTHER):
             w = who(port)
             if w is None:
-                return None
-            self.known[port] = w
+                # Something is listening but didn't answer in time (busy, or still starting up).
+                # Never call that "nothing there": the page would reload and Start would launch a
+                # second copy mid-gig.
+                return k or "busy"
+            self.known[port], self.known_at[port] = w, time.time()
         return self.known[port]
 
     def tool(self, name: str) -> dict:
@@ -327,6 +338,8 @@ class Suite:
             self.starting.pop(name, None)
             self.procs.pop(name, None)
             state = "running"
+        elif w == "busy":
+            state = "starting"  # something is on its port and hasn't answered yet
         elif w is not None:
             state = "blocked"  # another program sits on its port
         elif time.time() - self.starting.get(name, 0) < 45 and not self._died(name):
@@ -369,7 +382,7 @@ class Suite:
     def start(self, name: str) -> dict:
         """Start Segue or fxbox if it isn't running. A running one is left exactly as it is."""
         with self.lock:
-            if self.who(self.ports[name]) is not None:
+            if port_open(self.ports[name]):  # anything at all on its port: never start a second copy
                 return self.tool(name)
             if time.time() - self.starting.get(name, 0) < 15:
                 return self.tool(name)  # already on its way
@@ -400,8 +413,7 @@ class Suite:
         if not self.settings.get("autostart", True):
             return
         for name in ("fxbox", "segue"):
-            if self.who(self.ports[name]) is None:
-                self.start(name)
+            self.start(name)  # start() leaves a tool that is already there alone
 
     def open_queset(self) -> dict:
         q = self.queset_path(look=True)
