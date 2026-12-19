@@ -1,4 +1,4 @@
-"""DJ Suite: Segue, fxbox and QueSet in one window.
+"""DJ Suite: Segue, fxbox and QueSet in one app.
 
 One window with four tabs:
 
@@ -6,14 +6,17 @@ One window with four tabs:
   FX          fxbox (Serato's effects and stems from the LPD8)
   Cues        QueSet (phrase hotcues), as a page like Segue and fxbox (its window still opens too)
 
-Live safety: each tool keeps running as its own program. The suite only
-shows them, starts one that isn't running, and never stops one. Closing the
-suite, or the suite crashing, leaves fxbox and Segue running; fxbox crashing
-leaves Segue running, and the other way round.
+One app: DJ Suite.exe (built by app.spec) is the whole thing. It opens one window of its own
+(Windows' WebView2, with the logo) and runs fxbox, Segue and QueSet inside it, as hidden helpers
+of DJ Suite.exe itself: nothing else opens, and no Python has to be installed.
 
-Run it with `pythonw djsuite.py` (no console) or `python djsuite.py`. It uses
-only Python's standard library and opens in Edge's (or Chrome's) app mode,
-like fxbox does.
+Live safety: each tool is a helper of its own, so one crashing never takes another down. The
+suite starts one again by itself when it crashes, and never stops a healthy one on its own.
+Closing the window closes the tools with it, and asks first while Serato is open (closing fxbox
+then cuts Serato's MIDI). The suite crashing leaves the tools running.
+
+From a git checkout it also runs as `pythonw djsuite.py` (standard library only; the window is
+pywebview's when that is installed, else Edge's app mode).
 """
 
 from __future__ import annotations
@@ -37,8 +40,10 @@ from urllib.parse import urlparse
 
 import suite_update
 
-VERSION = "0.4.1"
-HERE = Path(__file__).resolve().parent
+VERSION = "0.5.0"
+# DJ Suite.exe: the folder the exe is in (shell.html, the tools' folders and the rest sit there).
+FROZEN = bool(getattr(sys, "frozen", False))
+HERE = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
 # DJ Suite carries its own copies of the tools, next to this file: segue/, fxbox/ and queset/
 # (with queset/dist/QueSet/QueSet.exe once it's built). The suite uses those first. Each one
 # still runs on its own from its folder, exactly as before.
@@ -54,6 +59,10 @@ LOG = APP_DIR / "djsuite.log"
 # minimised window's timers down to about once a minute after five minutes, so this has to be
 # well above a minute, or a minimised suite would stop itself mid-gig.
 NO_PING_QUIT = 180.0
+WATCH_EVERY = 2.0  # seconds between two looks at the helpers the suite started (a crash is restarted)
+RESTARTS = 3  # at most this many restarts of one tool ...
+RESTART_WINDOW = 600.0  # ... within this many seconds; then its tab says so and waits for Max
+QUIT_WAIT = 6.0  # seconds a closing tool gets to finish by itself before the suite ends it
 RECHECK_OTHER = 15.0  # seconds before asking again who an unknown program on a tool's port is
 RECHECK_KNOWN = 30.0  # seconds before making sure a tool's port still has that tool on it
 START_GRACE = 45.0  # seconds a tool the suite started may take to answer, if it can't be watched
@@ -163,10 +172,13 @@ def queset_page_cmd() -> tuple[list[str], Path, str] | None:
     of its own so Max sees it working."""
     q = BUNDLE / "queset"
     args = ["--web", "--no-browser", "--port", str(QUESET_PORT)]
+    has_source = (q / "main.py").is_file() and (q / "queset" / "web.py").is_file()
+    if FROZEN and has_source:  # DJ Suite.exe carries QueSet's parts: it runs QueSet's page itself
+        return [*tool_python(), "main.py", *args], q, "python"
     exe = bundled("queset")
     if exe:
         return [str(exe), *args], exe.parent, "exe"
-    if not (q / "main.py").is_file() or not (q / "queset" / "web.py").is_file():
+    if not has_source:
         return None
     if os.environ.get("LOCALAPPDATA"):
         venv = Path(os.environ["LOCALAPPDATA"]) / "QueSet" / "venv" / "Scripts"
@@ -376,6 +388,13 @@ def pythonw() -> str:
     return str(w) if os.name == "nt" and w.is_file() else sys.executable
 
 
+def tool_python() -> list[str]:
+    """What runs a tool's Python code. DJ Suite.exe runs it itself (app.py makes the exe act as
+    Python for `-m module` and `script.py`), so the tools are helpers of DJ Suite, with no
+    window, and need no Python on the computer. From a git checkout: pythonw."""
+    return [sys.executable] if FROZEN else [pythonw()]
+
+
 def spawn(cmd: list[str], cwd: Path, env: dict | None = None, console: bool = False) -> subprocess.Popen:
     """Start a program that lives on by itself: closing the suite never takes it down.
     console: in a window of its own (QueSet's first-run setup, so Max sees it working)."""
@@ -454,7 +473,12 @@ class Suite:
         self._picking = threading.Lock()  # one Find window at a time
         self.known: dict[int, str] = {}  # port -> who answered there last time
         self.known_at: dict[int, float] = {}
-        self.procs: dict[str, subprocess.Popen] = {}  # tools the suite started, to spot an early crash
+        self.procs: dict[str, subprocess.Popen] = {}  # helpers the suite started (to spot a crash, and to close)
+        self.answered: set[str] = set()  # helpers in procs that have answered on their port at least once
+        self.restarts: dict[str, list[float]] = {}  # tool -> when the suite restarted it after a crash
+        self.closing = False  # the window is closing: a tool that stops now is not a crash
+        self.crashed: set[str] = set()  # tools that crashed after running, for the watcher to restart
+        self.qwin: subprocess.Popen | None = None  # QueSet's own window, opened by DJ Suite.exe
         self.updater: suite_update.Updater | None = None
         self.pings = 0  # how often the window asked for the status
         self.quit = threading.Event()  # set when the suite should close (to install an update)
@@ -534,7 +558,8 @@ class Suite:
         folder = ""
         if w == name:
             self.starting.pop(name, None)
-            self.procs.pop(name, None)
+            if name in self.procs:
+                self.answered.add(name)
             state = "running"
         elif w == "busy":
             state = "starting"  # something is on its port and hasn't answered yet
@@ -560,20 +585,35 @@ class Suite:
                 "starting_for": int(time.time() - since) if state == "starting" and since else 0}
 
     def _died(self, name: str) -> bool:
-        """A tool the suite started that closed again before it answered: say so, with where to look."""
+        """A tool the suite started that closed again before it answered: say so, with where to look.
+        One that had answered and then stopped crashed: the watcher starts it again (watch())."""
         p = self.procs.get(name)
         if p is None or p.poll() is None:
             return False
         self.procs.pop(name, None)
+        if name in self.answered:
+            self.answered.discard(name)
+            self.starting.pop(name, None)
+            if self.closing:
+                pass
+            elif p.returncode == 0:  # closed on purpose (its own Quit button, Segue after Serato closed)
+                log(f"{name} closed by itself")
+            else:
+                self.crashed.add(name)
+                log(f"{name} stopped unexpectedly (code {p.returncode})")
+            return True
         if self.kinds.pop(name, None) == "setup" and p.returncode == 0:
             # QueSet's launcher is done setting up and has started QueSet: its page opens soon
             self.starting[name] = time.time()
             return False
         self.starting.pop(name, None)
+        logs = APP_DIR / "logs"
         self.note[name] = {
-            "segue": "Segue closed right after starting. Its log, segue.log, is in Segue's folder.",
-            "fxbox": "fxbox closed right after starting. Double-click \"fxbox hub (show errors).bat\" "
-                     "in fxbox's folder to see why.",
+            "segue": "Segue closed right after starting. Its log, segue.log, is in Segue's folder"
+                     + (f" (and its errors in {logs}\\segue.log)." if FROZEN else "."),
+            "fxbox": (f"fxbox closed right after starting. Its errors are in {logs}\\fxbox.log." if FROZEN else
+                      "fxbox closed right after starting. Double-click \"fxbox hub (show errors).bat\" "
+                      "in fxbox's folder to see why."),
             "queset": "QueSet closed right after starting. Its log, update.log, is in %APPDATA%\\QueSet. "
                       "Open QueSet in its own window to see more.",
         }[name]
@@ -582,7 +622,8 @@ class Suite:
 
     def status(self, look_for_queset: bool = False) -> dict:
         names = self.programs()
-        q = self.queset_path(look_for_queset)
+        # DJ Suite.exe opens QueSet's window itself: no QueSet.exe to look for on the disk
+        q = None if FROZEN else self.queset_path(look_for_queset)
         return {
             "app": "djsuite", "version": VERSION,
             "segue": self.tool("segue"),
@@ -591,13 +632,23 @@ class Suite:
             "queset": self.tool("queset"),
             # QueSet's own window (watched folders, Compare with my cues): QueSet.exe, or DJ Suite's
             # own QueSet from its code (Windows) when no QueSet.exe is anywhere
-            "queset_window": {"path": str(q or (queset_source() if os.name == "nt" else None) or ""),
-                              "running": "queset.exe" in names,
+            "queset_window": {"path": str(q or (queset_source() if os.name == "nt" else None)
+                                          or (BUNDLE / "queset" / "main.py" if FROZEN else None) or ""),
+                              "running": "queset.exe" in names or (self.qwin is not None and self.qwin.poll() is None),
                               "looking": bool(self._queset_search and self._queset_search.is_alive())},
             "serato": serato_open(names),
             "autostart": self.settings.get("autostart", True),
-            "update": self.updater.status() if self.updater else {"state": "off"},
+            "update": self._update_status(names),
         }
+
+    def _update_status(self, names: set[str]) -> dict:
+        if not self.updater:
+            return {"state": "off"}
+        u = self.updater.status()
+        # Install closes DJ Suite's own tools itself (update_action): only Serato holds it up
+        if u.get("blocked") and not serato_open(names):
+            u["blocked"] = ""
+        return u
 
     def busy_reason(self, thorough: bool = False) -> str:
         """What is running that an update must wait for: "" when nothing is. An update never
@@ -626,12 +677,113 @@ class Suite:
             return {"ok": True, "update": u.check()}
         if what == "download":
             return {"ok": True, "update": u.download()}
+        # One app, one update: pressing Update closes DJ Suite's own tools (like closing the
+        # window does), but never while Serato is open, and never another program's copy.
+        if serato_open(running_programs()):
+            return {"ok": False, "message": "Close Serato first: DJ Suite updates with fxbox closed, "
+                                            "and Serato needs fxbox while it's open.", "update": u.status()}
+        held = self.close_tools(stop_if_held=True)
+        if held:
+            return {"ok": False, "message": held, "update": u.status()}
         r = u.install(pythonw())
         if r.get("ok"):
             # Only the suite closes, so the setup can replace its files. No tool is running
             # (install refuses otherwise). The answer goes out first.
             threading.Timer(1.0, self.quit.set).start()
         return {**r, "update": u.status()}
+
+    # -- one app: crash restart and closing together
+    def watch(self, stop: threading.Event) -> None:
+        """Look at the helpers every couple of seconds: one that crashed after running starts
+        again by itself (at most RESTARTS times in RESTART_WINDOW), and the others are never
+        touched. Only a port check per helper: no requests, so it costs next to nothing."""
+        while not stop.wait(WATCH_EVERY):
+            try:
+                self.check_crashes()
+            except Exception as exc:
+                log(f"watch: {exc}")
+
+    def check_crashes(self) -> list[str]:
+        """Restart the tools that crashed. Returns the ones restarted (for tests)."""
+        done = []
+        for name in list(self.procs):
+            p = self.procs.get(name)
+            if p is not None and p.poll() is not None:
+                with self.probe:
+                    self._died(name)
+        for name in list(self.crashed):
+            self.crashed.discard(name)
+            if self.closing:
+                continue
+            now = time.time()
+            recent = [t for t in self.restarts.get(name, []) if now - t < RESTART_WINDOW]
+            if len(recent) >= RESTARTS:
+                self.note[name] = (f"{NAMES[name]} stopped {len(recent) + 1} times in a few minutes, so DJ Suite "
+                                   "stopped restarting it. Press Start to try again.")
+                log(f"{name} crashed again: not restarting it")
+                continue
+            if port_open(self.ports[name]):
+                continue  # something already took its port (it came back by itself, or another program)
+            self.restarts[name] = recent + [now]
+            self.starting.pop(name, None)
+            r = self.start(name)
+            n = len(recent) + 1
+            self.note[name] = (f"{NAMES[name]} stopped unexpectedly and DJ Suite started it again"
+                               + (f" ({n} times in the last few minutes)." if n > 1 else "."))
+            log(f"restarted {name}: {r.get('state')}")
+            done.append(name)
+        return done
+
+    def close_tools(self, wait: float = QUIT_WAIT, stop_if_held: bool = False) -> str:
+        """Close DJ Suite's tools, as the window closes (Max picked that 2026-12-19) or for an
+        update: each is asked to quit, and a helper of the suite that doesn't is ended after
+        `wait` seconds. A copy another program runs (on a tool's port, not started here) is
+        asked like any other. QueSet still writing cues, or waiting for Serato to close to write
+        them, finishes first and closes by itself: returns what is held that way ("" if nothing).
+        stop_if_held: QueSet is asked first, and if it's held nothing else is closed (an update)."""
+        self.closing = True
+        held = []
+        for name in ("queset", "segue", "fxbox"):
+            port = self.ports[name]
+            # the quick look first: on Windows a refused connection takes ~2 s, three times over in who()
+            if not port_open(port) or who(port, timeout=1.5) != name:
+                continue
+            body = {"app": "fxbox"} if name == "fxbox" else {"when_idle": True}
+            try:
+                req = urllib.request.Request(f"http://127.0.0.1:{port}/api/quit", data=json.dumps(body).encode(),
+                                             method="POST", headers={"Content-Type": "application/json"})
+                with _direct.open(req, timeout=3) as r:
+                    ans = json.loads(r.read() or b"{}")
+                if isinstance(ans, dict) and ans.get("held"):
+                    held.append(name)
+                    self.procs.pop(name, None)  # it closes itself once its work is done
+                    log(f"{name} finishes its work first, then closes")
+                else:
+                    log(f"asked {name} to quit")
+            except (OSError, ValueError) as exc:
+                log(f"asking {name} to quit: {exc}")
+            if held and stop_if_held:
+                break
+        if held and stop_if_held:
+            self.closing = False
+            return ("QueSet is still writing cues (or waits for Serato to close to write them). "
+                    "DJ Suite updates once it's done; try again then.")
+        end = time.time() + wait
+        for name, p in list(self.procs.items()):
+            try:
+                p.wait(max(0.1, end - time.time()))
+            except subprocess.TimeoutExpired:
+                log(f"{name} didn't close by itself: ending it")
+                try:
+                    p.kill()
+                except OSError:
+                    pass
+            self.procs.pop(name, None)
+        if held:
+            self.closing = False
+            return ("QueSet is still writing cues (or waits for Serato to close to write them). "
+                    "It closes by itself when it's done; try again then.")
+        return ""
 
     # -- actions
     def start(self, name: str) -> dict:
@@ -659,16 +811,18 @@ class Suite:
                     if not folder:
                         self.note[name] = "Segue isn't installed in the usual place. Pick its folder."
                         return self.tool(name)
-                    self.procs[name] = spawn([pythonw(), "-m", "ai_dj", "--headless", "--port", str(self.ports[name])],
-                                             folder, {"SEGUE_NO_CONSOLE": "1"})
+                    self.procs[name] = spawn([*tool_python(), "-m", "ai_dj", "--headless", "--port",
+                                              str(self.ports[name])], folder, {"SEGUE_NO_CONSOLE": "1"})
                 else:
                     if not folder:
                         self.note[name] = "fxbox's folder wasn't found. Pick it."
                         return self.tool(name)
                     bring_fxbox_settings(folder, self.settings)
-                    self.procs[name] = spawn([pythonw(), str(folder / "hub.py"), "--no-browser", "--port",
+                    self.procs[name] = spawn([*tool_python(), str(folder / "hub.py"), "--no-browser", "--port",
                                               str(self.ports[name])], folder)
                 self.starting[name] = time.time()
+                self.answered.discard(name)
+                self.closing = False
                 self.note.pop(name, None)
                 log(f"started {name} from {folder}")
             except Exception as exc:
@@ -686,6 +840,16 @@ class Suite:
                 log(f"autostart {name}: {exc}")
 
     def open_queset(self) -> dict:
+        if FROZEN and (BUNDLE / "queset" / "main.py").is_file():
+            # DJ Suite.exe opens QueSet's window itself, as one more part of DJ Suite
+            if self.qwin is not None and self.qwin.poll() is None:
+                focus_window("QueSet")
+                return {"ok": True, "message": "QueSet's window is already open."}
+            try:
+                self.qwin = spawn([*tool_python(), "main.py"], BUNDLE / "queset")
+                return {"ok": True, "message": "QueSet's window is opening."}
+            except Exception as exc:
+                return {"ok": False, "message": f"Couldn't open QueSet's window: {exc}"}
         q = self.queset_path(look=True)
         if not q and queset_source() and os.name == "nt":
             return self._open_queset_source()
@@ -954,6 +1118,103 @@ def open_window(url: str) -> None:
     webbrowser.open(url)
 
 
+WEBVIEW2 = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"  # Microsoft's id for the WebView2 runtime
+
+
+def has_webview2() -> bool:
+    """Is Windows' WebView2 (the Edge engine apps use for their windows) installed? Windows 10
+    and 11 have it. Without it pywebview would quietly fall back to Internet Explorer's engine."""
+    if os.name != "nt":
+        return False
+    import winreg
+    keys = [(winreg.HKEY_LOCAL_MACHINE, rf"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{WEBVIEW2}"),
+            (winreg.HKEY_LOCAL_MACHINE, rf"SOFTWARE\Microsoft\EdgeUpdate\Clients\{WEBVIEW2}"),
+            (winreg.HKEY_CURRENT_USER, rf"Software\Microsoft\EdgeUpdate\Clients\{WEBVIEW2}")]
+    for root, key in keys:
+        try:
+            with winreg.OpenKey(root, key) as k:
+                v, _ = winreg.QueryValueEx(k, "pv")
+                if v and v != "0.0.0.0":
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+def native_window_ok() -> bool:
+    """Can DJ Suite open its own window (pywebview on WebView2)? Else Edge's app mode."""
+    if os.environ.get("DJSUITE_EDGE_WINDOW"):
+        return False
+    try:
+        import webview  # noqa: F401  (in DJ Suite.exe; optional in a git checkout)
+    except Exception:
+        return False
+    return os.name != "nt" or has_webview2()
+
+
+def ask_yes_no(text: str, title: str = "DJ Suite") -> bool:
+    """Windows' own Yes/No box, on top. Yes is the default button. Elsewhere: yes."""
+    if os.name != "nt":
+        return True
+    import ctypes
+    # MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST; IDYES = 6
+    return ctypes.windll.user32.MessageBoxW(None, text, title, 0x4 | 0x30 | 0x10000 | 0x40000) == 6
+
+
+def set_app_id() -> None:
+    """One taskbar button with DJ Suite's logo, the same id the setup's shortcuts carry."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DJSuite.App")
+        except Exception:
+            pass
+
+
+def tools_up(suite: Suite) -> list[str]:
+    return [NAMES[n] for n in ("fxbox", "segue", "queset") if port_open(suite.ports[n])]
+
+
+def close_question(suite: Suite) -> str:
+    """What to ask before the window closes, or "" to just close. Only while Serato is open and
+    a tool runs: closing fxbox then cuts Serato's MIDI mid-set (Max's pick, 2026-12-19)."""
+    if suite.quit.is_set():  # closing for an update: nothing runs
+        return ""
+    up = tools_up(suite)
+    if not up or not serato_open(running_programs()):
+        return ""
+    names = up[0] if len(up) == 1 else f"{', '.join(up[:-1])} and {up[-1]}"
+    return (f"Serato is open. Close DJ Suite anyway?\n\n{names} close with it"
+            + (", and Serato loses fxbox's pads and effects until DJ Suite runs again." if "fxbox" in up else "."))
+
+
+def run_native_window(url: str, suite: Suite) -> None:
+    """DJ Suite's own window (pywebview on WebView2), until it's closed. Blocks."""
+    import webview
+    win = webview.create_window("DJ Suite", url, width=1280, height=860, min_size=(900, 600),
+                                background_color="#0B0B0E", text_select=True)
+
+    def on_closing():
+        q = close_question(suite)
+        return ask_yes_no(q) if q else True  # False keeps the window open
+
+    win.events.closing += on_closing
+
+    def close_for_update():
+        suite.quit.wait()
+        try:
+            win.destroy()
+        except Exception as exc:
+            log(f"closing the window: {exc}")
+
+    threading.Thread(target=close_for_update, daemon=True).start()
+    APP_DIR.mkdir(parents=True, exist_ok=True)
+    # Not private: Segue's and fxbox's pages keep small things (the last tab, say) between starts
+    # Windows takes the window's icon from DJ Suite.exe itself (the logo); other systems need a file
+    webview.start(gui="edgechromium" if os.name == "nt" else None, private_mode=False,
+                  storage_path=str(APP_DIR / "window"), icon=None if os.name == "nt" else str(HERE / "logo.png"))
+
+
 class _Server(ThreadingHTTPServer):
     # On Windows, Python's address reuse lets two programs listen on one port; never share it.
     allow_reuse_address = os.name != "nt"
@@ -986,8 +1247,14 @@ def _cant_start(msg: str) -> int:
     return 1
 
 
+def show_existing(url: str) -> None:
+    """DJ Suite is already open: bring its window to the front (or open one, if it has none)."""
+    if not focus_window("DJ Suite"):
+        open_window(url)
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="DJ Suite: Segue, fxbox and QueSet in one window")
+    ap = argparse.ArgumentParser(description="DJ Suite: Segue, fxbox and QueSet in one app")
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--no-window", action="store_true", help="just run the server")
     ap.add_argument("--no-autostart", action="store_true", help="don't start Segue or fxbox")
@@ -999,12 +1266,19 @@ def main(argv: list[str] | None = None) -> int:
     w = who(a.port, timeout=3)
     if w == "djsuite":  # already running: just show it
         if not a.no_window:
-            open_window(url)
+            show_existing(url)
         return 0
     if w is not None:
         return _cant_start(f"Another program is using port {a.port}, so DJ Suite can't open. "
                            "fxbox and Segue are not affected.")
 
+    if os.environ.get("DJSUITE_TRACE", "").isdigit():
+        # Tests: every thread's stack into trace.log every N seconds, to see where a hang is
+        import faulthandler
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+        faulthandler.dump_traceback_later(int(os.environ["DJSUITE_TRACE"]), repeat=True,
+                                          file=open(APP_DIR / "trace.log", "w", buffering=1))
+    set_app_id()
     suite = Suite()
     upd = suite.updater = suite_update.Updater(HERE, VERSION, APP_DIR, suite.busy_reason, log=log)
     if upd.state == "ready" and not a.after_update:
@@ -1019,43 +1293,72 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as exc:
         if who(a.port, timeout=3) == "djsuite":  # opened twice at the same moment: show the other one
             if not a.no_window:
-                open_window(url)
+                show_existing(url)
             return 0
         return _cant_start(f"DJ Suite couldn't open port {a.port} ({exc}). fxbox and Segue are not affected.")
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    log(f"DJ Suite {VERSION} at {url}")
+    log(f"DJ Suite {VERSION} at {url}" + (" (DJ Suite.exe)" if FROZEN else ""))
     if not a.no_autostart:
         threading.Thread(target=suite.autostart, daemon=True).start()
     checking = threading.Event()
     threading.Thread(target=upd.run_forever, args=(checking,), daemon=True, name="update-check").start()
+    threading.Thread(target=suite.watch, args=(checking,), daemon=True, name="watch-tools").start()
+
+    native = not a.no_window and native_window_ok()
+    try:
+        if native:
+            run_native_window(url, suite)  # until the window closes
+            log("window closed")
+        else:
+            browser_window_loop(suite, url, a)
+    except KeyboardInterrupt:
+        pass
+    except Exception as exc:
+        # The window couldn't open (WebView2 broken, say): fall back to Edge's app mode
+        log(f"DJ Suite's window failed ({type(exc).__name__}: {exc}): using Edge's app mode")
+        try:
+            browser_window_loop(suite, url, a)
+        except KeyboardInterrupt:
+            pass
+    checking.set()
+    if suite.quit.is_set():
+        log("closing the suite for its update (no tool is running)")
+    elif not a.no_window:
+        # One app: the tools close with the window (the window asked first if Serato was open)
+        suite.close_tools()
+    srv.shutdown()
+    return 0
+
+
+def browser_window_loop(suite: Suite, url: str, a: argparse.Namespace) -> None:
+    """The window is Edge's (or Chrome's) app mode, which the suite can't watch directly: it
+    counts as closed once it stops asking for the status."""
     # After an update, the window from before usually reconnects by itself: open a new one only
     # if it doesn't show up.
     window_due = time.time() + 8 if a.after_update else 0.0
     if not a.no_window and not a.after_update:
         open_window(url)
     suite.last_ping = time.time() + 30  # give the window time to open
-    try:
-        tick = time.time()
-        while not suite.quit.wait(2):
-            now = time.time()
-            if window_due and now > window_due:
-                window_due = 0.0
-                if not suite.pings and not a.no_window:
-                    open_window(url)
-                    suite.last_ping = time.time() + 30
-            gone = window_gone(suite, now, tick)
-            tick = now
-            # The window is gone: the suite's page stops. Segue and fxbox keep running.
-            if not a.no_window and gone:
-                log("window closed: stopping the suite (Segue and fxbox keep running)")
-                break
-        if suite.quit.is_set():
-            log("closing the suite for its update (no tool is running)")
-    except KeyboardInterrupt:
-        pass
-    checking.set()
-    srv.shutdown()
-    return 0
+    tick = time.time()
+    while not suite.quit.wait(2):
+        now = time.time()
+        if window_due and now > window_due:
+            window_due = 0.0
+            if not suite.pings and not a.no_window:
+                open_window(url)
+                suite.last_ping = time.time() + 30
+        gone = window_gone(suite, now, tick)
+        tick = now
+        if not a.no_window and gone:
+            if serato_open(running_programs()):
+                # This window can't ask before closing: mid-set, keep the tools running
+                log("window closed while Serato is open: the tools keep running")
+                suite.closing = True
+                suite.procs.clear()
+                a.no_window = True  # so main() doesn't close them
+            else:
+                log("window closed: closing the tools with it")
+            return
 
 
 if __name__ == "__main__":
