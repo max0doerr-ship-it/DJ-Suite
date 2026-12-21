@@ -1690,6 +1690,44 @@ $("#set-file").onchange = async () => {
   } catch (e) { sayInSets("That isn't a Segue set file."); }
 };
 
+// Segue presses Serato's own keys to put the set in its Prepare panel, one track every few
+// seconds, and reads back from Serato which ones really landed there.
+let preparing = false;
+const PREPARE = {
+  no_serato: "Open Serato first, then try again.",
+  no_focus: "Couldn't switch to Serato. Click Serato once, then try again.",
+  old_serato: "This needs Serato DJ Pro 4 or newer.",
+  unreadable: "Segue can't read Prepare in this version of Serato, so it stopped.",
+  not_windows: "This works on the computer Serato runs on, with Windows.",
+  nothing_left: "You've played every track in this set.",
+};
+function prepareDone(p) {
+  const some = `${p.added} of ${plural(p.total, "track")} in Prepare.`;
+  if (PREPARE[p.result]) return [PREPARE[p.result], false];
+  if (p.added === p.total) return [p.total === 1 ? "It's in Serato's Prepare." : `All ${p.total} tracks are in Serato's Prepare.`, true];
+  if (p.result === "switched_away" || p.result === "stopped") return [`Stopped: ${some} Press Add to Prepare to carry on.`, false];
+  if (p.result !== "ok") return [`Something went wrong. ${some}`, false];
+  const names = p.missed.slice(0, 3).join(", ") + (p.missed.length > 3 ? ` and ${p.missed.length - 3} more` : "");
+  return [`${some} Serato's search didn't find: ${names}. Turn on the streaming button by its search box and try again.`, false];
+}
+async function prepareSet(id) {
+  try {
+    if (preparing) { await post("/api/sets/prepare-stop"); return; }
+    let p = await post("/api/sets/prepare", { id });
+    if (p.error) return sayInSets(p.error);
+    preparing = true;
+    loadSets();
+    while (p.running) {
+      sayInSets(`Adding ${p.at || 1} of ${p.total} to Prepare. Leave Serato in front; click anywhere else to stop.`, true);
+      await new Promise(r => setTimeout(r, 500));
+      p = await (await fetch("/api/prepare")).json();
+    }
+    sayInSets(...prepareDone(p));
+  } catch (e) { sayInSets("Couldn't add the set to Prepare."); }
+  preparing = false;
+  loadSets();
+}
+
 function renderPlaylist(s) {
   const n = s.tracks.length, played = s.done.length, nx = s.up_next == null ? null : s.tracks[s.up_next];
   const done = new Set(s.done);
@@ -1713,6 +1751,7 @@ function renderPlaylist(s) {
     <div class="sets-actions">
       ${s.active ? `<button class="btn ghost" id="stop-set">Stop following</button>` : ""}
       ${played ? `<button class="btn ghost" id="restart-set">Start over</button>` : ""}
+      ${played < n ? `<button class="btn ghost" id="prepare-set" title="Puts ${played ? "the tracks you haven't played" : "every track"} in Serato's Prepare panel, in this order">${preparing ? "Stop adding" : "Add to Prepare"}</button>` : ""}
       <button class="btn ghost" id="delete-set">Delete</button>
     </div>
     <p class="note${Date.now() < setsNote.until && setsNote.ok ? " ok" : ""}" id="sets-note" style="margin-top:8px">${Date.now() < setsNote.until ? esc(setsNote.text) : ""}</p>
@@ -1722,6 +1761,7 @@ function renderPlaylist(s) {
   if ($("#play-set")) $("#play-set").onclick = () => act("/api/sets/start");
   if ($("#stop-set")) $("#stop-set").onclick = () => act("/api/sets/stop");
   if ($("#restart-set")) $("#restart-set").onclick = () => act("/api/sets/restart");
+  if ($("#prepare-set")) $("#prepare-set").onclick = () => prepareSet(s.id);
   if ($("#find-next")) $("#find-next").onclick = () => findTrack(nx, sayInSets);
   $("#delete-set").onclick = async () => { if (!confirm(`Delete “${s.name}” from Segue?`)) return; await post("/api/sets/delete", { id: s.id }); openSet = null; loadSets(); };
   document.querySelectorAll(".playlist .row").forEach(r => r.onclick = e => {

@@ -20,7 +20,7 @@ from . import mashup
 from .matching import Settings, camelot_str, energy_of, suggest, to_bpm, to_camelot
 from .panel import run_panel
 from .serato import SeratoSource, stream_service
-from . import controller, follow_serato, phone, recap, sets, setprep, stats
+from . import controller, follow_serato, phone, prepare, recap, sets, setprep, stats
 from .serato_meta import art_file, sc_id, summaries, track_meta
 from . import __version__, changelog, updater
 
@@ -48,6 +48,7 @@ class State:
         self.style = StyleModel([])
         self.generation = 0  # goes up whenever the library or what's playing changes
         self._memo: dict = {}
+        self.prepare = prepare.Prepare()  # puts a set into Serato's Prepare panel
         self.phone: phone.Phone | None = None  # set builder on the phone; main() sets it up
         self.recaps = recap.Recaps()
         self.closing_at = 0.0  # Serato closed after a gig: quit at this time unless the recap is used
@@ -296,6 +297,15 @@ def sets_post(state: State, path: str, body: dict) -> dict:
             state.sets.mark(set_id, index, bool(body.get("done")))
         elif action == "delete":
             state.sets.delete(set_id)
+        elif action == "prepare":  # the ones you haven't played yet, in order
+            s = set_view(state, set_id)
+            if s.get("error"):
+                return s
+            left = [t for i, t in enumerate(s["tracks"]) if i not in s["done"]]
+            return state.prepare.start(set_id, left, state.source.master_db)
+        elif action == "prepare-stop":
+            state.prepare.stop()
+            return state.prepare.view()
         elif action == "tracks-file":
             state.refresh()
             with state.lock:
@@ -552,6 +562,8 @@ def make_handler(state: State):
                 return self._send(json.dumps({"crates": crates, "streams": streams}).encode(), "application/json")
             if url.path == "/api/sets":
                 return self._send(json.dumps({"sets": state.sets.list(), "active": state.sets.active_id()}).encode(), "application/json")
+            if url.path == "/api/prepare":  # how far adding a set to Serato's Prepare is
+                return self._send(json.dumps(state.prepare.view()).encode(), "application/json")
             if url.path == "/api/set":
                 return self._send(json.dumps(set_view(state, q.get("id", "")), default=str).encode(), "application/json")
             if url.path == "/api/catalog":
