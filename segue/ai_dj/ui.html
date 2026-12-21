@@ -613,6 +613,11 @@
   /* Inside the DJ Suite: the suite's window has its own buttons, so only the gear stays. */
   html.embed .app { max-width: 640px; }  /* the suite's window is wide: a readable column, not a stretched list */
   html.embed .light.dock, html.embed .light.fold, html.embed .light.mini, html.embed .light.close { display: none; }
+  /* one app: DJ Suite's bar says what this is, and its Live / Sets tabs pick the view */
+  .suite-name, html.embed .own-name { display: none; }
+  html.embed .suite-name { display: inline; }
+  html.embed .bar { display: none; }  /* its buttons are window buttons, hidden in a page anyway */
+  html.embed .modes #mode > [data-mode="live"], html.embed .modes #mode > [data-mode="sets"] { display: none; }
   html.native .native-only { display: flex; }
   html.native .native-only[hidden] { display: none; }
   .range { display: flex; align-items: center; gap: 6px; }
@@ -811,9 +816,9 @@
     <div class="news" id="news" hidden></div>
     <div class="news recap-pop" id="recap-pop" hidden></div>
     <div class="news guide live-only" id="guide" hidden>
-      <h2>How Segue works</h2>
+      <h2><span class="own-name">How Segue works</span><span class="suite-name">How Live works</span></h2>
       <ul>
-        <li>Load a track in Serato. Segue lists what mixes in well next, best first.</li>
+        <li>Load a track in Serato. <span class="own-name">Segue lists</span><span class="suite-name">Live lists</span> what mixes in well next, best first.</li>
         <li>Click a SoundCloud track to find it in Serato's search, then drag it onto a deck. Right-click a track to copy its name.</li>
         <li>The buttons under the playing track narrow the list. Purple means on.</li>
       </ul>
@@ -858,7 +863,7 @@
       <div class="pref native-only"><span>Strip in Serato's bottom bar<br><span class="muted-t">Ctrl+Alt+Space swaps between the corner and the bar</span></span><button class="switch-link" onclick="api('strip', true)">Show</button></div>
       <div class="pref native-only"><span>Strip covers Autoplay<br><span class="muted-t">Uses the whole bar, right to the left edge</span></span><button class="switch" id="strip-full" title="Let the strip cover Serato's Autoplay button and use all of the bottom bar"></button></div>
       <div class="pref"><span>Controller buttons</span><button class="switch-link" id="ctl-show">Set up</button></div>
-      <div class="pref"><span>How Segue works</span><button class="switch-link" id="guide-show">Show</button></div>
+      <div class="pref"><span><span class="own-name">How Segue works</span><span class="suite-name">How Live works</span></span><button class="switch-link" id="guide-show">Show</button></div>
       <div class="pref" id="upd-row"><span>Updates</span><span id="upd-status" class="muted-t"></span></div>
       <div class="pref keyrow" id="upd-key" style="display:none">
         <input id="upd-input" type="password" placeholder="Paste update key" autocomplete="off" spellcheck="false">

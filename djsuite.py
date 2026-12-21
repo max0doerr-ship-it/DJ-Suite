@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 
 import suite_update
 
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 # DJ Suite.exe: the folder the exe is in (shell.html, the tools' folders and the rest sit there).
 FROZEN = bool(getattr(sys, "frozen", False))
 HERE = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
@@ -171,7 +171,8 @@ def queset_page_cmd() -> tuple[list[str], Path, str] | None:
     kind "setup" is QueSet's launcher setting up its Python parts the first time, in a window
     of its own so Max sees it working."""
     q = BUNDLE / "queset"
-    args = ["--web", "--no-browser", "--port", str(QUESET_PORT)]
+    # --stay: inside DJ Suite the Cues tab is always there, so QueSet never closes itself when idle
+    args = ["--web", "--no-browser", "--stay", "--port", str(QUESET_PORT)]
     has_source = (q / "main.py").is_file() and (q / "queset" / "web.py").is_file()
     if FROZEN and has_source:  # DJ Suite.exe carries QueSet's parts: it runs QueSet's page itself
         return [*tool_python(), "main.py", *args], q, "python"
@@ -410,6 +411,16 @@ def spawn(cmd: list[str], cwd: Path, env: dict | None = None, console: bool = Fa
 
 
 NAMES = {"segue": "Segue", "fxbox": "fxbox", "queset": "QueSet"}
+# What Max sees: DJ Suite's tabs, never the tools behind them
+PARTS = {"segue": "Live and Sets", "fxbox": "FX", "queset": "Cues"}
+
+
+def where_errors(name: str) -> str:
+    """Where a part's errors are written, for a note."""
+    if FROZEN:
+        return f"Details: {APP_DIR / 'logs' / (name + '.log')}"
+    return {"segue": "Details: segue.log in the segue folder.", "fxbox": "Details: fxbox.log in the fxbox folder.",
+            "queset": "Details: %APPDATA%\\QueSet\\update.log."}[name]
 
 
 def others_running_here(folder: Path) -> list[str]:
@@ -594,29 +605,20 @@ class Suite:
         if name in self.answered:
             self.answered.discard(name)
             self.starting.pop(name, None)
-            if self.closing:
-                pass
-            elif p.returncode == 0:  # closed on purpose (its own Quit button, Segue after Serato closed)
-                log(f"{name} closed by itself")
-            else:
+            if not self.closing:
+                # One app: a part that stops while DJ Suite is open comes back by itself, whatever
+                # the reason (inside DJ Suite none of them has a Quit of its own any more)
                 self.crashed.add(name)
-                log(f"{name} stopped unexpectedly (code {p.returncode})")
+                log(f"{name} stopped (code {p.returncode})")
             return True
         if self.kinds.pop(name, None) == "setup" and p.returncode == 0:
             # QueSet's launcher is done setting up and has started QueSet: its page opens soon
             self.starting[name] = time.time()
             return False
         self.starting.pop(name, None)
-        logs = APP_DIR / "logs"
-        self.note[name] = {
-            "segue": "Segue closed right after starting. Its log, segue.log, is in Segue's folder"
-                     + (f" (and its errors in {logs}\\segue.log)." if FROZEN else "."),
-            "fxbox": (f"fxbox closed right after starting. Its errors are in {logs}\\fxbox.log." if FROZEN else
-                      "fxbox closed right after starting. Double-click \"fxbox hub (show errors).bat\" "
-                      "in fxbox's folder to see why."),
-            "queset": "QueSet closed right after starting. Its log, update.log, is in %APPDATA%\\QueSet. "
-                      "Open QueSet in its own window to see more.",
-        }[name]
+        self.note[name] = f"{PARTS[name]} closed right after starting. {where_errors(name)}"
+        if not self.closing:
+            self.crashed.add(name)  # tried again by the watcher, a few times at most
         log(f"{name} exited right after starting (code {p.returncode})")
         return True
 
@@ -718,8 +720,8 @@ class Suite:
             now = time.time()
             recent = [t for t in self.restarts.get(name, []) if now - t < RESTART_WINDOW]
             if len(recent) >= RESTARTS:
-                self.note[name] = (f"{NAMES[name]} stopped {len(recent) + 1} times in a few minutes, so DJ Suite "
-                                   "stopped restarting it. Press Start to try again.")
+                self.note[name] = (f"{PARTS[name]} stopped {len(recent) + 1} times in a few minutes, so DJ Suite "
+                                   f"stopped restarting it. Press Try again. {where_errors(name)}")
                 log(f"{name} crashed again: not restarting it")
                 continue
             if port_open(self.ports[name]):
@@ -728,7 +730,7 @@ class Suite:
             self.starting.pop(name, None)
             r = self.start(name)
             n = len(recent) + 1
-            self.note[name] = (f"{NAMES[name]} stopped unexpectedly and DJ Suite started it again"
+            self.note[name] = (f"{PARTS[name]} stopped unexpectedly and DJ Suite started it again"
                                + (f" ({n} times in the last few minutes)." if n > 1 else "."))
             log(f"restarted {name}: {r.get('state')}")
             done.append(name)
@@ -831,9 +833,8 @@ class Suite:
             return self.tool(name)
 
     def autostart(self) -> None:
-        if not self.settings.get("autostart", True):
-            return
-        for name in ("fxbox", "segue"):
+        """One app: every part starts when DJ Suite opens (fxbox first: Serato needs its MIDI port)."""
+        for name in ("fxbox", "segue", "queset"):
             try:
                 self.start(name)  # start() leaves a tool that is already there alone
             except Exception as exc:

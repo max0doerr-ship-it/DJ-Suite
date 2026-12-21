@@ -510,7 +510,8 @@ def make_handler(state: State):
             if body is None:
                 return
             if path == "/api/quit":  # a newer start of Segue is taking over, or Serato closed
-                if body.get("from_serato") and close_with_serato(state):
+                # Inside DJ Suite, Segue is a part of the app: it stays open after Serato closes
+                if body.get("from_serato") and (updater.in_dj_suite() or close_with_serato(state)):
                     return self._send(b'{"held": true}', "application/json")
                 self._send(b"{}", "application/json")
                 self.wfile.flush()

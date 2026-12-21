@@ -425,6 +425,8 @@
   .btn:focus-visible, select:focus-visible, input:focus-visible, .mode button:focus-visible { outline-color: var(--accent); }
   .mode button.sel { background: #26262C; }
   ::selection { background: rgba(255,106,43,.35); }
+  /* inside DJ Suite: one app, so no fxbox brand of its own, and no Quit (closing DJ Suite closes it) */
+  body.in-suite header .brand, body.in-suite #quit { display: none; }
 </style>
 </head>
 <body>
@@ -715,7 +717,7 @@ function renderConn(s) {          // LPD8 / Serato / Link at a glance: green goo
   const manual = s.settings.tempo === "manual", linked = s.settings.link && s.link_peers > 0;
   if (!manual && linked) pill("cLink", "ok", "linked", "Locked to Serato's beat through Link");
   else if (manual) pill("cLink", "mid", "off · your BPM", "Not linked: using your tapped / typed BPM. Press AUTO and click Link in Serato to lock to Serato.");
-  else pill("cLink", "bad", "not linked", !s.link_available ? "Link can't start on this computer (run install.bat). Tap or type the BPM meanwhile."
+  else pill("cLink", "bad", "not linked", !s.link_available ? `Link can't start on this computer (${window.parent !== window ? "reinstall DJ Suite" : "run install.bat"}). Tap or type the BPM meanwhile.`
                                                           : "Click Link at the top left of Serato (Setup > DJ Preferences: Sync on). Or tap / type the BPM.");
 }
 function renderMode(s) {
@@ -788,7 +790,7 @@ function render() {
   let sync, sub;
   if (manual) { sync = "MANUAL"; sub = "your tapped or typed BPM · AUTO goes back to Serato"; }
   else if (linked) { sync = "LINK"; sub = "locked to Serato's beat"; }
-  else if (!s.link_available) { sync = "NO LINK"; sub = "Link library missing, run install.bat"; }
+  else if (!s.link_available) { sync = "NO LINK"; sub = window.parent !== window ? "Link library missing, reinstall DJ Suite" : "Link library missing, run install.bat"; }
   else { sync = "NO LINK"; sub = "click Link in Serato, or tap / type the BPM"; }
   setText($("sync"), sync); setText($("syncSub"), sub);
   $("sync").classList.toggle("good", !manual && linked);
@@ -850,6 +852,8 @@ function render() {
 // minimised window (an iframe can't see that it's hidden any other way).
 let onScreen = true, pollTimer = null, polling = false;
 const inSuite = window.parent !== window;
+// One app: inside DJ Suite its bar names the app, and closing fxbox is DJ Suite's job
+if (inSuite) document.body.classList.add("in-suite");
 if (inSuite && "IntersectionObserver" in window) {
   new IntersectionObserver(es => {
     const was = onScreen;
