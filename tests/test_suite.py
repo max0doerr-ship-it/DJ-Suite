@@ -1,4 +1,5 @@
-"""DJ Suite (suite/djsuite.py): finds the tools, tells them apart, and never stops one."""
+"""DJ Suite (suite/djsuite.py): finds the tools, tells them apart, restarts a crashed one, and stops
+one only when the app closes."""
 import json
 import sys
 import threading
@@ -522,15 +523,197 @@ def test_opened_twice_shows_the_running_one(monkeypatch):
         srv.server_close()
 
 
-def test_the_suite_has_no_way_to_stop_a_tool():
-    """Live safety, checked in the code itself: nothing that quits, kills or ends a program."""
+def test_only_closing_the_app_stops_a_tool():
+    """Live safety, checked in the code itself: the only code that quits or ends a tool is
+    Suite.close_tools, and only closing the window (main) and Update call it. The page has no
+    way to stop one."""
+    import ast
     import re
     here = Path(djsuite.__file__).parent
-    for f in ("djsuite.py", "shell.html"):
-        text = (here / f).read_text(encoding="utf-8").lower()
-        for bad in (r"/api/quit", r"taskkill", r"\.terminate\(", r"\.kill\(", r"os\.kill", r"/api/restart",
-                    r"terminateprocess", r"/api/stop"):
-            assert not re.search(bad, text), (f, bad)
+    page = (here / "shell.html").read_text(encoding="utf-8").lower()
+    bad = (r"/api/quit", r"taskkill", r"\.terminate\(", r"\.kill\(", r"os\.kill", r"/api/restart",
+           r"terminateprocess", r"/api/stop", r"close_tools")
+    for b in bad:
+        assert not re.search(b, page), ("shell.html", b)
+    src = (here / "djsuite.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    callers, rest = set(), src
+    for fn in ast.walk(tree):
+        if isinstance(fn, ast.FunctionDef):
+            if fn.name == "close_tools":
+                rest = rest.replace(ast.get_source_segment(src, fn), "")
+            elif any(isinstance(n, ast.Attribute) and n.attr == "close_tools" for n in ast.walk(fn)):
+                callers.add(fn.name)
+    for b in bad[:-1]:
+        assert not re.search(b, rest.lower()), ("djsuite.py outside close_tools", b)
+    assert callers == {"main", "update_action"}, callers
+
+
+def tool_server(app, quit_answer=b"{}"):
+    """A fake tool on a free port that answers whoami, and records quits."""
+    quits = []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"app": app}).encode())
+
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            quits.append((self.path, json.loads(self.rfile.read(n) or b"{}")))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(quit_answer)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, quits
+
+
+class FakeProc:
+    def __init__(self, code=None):
+        self.returncode = code
+        self.killed = False
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        if self.returncode is None:
+            raise djsuite.subprocess.TimeoutExpired("x", timeout)
+        return self.returncode
+
+    def kill(self):
+        self.killed = True
+        self.returncode = -9
+
+
+def test_closing_asks_each_tool_to_quit_and_ends_a_helper_that_doesnt(tmp_path):
+    fx, fxq = tool_server("fxbox")
+    se, seq = tool_server("segue")
+    try:
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=se.server_address[1], fxbox_port=fx.server_address[1],
+                          queset_port=free_port())
+        stuck = FakeProc()
+        s.procs = {"fxbox": stuck}
+        assert s.close_tools(wait=0.2) == ""
+        assert fxq == [("/api/quit", {"app": "fxbox"})]  # fxbox only obeys its own Quit button's word
+        assert seq and seq[0][0] == "/api/quit"
+        assert stuck.killed and not s.procs
+    finally:
+        fx.shutdown()
+        se.shutdown()
+
+
+def test_queset_still_writing_holds_an_update_without_closing_anything(tmp_path):
+    qs, qq = tool_server("queset", b'{"held": true}')
+    fx, fxq = tool_server("fxbox")
+    try:
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=fx.server_address[1],
+                          queset_port=qs.server_address[1])
+        msg = s.close_tools(wait=0.2, stop_if_held=True)
+        assert "QueSet" in msg and qq and qq[0][1] == {"when_idle": True}
+        assert fxq == []  # fxbox was left alone
+        assert not s.closing
+    finally:
+        qs.shutdown()
+        fx.shutdown()
+
+
+def test_a_crashed_tool_restarts_by_itself_a_few_times_then_waits(tmp_path, monkeypatch):
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+    started = []
+    monkeypatch.setattr(s, "start", lambda name: started.append(name) or {"state": "starting"})
+    for i in range(djsuite.RESTARTS + 1):
+        s.procs["fxbox"] = FakeProc(1)  # it ran, then crashed
+        s.answered.add("fxbox")
+        assert s.check_crashes() == (["fxbox"] if i < djsuite.RESTARTS else [])
+    assert started == ["fxbox"] * djsuite.RESTARTS
+    assert "stopped restarting" in s.note["fxbox"]
+
+
+def test_a_tool_that_quits_on_purpose_or_while_closing_is_not_restarted(tmp_path, monkeypatch):
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+    started = []
+    monkeypatch.setattr(s, "start", lambda name: started.append(name) or {})
+    s.procs["fxbox"] = FakeProc(0)  # its own Quit button
+    s.answered.add("fxbox")
+    s.procs["segue"] = FakeProc(1)
+    s.answered.add("segue")
+    s.closing = True
+    s.check_crashes()
+    assert started == [] and not s.procs
+
+
+def test_a_healthy_tool_is_never_touched_by_the_watcher(tmp_path, monkeypatch):
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+    monkeypatch.setattr(s, "start", lambda name: pytest.fail("restarted a healthy tool"))
+    p = FakeProc(None)
+    s.procs["segue"] = p
+    s.answered.add("segue")
+    assert s.check_crashes() == []
+    assert s.procs["segue"] is p and not p.killed
+
+
+def test_close_asks_only_while_serato_is_open_and_a_tool_runs(tmp_path, monkeypatch):
+    fx, _ = tool_server("fxbox")
+    try:
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=fx.server_address[1],
+                          queset_port=free_port())
+        monkeypatch.setattr(djsuite, "running_programs", lambda: set())
+        assert djsuite.close_question(s) == ""
+        monkeypatch.setattr(djsuite, "running_programs", lambda: {"serato dj pro.exe"})
+        q = djsuite.close_question(s)
+        assert "Serato is open" in q and "fxbox" in q
+        s.quit.set()  # closing for an update: never asks
+        assert djsuite.close_question(s) == ""
+    finally:
+        fx.shutdown()
+    s2 = djsuite.Suite(tmp_path / "s2.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+    assert djsuite.close_question(s2) == ""  # nothing running: nothing to lose
+
+
+def test_update_needs_serato_closed_and_then_closes_the_tools(tmp_path, monkeypatch):
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+
+    class U:
+        def status(self):
+            return {"state": "ready"}
+
+        def install(self, py):
+            return {"ok": False, "message": "test"}
+
+    s.updater = U()
+    closed = []
+    monkeypatch.setattr(s, "close_tools", lambda **k: closed.append(k) or "")
+    monkeypatch.setattr(djsuite, "running_programs", lambda: {"serato dj pro.exe"})
+    r = s.update_action("install")
+    assert not r["ok"] and "Serato" in r["message"] and closed == []
+    monkeypatch.setattr(djsuite, "running_programs", lambda: set())
+    s.update_action("install")
+    assert closed == [{"stop_if_held": True}]
+
+
+def test_dj_suite_exe_runs_the_tools_itself(monkeypatch):
+    monkeypatch.setattr(djsuite, "FROZEN", True)
+    monkeypatch.setattr(djsuite.sys, "executable", "C:/DJ Suite/DJ Suite.exe")
+    assert djsuite.tool_python() == ["C:/DJ Suite/DJ Suite.exe"]
+
+
+def test_dj_suite_exe_runs_quesets_page_from_its_code(tmp_path, monkeypatch):
+    q = tmp_path / "queset"
+    (q / "queset").mkdir(parents=True)
+    (q / "main.py").write_text("")
+    (q / "queset" / "web.py").write_text("")
+    monkeypatch.setattr(djsuite, "BUNDLE", tmp_path)
+    monkeypatch.setattr(djsuite, "FROZEN", True)
+    monkeypatch.setattr(djsuite.sys, "executable", "DJ Suite.exe")
+    cmd, folder, kind = djsuite.queset_page_cmd()
+    assert cmd[:2] == ["DJ Suite.exe", "main.py"] and "--web" in cmd and folder == q and kind == "python"
 
 
 def test_something_else_grabbing_a_tools_port_between_looks_is_noticed(tmp_path, monkeypatch):
@@ -734,3 +917,42 @@ def test_the_cues_tab_is_a_page_like_the_others():
     assert 'id="queset-frame"' in page and 'id="queset-start"' in page
     assert "fromQs" in page  # Ctrl+1..4 inside QueSet's page switch tabs
     assert "never stops it" in page.lower() or "never stop" in page.lower()
+
+
+def test_dj_suite_exe_acts_as_python_for_the_tools():
+    import djsuite_exe as x
+    assert x.python_args([]) is None  # DJ Suite itself
+    assert x.python_args(["--no-window", "--port", "8790"]) is None
+    assert x.python_args(["-m", "ai_dj", "--headless"]) == ("module", "ai_dj", ["--headless"])
+    assert x.python_args(["C:/DJ Suite/fxbox/hub.py", "--no-browser"]) == ("script", "C:/DJ Suite/fxbox/hub.py", ["--no-browser"])
+    assert x.python_args(["-u", "tests.py"]) == ("script", "tests.py", [])  # fxbox's own self-test
+    assert x.python_args(["-X", "utf8", "main.py", "--web"]) == ("script", "main.py", ["--web"])
+    assert x.python_args(["-c", "print(1)", "a"]) == ("code", "print(1)", ["a"])
+
+
+def test_dj_suite_exe_runs_a_script_like_python(tmp_path, monkeypatch):
+    import djsuite_exe as x
+    (tmp_path / "helper_mod.py").write_text("VALUE = 7\n")
+    (tmp_path / "tool.py").write_text(
+        "import sys, helper_mod\n"
+        "open(sys.argv[1], 'w').write(str(helper_mod.VALUE) + ' ' + __name__)\n"
+        "sys.exit(3)\n")
+    out = tmp_path / "out.txt"
+    monkeypatch.setattr(sys, "argv", list(sys.argv))
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    assert x.run_python("script", str(tmp_path / "tool.py"), [str(out)]) == 3
+    assert out.read_text() == "7 __main__"  # its own folder is importable, and it runs as __main__
+
+
+def test_every_library_the_tools_import_is_packed_into_the_exe():
+    """installer/exe_imports.py lists what fxbox, Segue and QueSet import; it must follow their code."""
+    import subprocess
+    root = Path(djsuite.__file__).parent
+    r = subprocess.run([sys.executable, str(root / "installer" / "exe_deps.py"), "--check"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    text = (root / "installer" / "exe_imports.py").read_text()
+    for lib in ("import numpy", "import scipy", "import sounddevice", "import mido", "import av", "import mutagen",
+                "import tkinter", "import aalink", "import webview"):
+        assert lib in text, lib
+    for own in ("import ai_dj", "import queset", "import hub", "import lpd8"):
+        assert own not in text, own  # the tools' own code runs from their folders, never from the exe

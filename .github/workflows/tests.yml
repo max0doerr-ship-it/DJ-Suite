@@ -81,21 +81,29 @@ jobs:
       - if: runner.os == 'Windows'
         run: python -m pytest -q -rs tests
 
-  # The one-click setup, for real on Windows: installs, runs, refuses to touch a running tool,
-  # updates in place keeping the tools' settings, and uninstalls.
-  installer:
+  # DJ Suite.exe and the one-click setup, for real on Windows: the exe runs every tool inside
+  # itself (QueSet's analysis too), restarts a crashed one, opens its own window and closes the
+  # tools with it; the setup installs, refuses to touch a running tool, updates in place keeping
+  # the tools' settings, and uninstalls.
+  app:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build the setup (without QueSet.exe, which only the release builds)
+      - name: Build DJ Suite.exe and stage the DJ Suite folder
+        shell: pwsh
+        run: installer\build.ps1 -Out out
+      - name: DJ Suite.exe runs the tools inside itself
+        shell: pwsh
+        run: installer\test-exe.ps1 -App "out\DJ Suite"
+      - name: Build the setup
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          & $iscc /DAppVersion=0.0.1 "/DStage=$PWD" installer\dj-suite.iss
+          & $iscc /DAppVersion=0.0.1 "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Install, run, refuse while a tool runs, update in place, uninstall
         shell: pwsh

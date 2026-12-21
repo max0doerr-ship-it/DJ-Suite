@@ -6,3 +6,6 @@ queset/build/
 queset/.build-venv/
 queset/*.spec
 queset/queset/_build.py
+build/
+out/
+base.zip
