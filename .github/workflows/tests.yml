@@ -110,6 +110,8 @@ jobs:
       - name: Pictures of the setup's pages
         if: success() || failure()
         shell: pwsh
+        env:
+          SETUP_SHOTS_TO_LOG: "1"
         run: installer\screenshot-setup.ps1 -Setup dist\DJ-Suite-Setup.exe -Out setup-screenshots
       - uses: actions/upload-artifact@v4
         if: success() || failure()

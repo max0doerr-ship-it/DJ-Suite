@@ -54,6 +54,9 @@ function Shot([IntPtr] $h, [string] $name) {
     $bmp.Save((Join-Path $Out "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
     $g.Dispose(); $bmp.Dispose()
     Write-Host "saved $name.png ($w x $hh)"
+    if ($env:SETUP_SHOTS_TO_LOG) {  # for checking the pictures where the download isn't reachable
+        Write-Host "PNG-BASE64 $name $([Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $Out "$name.png"))))"
+    }
 }
 function Press([IntPtr] $h, [string] $keys) {
     [Win]::SetForegroundWindow($h) | Out-Null
