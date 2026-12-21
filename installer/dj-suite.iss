@@ -68,6 +68,8 @@ WizardStyle=modern dark
 WizardImageFile=wizard\wizard-164.png,wizard\wizard-192.png,wizard\wizard-246.png,wizard\wizard-273.png,wizard\wizard-328.png,wizard\wizard-355.png,wizard\wizard-410.png
 WizardSmallImageFile=wizard\wizard-small-55.png,wizard\wizard-small-64.png,wizard\wizard-small-83.png,wizard\wizard-small-92.png,wizard\wizard-small-110.png,wizard\wizard-small-119.png,wizard\wizard-small-138.png
 WizardImageBackColor=#0B0B0E
+; Pages in DJ Suite's card color instead of Windows' gray
+WizardBackColor=#131317
 #else
 WizardStyle=modern
 #endif
@@ -81,7 +83,8 @@ SetupLogging=yes
 SetupWindowTitle=%1 Setup
 UninstallAppFullTitle=Uninstall %1
 WelcomeLabel1=Welcome to DJ Suite
-WelcomeLabel2=Segue, fxbox and QueSet in one app.%n%nDJ Suite installs just for you, in your user folder: no admin password needed, and nothing else to install. Your settings and libraries are kept.%n%nPress Install to start.
+WelcomeLabel2=Segue, fxbox and QueSet in one app.%n%nDJ Suite installs just for you, in your user folder: no admin password needed, and nothing else to install. Your settings and libraries are kept.
+ClickNext=Press Install to start, or Cancel to close Setup.
 FinishedHeadingLabel=DJ Suite is ready
 FinishedLabelNoIcons=DJ Suite is installed.
 FinishedLabel=DJ Suite is installed. Open it from the Start menu or the Desktop.
@@ -126,6 +129,19 @@ Type: filesandordirs; Name: "{app}\queset\queset\__pycache__"
 Type: filesandordirs; Name: "{app}\queset\tests\__pycache__"
 
 [Code]
+procedure InitializeWizard();
+begin
+  // Just "Installing DJ Suite...", not every file's path going by
+  WizardForm.FilenameLabel.Visible := False;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  // The Welcome page is the last one before installing (no other questions): its button installs
+  if CurPageID = wpWelcome then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+end;
+
 function RelaunchAfterUpdate(): Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';

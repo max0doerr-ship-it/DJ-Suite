@@ -71,7 +71,7 @@ try {
     Press $h "{ENTER}"                                   # Install
     for ($i = 0; $i -lt 20 -and -not (Test-Path (Join-Path $dir "DJ Suite.exe")); $i++) { Start-Sleep -Milliseconds 250 }
     Shot (Wizard) "2-installing"
-    for ($i = 0; $i -lt 240 -and -not (Test-Path (Join-Path $dir "unins000.exe")); $i++) { Start-Sleep -Milliseconds 500 }
+    for ($i = 0; $i -lt 240 -and -not (Test-Path (Join-Path $dir "unins000.dat")); $i++) { Start-Sleep -Milliseconds 500 }
     Start-Sleep -Seconds 3
     $h = Wizard
     Shot $h "3-finished"
@@ -81,5 +81,6 @@ try {
     if (!$p.HasExited) { $p.Kill() }
     Get-Process "DJ Suite" -ErrorAction SilentlyContinue | Stop-Process -Force
     $un = Join-Path $dir "unins000.exe"
+    Start-Sleep -Seconds 2
     if (Test-Path $un) { Start-Process $un -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" }
 }
