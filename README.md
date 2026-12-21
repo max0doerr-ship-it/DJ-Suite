@@ -47,7 +47,7 @@ DJ Suite is its own project, and this repo (`DJ-Suite`) is the one home for all 
 | Folder | What | Version | Runs on its own with |
 |---|---|---|---|
 | (top) | the suite: `djsuite.py`, `shell.html`, its updater `suite_update.py`; `DJ Suite.exe` (built from `djsuite_exe.py` by `installer/dj-suite.spec`) | 0.5.1 | `python djsuite.py` |
-| `segue/` | Segue (live mix suggestions, set builder) | 1.6.4 | `python -m ai_dj` in `segue` |
+| `segue/` | Segue (live mix suggestions, set builder) | 1.7.0 | `python -m ai_dj` in `segue` |
 | `fxbox/` | fxbox (Serato FX and stems from the LPD8) | 4.33 | `fxbox hub.bat` in `fxbox` |
 | `queset/` | QueSet (phrase hotcues) | bug check 3 | `queset\run_queset.bat`, or `queset\dist\QueSet\QueSet.exe` once built |
 
@@ -87,7 +87,7 @@ inside DJ Suite.exe are in `%APPDATA%\DJ Suite\logs`.
 - fxbox: `cd fxbox` then `python tests.py` (55 tests)
 - QueSet: `cd queset` then `python -m pytest tests` (153 tests; needs its requirements and Tk)
 
-**Changes.** 0.5.1: nothing to launch. Every tab's part starts when DJ Suite opens (Cues too, and it no
+**Changes.** 0.5.1: a darker, two-click installer; Sets can put a set into Serato's Prepare panel (Segue 1.7.0); and nothing to launch. Every tab's part starts when DJ Suite opens (Cues too, and it no
 longer closes itself when idle); the "Start tools with the suite" switch and the Start buttons are gone. A
 tab that is getting ready says so in DJ Suite's own words, and a part that stops for any reason comes back
 by itself. Inside DJ Suite the parts no longer show their own names, headers, Quit button or Live/Sets

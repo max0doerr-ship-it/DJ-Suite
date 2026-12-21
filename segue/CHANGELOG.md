@@ -3,6 +3,10 @@
 Each section becomes that version's release notes on GitHub, and the app shows it once after
 updating. Write in plain words, one line per change, newest version first.
 
+## 1.7.0
+
+- **Add to Prepare:** open a set in the **Sets** tab and press **Add to Prepare**. Segue puts its tracks into Serato's Prepare panel in order, SoundCloud tracks included, and tells you if any couldn't be found. It takes a few seconds per track and needs Serato in front, so do it before the gig; click anywhere else to stop. Tracks already in Prepare or already played are left out. Needs Serato DJ Pro 4 or newer.
+
 ## 1.6.4
 
 - **Lighter on the laptop:** the green dot in the title bar breathes a few times when Segue starts watching Serato, then stays lit. Breathing for the whole gig kept the window redrawing 60 times a second; with Live open the window now uses about a tenth of the CPU it did.

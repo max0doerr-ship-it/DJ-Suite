@@ -152,6 +152,12 @@ you'd already played before pressing Play don't count, jumping ahead skips the o
 between, and the tick box marks a track played or not by hand. Sets live in a `sets`
 folder next to the app.
 
+**Add to Prepare** puts the set's unplayed tracks into Serato's Prepare panel, in order
+(`ai_dj/prepare.py`). Segue searches Serato for each track, presses Serato's Ctrl+P, and only
+does so when the selected search result is the right track, which it reads from Serato 4 and 5's
+own database. It never writes to that database. Serato has to stay in front: clicking anywhere
+else stops it.
+
 ### Gig recap
 
 **More → Gig recap** shows a set you played, from Serato's history: how long it ran, how many
