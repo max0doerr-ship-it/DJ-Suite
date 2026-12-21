@@ -380,7 +380,7 @@ class Midi:
         try:
             import mido
         except ImportError:
-            self.error = "MIDI library missing. Run install.bat."
+            self.error = "MIDI library missing. " + REPAIR
             return
         try:
             names = mido.get_input_names()
@@ -599,7 +599,7 @@ class Hub:
                 self._cable_fail = str(e)
         port, names, err = self.find_serato_port()
         if err:
-            self.error = f"Can't read MIDI devices: {err}. Run install.bat."
+            self.error = f"Can't read MIDI devices: {err}. " + REPAIR
             return False
         if port is None:
             self.error = ("No MIDI cable to Serato yet. Press Install MIDI cable in Serato "
@@ -1489,6 +1489,8 @@ def in_dj_suite(here=None):
 
 
 SUITE_UPDATE = "fxbox updates with DJ Suite: update DJ Suite to get a newer fxbox"
+# What to do when a library is missing: inside DJ Suite there's no install.bat, DJ Suite carries them
+REPAIR = ("Reinstall DJ Suite (run DJ-Suite-Setup.exe)." if in_dj_suite() else "Run install.bat.")
 
 
 def check_for_update(hub):

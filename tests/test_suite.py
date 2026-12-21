@@ -188,7 +188,7 @@ def test_a_tool_that_dies_at_start_says_where_to_look(tmp_path, monkeypatch):
     s.start("fxbox")
     t = s.tool("fxbox")
     assert t["state"] == "stopped"
-    assert "show errors" in t["note"]
+    assert "FX closed right after starting" in t["note"] and "fxbox.log" in t["note"]
 
 
 def test_asks_who_only_once_per_newcomer(tmp_path, monkeypatch):
@@ -387,7 +387,7 @@ def test_a_tool_that_dies_after_the_grace_time_still_says_so(tmp_path, monkeypat
     proc.poll = lambda: 1
     proc.returncode = 1
     t = s.tool("fxbox")
-    assert t["state"] == "stopped" and "show errors" in t["note"]
+    assert t["state"] == "stopped" and "fxbox.log" in t["note"]
 
 
 def test_a_crash_inside_the_suite_is_an_answer_not_a_dead_window(tmp_path):
@@ -901,22 +901,48 @@ def test_queset_crash_says_where_to_look(tmp_path, monkeypatch):
     monkeypatch.setattr(djsuite, "spawn", lambda cmd, cwd, env=None, console=False: Crashed())
     s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
     t = s.start("queset")
-    assert t["state"] == "stopped" and "QueSet closed right after starting" in t["note"]
+    assert t["state"] == "stopped" and "Cues closed right after starting" in t["note"]
 
 
-def test_autostart_leaves_queset_for_the_cues_tab(tmp_path, monkeypatch):
+def test_every_part_starts_with_dj_suite_fxbox_first(tmp_path, monkeypatch):
+    """One app: nothing to launch. Every tab's part starts when DJ Suite opens, whatever an old
+    "Start tools with the suite" setting said; fxbox first, since Serato needs its MIDI port."""
     started = []
     s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+    s.settings["autostart"] = False
     monkeypatch.setattr(s, "start", lambda name: started.append(name))
     s.autostart()
-    assert "queset" not in started  # QueSet starts when the Cues tab is opened, not with every suite start
+    assert started == ["fxbox", "segue", "queset"]
+
+
+def test_queset_never_closes_itself_inside_dj_suite(tmp_path, monkeypatch):
+    q = tmp_path / "queset"
+    (q / "queset").mkdir(parents=True)
+    (q / "main.py").write_text("")
+    (q / "queset" / "web.py").write_text("")
+    monkeypatch.setattr(djsuite, "BUNDLE", tmp_path)
+    monkeypatch.setattr(djsuite, "_has_queset_parts", lambda: True)
+    cmd, _, _ = djsuite.queset_page_cmd()
+    assert "--stay" in cmd
+
+
+def test_the_window_never_names_a_tool_or_asks_to_launch_one():
+    """The tabs are parts of one app: no Start buttons, no switch, no Segue/fxbox/QueSet on screen."""
+    import re
+    page = (Path(djsuite.__file__).resolve().parent / "shell.html").read_text(encoding="utf-8")
+    body = re.sub(r"<script>.*</script>", "", page, flags=re.S)
+    visible = re.sub(r"<[^>]+>", " ", re.sub(r"<style>.*</style>", "", body, flags=re.S))
+    for word in ("Segue", "fxbox", "QueSet", "Start tools", "Start "):
+        assert word not in visible, word
+    assert 'id="autostart"' not in page
+    words = re.search(r"const WORDS = \{.*?\n\};", page, flags=re.S).group(0)
+    assert not re.search(r"Segue|fxbox|QueSet", words.replace('"segue"', "").replace('an older Segue', ''))  # an old stand-alone Segue on the port is another program
 
 
 def test_the_cues_tab_is_a_page_like_the_others():
     page = (Path(djsuite.__file__).resolve().parent / "shell.html").read_text(encoding="utf-8")
-    assert 'id="queset-frame"' in page and 'id="queset-start"' in page
+    assert 'id="queset-frame"' in page
     assert "fromQs" in page  # Ctrl+1..4 inside QueSet's page switch tabs
-    assert "never stops it" in page.lower() or "never stop" in page.lower()
 
 
 def test_dj_suite_exe_acts_as_python_for_the_tools():

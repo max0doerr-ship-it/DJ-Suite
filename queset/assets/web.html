@@ -257,7 +257,7 @@ async function poll() {
   clearTimeout(pollTimer);
   if (inFlight) return;
   inFlight = true;
-  let next = document.hidden ? 4000 : 1000;
+  let next = document.hidden || !onScreen ? 4000 : 1000;
   try {
     const s = await (await fetch("/api/state" + (rev !== null ? "?rev=" + rev : ""), { cache: "no-store" })).json();
     paint(s);
@@ -270,6 +270,12 @@ async function poll() {
   pollTimer = setTimeout(poll, next);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+// Inside DJ Suite another tab may be showing: then this page asks less often (an iframe isn't "hidden")
+let onScreen = true;
+if (EMBED && "IntersectionObserver" in window) new IntersectionObserver(es => {
+  const was = onScreen; onScreen = es.some(e => e.isIntersecting);
+  if (onScreen && !was) poll();
+}).observe(document.body);
 
 function paint(s) {
   const wasBusy = st && st.busy;
