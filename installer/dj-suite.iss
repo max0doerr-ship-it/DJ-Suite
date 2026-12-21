@@ -70,6 +70,7 @@ WizardSmallImageFile=wizard\wizard-small-55.png,wizard\wizard-small-64.png,wizar
 WizardImageBackColor=#0B0B0E
 ; Pages in DJ Suite's card color instead of Windows' gray
 WizardBackColor=#131317
+WizardSmallImageBackColor=#131317
 #else
 WizardStyle=modern
 #endif

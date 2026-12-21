@@ -18,6 +18,17 @@ public static class Win {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int size);
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr h, EnumProc f, IntPtr p);
+    public static bool HasButton(IntPtr w, string text) {
+        bool found = false;
+        EnumChildWindows(w, (h, p) => {
+            var s = new StringBuilder(256);
+            GetWindowText(h, s, 256);
+            if (IsWindowVisible(h) && s.ToString() == text) { found = true; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
     public static IntPtr Find(string title) {
         IntPtr found = IntPtr.Zero;
         EnumWindows((h, p) => {
@@ -71,9 +82,9 @@ try {
     Press $h "{ENTER}"                                   # Install
     for ($i = 0; $i -lt 20 -and -not (Test-Path (Join-Path $dir "DJ Suite.exe")); $i++) { Start-Sleep -Milliseconds 250 }
     Shot (Wizard) "2-installing"
-    for ($i = 0; $i -lt 240 -and -not (Test-Path (Join-Path $dir "unins000.dat")); $i++) { Start-Sleep -Milliseconds 500 }
-    Start-Sleep -Seconds 3
     $h = Wizard
+    for ($i = 0; $i -lt 480 -and -not [Win]::HasButton($h, "&Finish"); $i++) { Start-Sleep -Milliseconds 500 }
+    Start-Sleep -Seconds 1
     Shot $h "3-finished"
     Press $h "{ENTER}"                                   # Finish (opens DJ Suite, closed below)
     $p.WaitForExit(30000) | Out-Null
