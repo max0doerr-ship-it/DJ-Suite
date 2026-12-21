@@ -55,8 +55,7 @@ jobs:
         if: steps.version.outputs.new == 'true'
         shell: pwsh
         run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $iscc = installer\get-iscc.ps1
           $v = "${{ steps.version.outputs.tag }}".TrimStart("v")
           & $iscc "/DAppVersion=$v" "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

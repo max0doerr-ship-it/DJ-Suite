@@ -9,3 +9,4 @@ queset/queset/_build.py
 build/
 out/
 base.zip
+installer/.iscc/

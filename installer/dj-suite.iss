@@ -29,14 +29,24 @@ AppVersion={#AppVersion}
 AppVerName=DJ Suite {#AppVersion}
 AppPublisher=DJ Suite
 AppComments=Segue, fxbox and QueSet in one app
+AppCopyright=Copyright (C) 2026 DJ Suite
+AppPublisherURL=https://github.com/max0doerr-ship-it/DJ-Suite
+AppSupportURL=https://github.com/max0doerr-ship-it/DJ-Suite
+AppUpdatesURL=https://github.com/max0doerr-ship-it/DJ-Suite/releases/latest
 VersionInfoVersion={#AppVersion}
+VersionInfoCompany=DJ Suite
+VersionInfoDescription=DJ Suite Setup
+VersionInfoProductName=DJ Suite
+VersionInfoProductVersion={#AppVersion}
+VersionInfoCopyright=Copyright (C) 2026 DJ Suite
 DefaultDirName={autopf}\DJ Suite
 DefaultGroupName=DJ Suite
 ; Just for this Windows user: no admin password, and DJ Suite can update itself
 PrivilegesRequired=lowest
 UsePreviousAppDir=yes
-; One click: no questions, straight to installing
-DisableWelcomePage=yes
+; Two clicks: a Welcome page with an Install button, then Finish. No other questions. Silent
+; updates (the Update button) skip every page.
+DisableWelcomePage=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
@@ -50,11 +60,38 @@ OutputDir=..\dist
 OutputBaseFilename=DJ-Suite-Setup
 Compression=lzma2
 SolidCompression=yes
+; The look: dark, like the app, with DJ Suite's pictures (installer\make_wizard_images.py draws
+; them, one per display scaling). Needs Inno Setup 6.6 or later for dark and PNG pictures (the
+; workflows install the latest); an older compiler still builds a plain light setup.
+#if Ver >= EncodeVer(6,6,0)
+WizardStyle=modern dark
+WizardImageFile=wizard\wizard-164.png,wizard\wizard-192.png,wizard\wizard-246.png,wizard\wizard-273.png,wizard\wizard-328.png,wizard\wizard-355.png,wizard\wizard-410.png
+WizardSmallImageFile=wizard\wizard-small-55.png,wizard\wizard-small-64.png,wizard\wizard-small-83.png,wizard\wizard-small-92.png,wizard\wizard-small-110.png,wizard\wizard-small-119.png,wizard\wizard-small-138.png
+WizardImageBackColor=#0B0B0E
+; Pages in DJ Suite's card color instead of Windows' gray
+WizardBackColor=#131317
+WizardSmallImageBackColor=#131317
+#else
 WizardStyle=modern
+#endif
+WizardSizePercent=110
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 SetupLogging=yes
+
+[Messages]
+SetupWindowTitle=%1 Setup
+UninstallAppFullTitle=Uninstall %1
+WelcomeLabel1=Welcome to DJ Suite
+WelcomeLabel2=Segue, fxbox and QueSet in one app.%n%nDJ Suite installs just for you, in your user folder: no admin password needed, and nothing else to install. Your settings and libraries are kept.
+ClickNext=Press Install to start, or Cancel to close Setup.
+FinishedHeadingLabel=DJ Suite is ready
+FinishedLabelNoIcons=DJ Suite is installed.
+FinishedLabel=DJ Suite is installed. Open it from the Start menu or the Desktop.
+ClickFinish=Press Finish to close Setup.
+StatusExtractFiles=Installing DJ Suite...
+InstallingLabel=Installing DJ Suite on this computer. This takes a minute.
 
 [Files]
 ; Only the top folder's zips are left out: DJ Suite.exe's own _internal\base_library.zip (Python's
@@ -79,7 +116,7 @@ Name: "{autoprograms}\DJ Suite"; Filename: "{app}\DJ Suite.exe"; WorkingDir: "{a
 Name: "{autodesktop}\DJ Suite"; Filename: "{app}\DJ Suite.exe"; WorkingDir: "{app}"; AppUserModelID: "DJSuite.App"; Comment: "Segue, fxbox and QueSet in one app"
 
 [Run]
-Filename: "{app}\DJ Suite.exe"; WorkingDir: "{app}"; Description: "Open DJ Suite"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\DJ Suite.exe"; WorkingDir: "{app}"; Description: "Open DJ Suite now"; Flags: postinstall nowait skipifsilent
 ; Updated from inside DJ Suite: open it again
 Filename: "{app}\DJ Suite.exe"; Parameters: "--after-update"; WorkingDir: "{app}"; Flags: nowait; Check: RelaunchAfterUpdate
 
@@ -93,6 +130,19 @@ Type: filesandordirs; Name: "{app}\queset\queset\__pycache__"
 Type: filesandordirs; Name: "{app}\queset\tests\__pycache__"
 
 [Code]
+procedure InitializeWizard();
+begin
+  // Just "Installing DJ Suite...", not every file's path going by
+  WizardForm.FilenameLabel.Visible := False;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  // The Welcome page is the last one before installing (no other questions): its button installs
+  if CurPageID = wpWelcome then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+end;
+
 function RelaunchAfterUpdate(): Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
