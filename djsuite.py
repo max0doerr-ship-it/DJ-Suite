@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 
 import suite_update
 
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 # DJ Suite.exe: the folder the exe is in (shell.html, the tools' folders and the rest sit there).
 FROZEN = bool(getattr(sys, "frozen", False))
 HERE = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
@@ -488,6 +488,7 @@ class Suite:
         self.answered: set[str] = set()  # helpers in procs that have answered on their port at least once
         self.restarts: dict[str, list[float]] = {}  # tool -> when the suite restarted it after a crash
         self.closing = False  # the window is closing: a tool that stops now is not a crash
+        self.gave_up: set[str] = set()  # tools that kept stopping: left alone until Max presses Try again
         self.crashed: set[str] = set()  # tools that crashed after running, for the watcher to restart
         self.qwin: subprocess.Popen | None = None  # QueSet's own window, opened by DJ Suite.exe
         self.updater: suite_update.Updater | None = None
@@ -592,7 +593,7 @@ class Suite:
         since = self.starting.get(name)
         return {"state": state, "port": port, "folder": folder,
                 "url": f"http://127.0.0.1:{port}/?embed=1", "note": self.note.get(name, ""),
-                "blocked_by": w if state == "blocked" else "",
+                "blocked_by": w if state == "blocked" else "", "gave_up": state == "stopped" and name in self.gave_up,
                 "starting_for": int(time.time() - since) if state == "starting" and since else 0}
 
     def _died(self, name: str) -> bool:
@@ -722,6 +723,7 @@ class Suite:
             if len(recent) >= RESTARTS:
                 self.note[name] = (f"{PARTS[name]} stopped {len(recent) + 1} times in a few minutes, so DJ Suite "
                                    f"stopped restarting it. Press Try again. {where_errors(name)}")
+                self.gave_up.add(name)
                 log(f"{name} crashed again: not restarting it")
                 continue
             if port_open(self.ports[name]):
@@ -823,6 +825,7 @@ class Suite:
                     self.procs[name] = spawn([*tool_python(), str(folder / "hub.py"), "--no-browser", "--port",
                                               str(self.ports[name])], folder)
                 self.starting[name] = time.time()
+                self.gave_up.discard(name)
                 self.answered.discard(name)
                 self.closing = False
                 self.note.pop(name, None)
@@ -1085,6 +1088,10 @@ def make_handler(suite: Suite):
             p = urlparse(self.path).path
             tool = body.get("tool")
             if p == "/api/start" and tool in ("segue", "fxbox", "queset"):
+                # The page starts a stopped part by itself (auto), but never one the watcher is about
+                # to restart or gave up on: that would get round its limit of restarts in a row
+                if body.get("auto") and (tool in suite.crashed or tool in suite.gave_up):
+                    return self._send(200, suite.tool(tool))
                 return self._send(200, suite.start(tool))
             if p == "/api/queset/open":
                 return self._send(200, suite.open_queset())

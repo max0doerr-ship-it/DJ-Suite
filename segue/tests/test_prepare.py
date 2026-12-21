@@ -40,7 +40,8 @@ DELILAH = {"title": "Delilah (pull me out of this)", "artist": "Fred again..", "
 class FakeSerato:
     """find_serato, focus, chord and the clipboard, with Serato's side of it in the database."""
 
-    def __init__(self, db, results, streaming=False, leave_after=None, open_=True):
+    def __init__(self, db, results, streaming=False, leave_after=None, open_=True, arrows_leave_search=False):
+        self.arrows_leave_search = arrows_leave_search
         self.db, self.results, self.leave_after, self.open = db, results, leave_after, open_
         self.list_id = 3 if streaming else 1
         self.clip, self.box, self.pressed = "what you copied", "", []
@@ -82,10 +83,12 @@ class FakeSerato:
             self.run("UPDATE assetlist_context SET filter_raw_text = ? WHERE id = 1", self.clip)
             self.select()
         elif vks in ((DOWN,), (UP,)) and self.shown:
+            if self.arrows_leave_search:
+                self.in_search = False
             self.at = min(max(self.at + (1 if vks == (DOWN,) else -1), 0), len(self.shown) - 1)
             self.select()
         elif vks == (TAB,):
-            self.in_search = False
+            self.in_search = not self.in_search  # Tab moves on, wherever the keyboard is
         elif vks == (CTRL, ord("P")) and not self.in_search and self.shown:  # nothing from the search box
             c = sqlite3.connect(self.db)
             with c:
@@ -132,6 +135,11 @@ class PrepareTest(unittest.TestCase):
         # Real case: SoundCloud put "Delilah x Food For The Soul" above Fred again..'s own.
         self.assertEqual(self.add([DELILAH], streaming=True)["added"], 1)
         self.assertEqual(self.paths(), ["streaming://soundcloud/44"])
+
+    def test_arrow_keys_that_already_moved_to_the_results(self):
+        # Then Tab would move the keyboard away again, and Ctrl+P after it does nothing.
+        self.assertEqual(self.add([DELILAH, SUGAR], streaming=True, arrows_leave_search=True)["added"], 2)
+        self.assertEqual(self.paths(), ["streaming://soundcloud/44", "streaming://soundcloud/11"])
 
     def test_never_adds_a_different_track(self):
         v = self.add([DELILAH, SUGAR], results={**RESULTS, "Fred again.. Delilah (pull me out of this)": [3]})
