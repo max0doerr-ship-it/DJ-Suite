@@ -113,16 +113,6 @@ jobs:
       - name: Install, run, refuse while a tool runs, update in place, uninstall
         shell: pwsh
         run: installer\test-installer.ps1 -Setup dist\Setwing-${{ matrix.edition }}-Setup.exe
-      - name: TEMPORARY update the real 0.6.0
-        if: matrix.edition == 'Dev'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17567383636/zip" > old.zip
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Expand-Archive old.zip old
-          installer\tmp-upgrade.ps1 -Old "$PWD\old\DJ-Suite-Dev-Setup.exe" -New "$PWD\dist\Setwing-Dev-Setup.exe"
       # to try a pull request on a real PC before it's released: on its Tests run, under Artifacts
       - uses: actions/upload-artifact@v4
         with:
