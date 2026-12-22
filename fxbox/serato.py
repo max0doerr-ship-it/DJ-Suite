@@ -732,6 +732,8 @@ class Brain:
     def tick(self, now=None):
         now = time.perf_counter() if now is None else now
         with self.lock:
+            if self.stop.is_set():
+                return              # Start made a new brain: a last tick here would switch its effects back
             self.tick_at = now
             flips = []
             for ev, t in self.c.pop_events():

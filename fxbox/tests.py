@@ -1548,6 +1548,27 @@ def test_status_waits_for_a_change():
         srv.shutdown(); srv.server_close()
 
 
+def test_start_again_while_a_pad_is_held():
+    """Start (or a new Serato port) while ECHO was held: the old brain ticked
+    once more on the new port, so Serato's echo was tapped twice (off), and
+    letting go switched it on for good."""
+    c, old, out = brain()
+    old.tick()
+    c.pad(0, True, "lpd8")                           # ECHO
+    old.tick()
+    old.stop.set()                                   # what Start does with the old one
+    old.all_off()
+    new = se.Brain(c, out.append, old.clock)
+    out.clear()
+    new.tick()
+    old.tick()                                       # it was still asleep
+    taps = [m for m in out if m == ("note_on", 13, 0, 127)]
+    assert len(taps) == 1, out
+    c.pad(0, False, "lpd8")
+    new.tick()
+    assert len([m for m in out if m == ("note_on", 13, 0, 127)]) == 2, out    # on, off
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 # the slow ones: they render seconds of audio through the demo engine
 SLOW = {"test_beat_finder", "test_every_pad", "test_knobs_extremes", "test_render"}
