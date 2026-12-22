@@ -190,7 +190,7 @@ class Reporter:
         self.to = parse_dsn(os.environ.get("DJSUITE_CRASH_DSN", SENTRY_DSN) if dsn is None else dsn)
         self.jobs: queue.Queue = queue.Queue(maxsize=50)
         self.lock = threading.Lock()  # the reports on the disk
-        self.sizes: dict[str, dict[Path, int]] = {}  # part -> how long its logs were when it started
+        self.sizes: dict[str, dict[Path, tuple[int, int]]] = {}  # part -> its logs when it started: length, file id
         self.not_before = time.time() + FIRST_SEND
         self.look = 0.0  # when to look for something to send next
 
@@ -249,16 +249,17 @@ class Reporter:
                                        "Thanks! It's on its way."}
 
     # -- noticing a crash (called by the suite; never waits, never raises)
-    def _log_sizes(self, part: str) -> dict[Path, int]:
+    def _log_sizes(self, part: str) -> dict[Path, tuple[int, int]]:
         files = [self.logs / f"{part}.log"]
         if part in ("fxbox", "segue"):  # these keep a log of their own too
             files.append(self.here / part / f"{part}.log")
         out = {}
         for f in files:
             try:
-                out[f] = f.stat().st_size
+                st = f.stat()
+                out[f] = (st.st_size, st.st_ino)
             except OSError:
-                out[f] = 0
+                out[f] = (0, 0)
         return out
 
     def part_starts(self, part: str) -> None:
@@ -289,10 +290,10 @@ class Reporter:
             return
         _, part, code, before, after = job
         found = None
-        for f, end in after.items():
-            start = before.get(f, 0)
-            if start > end:
-                start = 0  # the log was started afresh meanwhile
+        for f, (end, file_id) in after.items():
+            start, was = before.get(f, (0, 0))
+            if start > end or was != file_id:
+                start = 0  # the log was started afresh meanwhile (Segue does that every time it opens)
             try:
                 with open(f, "rb") as h:
                     h.seek(max(start, end - LOG_TAIL))
