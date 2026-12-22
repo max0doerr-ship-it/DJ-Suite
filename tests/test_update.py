@@ -427,3 +427,13 @@ def test_dev_with_no_release_yet_is_up_to_date(tmp_path, gh):
 def test_a_release_with_the_other_builds_setup_is_never_offered(tmp_path, gh):
     api, _ = gh(tag="v0.9.0", setup="DJ-Suite-Dev-Setup.exe")
     assert updater(tmp_path, api, build="beta").check()["state"] == "up_to_date"
+
+
+def test_every_updater_asks_the_renamed_account():
+    """Max's GitHub account is setwingg now. The old name only works while GitHub redirects it, and
+    anyone could take it, so no shipped file may point there."""
+    old = "max0doerr-ship" "-it/"
+    files = ["suite_update.py", "segue/ai_dj/updater.py", "queset/queset/updater.py", "installer/dj-suite.iss"]
+    for f in files:
+        text = (Path(djsuite.__file__).parent / f).read_text(encoding="utf-8")
+        assert old not in text and "setwingg/" in text, f

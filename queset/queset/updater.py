@@ -22,7 +22,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-REPO = "max0doerr-ship-it/queset"
+REPO = "setwingg/queset"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 ASSET = "QueSet-windows.zip"
 

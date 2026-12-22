@@ -24,7 +24,7 @@ from pathlib import Path
 
 from . import __version__
 
-REPO = "max0doerr-ship-it/ai-dj"
+REPO = "setwingg/ai-dj"
 ASSETS = ("Segue-Setup.cmd", "segue-app.zip")  # first one found wins
 PAYLOAD = b"::PAYLOAD::"
 APP_DIR = Path(__file__).resolve().parent.parent

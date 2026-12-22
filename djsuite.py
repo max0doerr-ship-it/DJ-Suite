@@ -42,7 +42,7 @@ import crash_reports
 import edition
 import suite_update
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 # DJ Suite.exe: the folder the exe is in (shell.html, the tools' folders and the rest sit there).
 FROZEN = bool(getattr(sys, "frozen", False))
 HERE = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent

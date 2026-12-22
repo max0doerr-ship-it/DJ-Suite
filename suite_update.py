@@ -31,7 +31,7 @@ from typing import Callable
 
 import edition
 
-REPO = "max0doerr-ship-it/DJ-Suite"
+REPO = "setwingg/DJ-Suite"
 API = "https://api.github.com"
 # Each build only ever looks at its own setup, so a Dev build never reaches testers and a Beta never
 # replaces Dev. Dev's releases are GitHub pre-releases tagged dev-v0.6.0; Beta's are the normal ones,
