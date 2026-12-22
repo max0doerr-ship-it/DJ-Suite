@@ -529,12 +529,16 @@ def updating_from_041(dj: DJ, options):
                 raise RuntimeError("0.4.1 didn't pick the set up")
         time.sleep(3)
     with dj.step("Close it and install this version"):
-        for p in old_parts():
-            try:
-                p.kill()
-            except psutil.NoSuchProcess:
-                pass
-        if not wait_for(lambda: not any(port_open(p) for p in PORTS), 15):
+        def gone():
+            for p in old_parts():
+                try:
+                    p.kill()
+                except psutil.NoSuchProcess:
+                    pass
+            return not any(port_open(p) for p in PORTS)
+        if not wait_for(gone, 30, every=1):  # again and again: one may only just have started
+            print("   still there:", [(c.laddr.port, c.pid, psutil.Process(c.pid).cmdline()) for c in psutil.net_connections("tcp")
+                                      if c.status == "LISTEN" and c.laddr.port in PORTS], flush=True)
             raise RuntimeError("0.4.1 is still running")
         (dj.downloads() / "robot.segue-set.json").unlink()  # so the set can only come from 0.4.1's folder
         install(options.setup)
