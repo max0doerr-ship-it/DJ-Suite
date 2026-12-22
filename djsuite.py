@@ -400,6 +400,8 @@ def spawn(cmd: list[str], cwd: Path, env: dict | None = None, console: bool = Fa
     """Start a program that lives on by itself: closing the suite never takes it down.
     console: in a window of its own (QueSet's first-run setup, so Max sees it working)."""
     kw: dict = dict(cwd=str(cwd), close_fds=True, env={**os.environ, **(env or {})})
+    if FROZEN:  # its output goes nowhere, so DJ Suite.exe has to be told to keep its errors in a log
+        kw["env"]["DJSUITE_HELPER"] = "1"
     if not console:
         kw.update(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if os.name == "nt":
