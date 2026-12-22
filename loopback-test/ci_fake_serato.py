@@ -18,14 +18,14 @@ LIT_CC = 20                      # LPD8 program 2 pad 1: a stem button
 def post(path, body=None):
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", json.dumps(body or {}).encode(),
                                  {"Content-Type": "application/json"})
-    return urllib.request.urlopen(req, timeout=5).read()
+    return urllib.request.urlopen(req, timeout=2).read()
 
 
 def status():
-    return json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=5).read())
+    return json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2).read())
 
 
-for _ in range(60):
+for _ in range(40):
     try:
         if status().get("running"):
             break

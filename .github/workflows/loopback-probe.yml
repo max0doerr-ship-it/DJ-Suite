@@ -6,7 +6,7 @@ on:
 jobs:
   try:
     runs-on: windows-11-arm
-    timeout-minutes: 25
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,7 +23,7 @@ jobs:
           gh release download inbox-preview-17 -R microsoft/MIDI -p "*Tools*arm64.exe" -D t
           $f=(gi t\*.exe).FullName; "$((gi $f).Length/1MB) MB"; Get-AuthenticodeSignature $f | fl Status,SignerCertificate
           $p=Start-Process $f -ArgumentList '/install','/quiet','/norestart','/log',"$PWD\t\log.txt" -Wait -PassThru; "installer exit $($p.ExitCode)"
-          $env:Path=[Environment]::GetEnvironmentVariable('Path','Machine')+';'+$env:Path
+          $env:Path+=";$env:ProgramFiles\Windows MIDI Services\Tools"
           Get-ChildItem "$env:ProgramFiles\Windows MIDI Services" -Recurse -Filter *.exe | % FullName
           python -X utf8 loopback-test\loopback_test.py --check --quiet; "exit $LASTEXITCODE"
           midi loopback create --help
@@ -33,7 +33,8 @@ jobs:
       - name: 3. fxbox and a stand-in Serato
         shell: pwsh
         run: |
-          $p=Start-Process python -ArgumentList '-X','utf8','loopback-test\loopback_test.py','--quiet','--fxbox',"$PWD\fxbox" -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt -WindowStyle Hidden
-          python -X utf8 loopback-test\ci_fake_serato.py 8775; $c=$LASTEXITCODE
+          $p=Start-Process python -ArgumentList '-X','utf8','-u','-X','faulthandler','loopback-test\loopback_test.py','--quiet','--fxbox',"$PWD\fxbox" -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt -WindowStyle Hidden
+          $d=Start-Process python -ArgumentList '-X','utf8','-u','loopback-test\ci_fake_serato.py','8775' -PassThru -RedirectStandardOutput fo.txt -RedirectStandardError fe.txt -WindowStyle Hidden
+          $null=$d.Handle; $done=$d.WaitForExit(75000); "stand-in finished: $done"; $c=if($done){$d.ExitCode}else{9}; gc fo.txt,fe.txt; "fxbox still running: $(-not $p.HasExited)"
           Start-Sleep 4; gc o.txt,e.txt; gc loopback-test\work\messages.txt -TotalCount 30 -ErrorAction SilentlyContinue; gc loopback-test\work\report.txt; gc loopback-test\work\fxbox\fxbox.log -Tail 20 -ErrorAction SilentlyContinue
           git status --short; exit $c
