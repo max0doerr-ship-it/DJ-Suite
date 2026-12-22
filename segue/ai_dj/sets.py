@@ -269,10 +269,13 @@ class SetStore:
                 st = f.stat()
                 if self._seen_downloads.get(str(f)) == st.st_mtime or st.st_size > MAX_FILE:
                     continue
+                try:
+                    got.append(self.save(json.loads(f.read_text(encoding="utf-8")))["id"])
+                except ValueError:
+                    pass  # not a set, or not all there yet: then it changes, and gets another look
                 self._seen_downloads[str(f)] = st.st_mtime
-                got.append(self.save(json.loads(f.read_text(encoding="utf-8")))["id"])
-            except (OSError, ValueError):
-                continue
+            except OSError:
+                continue  # in use (a virus scan, the browser): try again at the next look
         if self._seen_downloads != before:
             try:
                 self.folder.mkdir(parents=True, exist_ok=True)
