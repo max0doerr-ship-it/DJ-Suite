@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 
 import suite_update
 
-VERSION = "0.5.2"
+VERSION = "0.5.3"
 # DJ Suite.exe: the folder the exe is in (shell.html, the tools' folders and the rest sit there).
 FROZEN = bool(getattr(sys, "frozen", False))
 HERE = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
