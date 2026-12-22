@@ -320,6 +320,53 @@ def test_window_install_refused_while_a_tool_runs(tmp_path, gh, monkeypatch):
         fx.server_close()
 
 
+@pytest.mark.parametrize("installs", [True, False])
+def test_the_page_never_starts_a_part_again_while_the_update_installs(tmp_path, gh, monkeypatch, installs):
+    """The page starts a stopped part by itself. While an update has just closed the parts it must
+    not: the setup finds it running, stops, and DJ Suite stays closed without its update."""
+    api, _ = gh()
+    s = djsuite.Suite(tmp_path / "s.json", _free_port(), _free_port(), _free_port())
+    monkeypatch.setattr(djsuite, "running_programs", lambda: set())
+    monkeypatch.setattr(s, "_alive", lambda name: name in alive)
+    close = s.close_tools
+    monkeypatch.setattr(s, "close_tools", lambda **k: (close(**k), alive.clear())[0])
+    alive, started = ["fxbox"], []
+    monkeypatch.setattr(djsuite, "spawn", lambda cmd, cwd, *a, **k: started.append(cmd))
+    monkeypatch.setattr(s, "folder", lambda name: tmp_path)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), djsuite.make_handler(s))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def page_asks():
+        req = urllib.request.Request(base + "/api/start", data=b'{"tool": "fxbox", "auto": true}', method="POST",
+                                     headers={"Content-Type": "application/json"})
+        assert json.loads(urllib.request.urlopen(req, timeout=5).read())["state"] == "stopped"
+
+    def others(folder):  # the slow look for running programs: the page asks meanwhile
+        page_asks()
+        assert not started
+        return [] if installs else ["Segue"]
+    monkeypatch.setattr(djsuite, "others_running_here", others)
+    s.updater = updater(tmp_path, api)
+    s.updater.busy = s.busy_reason
+    s.updater.check()
+    s.updater.download()
+    wait_for(s.updater, "ready", "failed")
+    monkeypatch.setattr(suite_update.subprocess, "Popen", lambda cmd, **k: None)
+    try:
+        assert s.update_action("install")["ok"] is installs
+        if installs:
+            page_asks()  # in the second before the window closes
+            assert not started
+            assert s.quit.wait(3)
+        else:  # it couldn't install: what it closed is back, and a crash is noticed again
+            assert len(started) == 1 and "hub.py" in started[0][1]
+            assert not s.closing
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
 def test_a_waiting_update_installs_at_start_when_nothing_runs(tmp_path, gh, monkeypatch):
     api, _ = gh()
     u = updater(tmp_path, api)
