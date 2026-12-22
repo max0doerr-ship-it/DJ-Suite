@@ -80,3 +80,51 @@ def test_reads_seratos_beatgrid(tmp_path, wav):
     m.save()
     period, first = serato.read_beatgrid(f)
     assert abs(period - p) < 1e-6 and abs(first - 0.150) < 1e-6
+
+
+def _tempo_map(pos: float, bpm: float) -> bytes:
+    """A Tempo Map tag as Serato DJ Pro 5.2 writes it."""
+    import struct as st
+    return (b"\x02\x00\x00\x01" + st.pack(">d", pos) + b"\x00\x00\x00\x01" + bytes(8) + st.pack(">dd", bpm, 0.25)
+            + b"\x01" + bytes(8))
+
+
+def test_reads_the_grid_serato_5_writes(tmp_path, wav):
+    """Serato 5 only writes a Tempo Map tag. Without it QueSet guessed the beat, and the cues were off."""
+    import struct as st
+
+    from mutagen.id3 import GEOB
+    from mutagen.wave import WAVE
+
+    f = tmp_path / "g.wav"
+    f.write_bytes(wav.read_bytes())
+    w = WAVE(f)
+    if w.tags is None:
+        w.add_tags()
+
+    def tag(name, data):
+        w.tags.add(GEOB(encoding=0, mime="application/octet-stream", desc=name, data=data))
+        w.save()
+    old = b"\x01\x00" + st.pack(">I", 1) + st.pack(">ff", 0.5, 124.0) + b"\x00"
+    tag("Serato Tempo Map", _tempo_map(0.0299, 128.0001))
+    assert serato.read_tempo_grid(f).markers == ((0.0299, 128.0001),)
+    tag("Serato BeatGrid", old)             # left behind by an older Serato
+    assert serato.read_tempo_grid(f).markers == ((0.0299, 128.0001),)
+    tag("Serato Tempo Map", b"\x03" + bytes(20))       # from a newer Serato
+    assert serato.read_tempo_grid(f).markers == ((0.5, 124.0),)
+    del w.tags["GEOB:Serato BeatGrid"]
+    w.save()
+    with pytest.raises(ValueError):
+        serato.read_tempo_grid(f)
+
+
+def test_reads_the_serato_5_grid_of_an_m4a():
+    import base64
+    from types import SimpleNamespace
+
+    text = base64.b64encode(serato.TEMPO_PREFIX + _tempo_map(0.0091, 124.002))
+    text = b"\n".join(text[i:i + 72] for i in range(0, len(text), 72)) + b"\n"
+    f = SimpleNamespace(tags={serato.MP4_TEMPO: [text]})
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(serato, "_open", lambda path: ("mp4", f))
+        assert serato.read_tempo_grid("x.m4a").markers == ((0.0091, 124.002),)
