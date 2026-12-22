@@ -48,6 +48,7 @@ ACTIONS = list(DRUM_PADS) + ["ECHO", "REVERB", "ROLL", "LOOP 1", "LOOP 2", "LOOP
 # pads from older versions -> what they are now
 OLD_PADS = {"SNARE ROLL": "SNARE 1/16", "SNARE BUILD": "SNARE 1/16", "KICK BUILD": "KICK 1/4"}
 STEM_WAIT = 0.03             # s: a stem pad going dark waits this long (mode-switch burst)
+OWN_LIGHT = 0.3              # s: Serato lights a stem fxbox itself just brought back within this
 GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can't start them
 # Drums (RMX style): Serato's Sampler plays the snare (slot 1) or kick
 # (slot 2) on the beat at the speed of the pad you hold. Hold a slower pad,
@@ -386,6 +387,7 @@ class Brain:
         self.send = send                 # send((type, channel, number, value))
         self.clock = clock
         self.state = {}                  # (deck, key) -> True while switched on
+        self.stem_in = {}                # (deck, stem key) -> when fxbox last brought it back
         self.cc = {}                     # (deck, key) -> last CC value sent
         self.started = {}                # pad name -> (press counter, time)
         self.knob_last = list(controls.knobs)
@@ -427,6 +429,13 @@ class Brain:
             self.state[(deck, key)] = True
         else:
             self.state.pop((deck, key), None)
+            if key.startswith("STEM "):
+                self.stem_in[(deck, key)] = time.monotonic()
+
+    def own_light(self, deck, key):
+        """Serato lit this stem because fxbox just brought it back, not
+        because a new song was loaded. (One light for each time.)"""
+        return time.monotonic() - self.stem_in.pop((deck, key), -1e9) < OWN_LIGHT
 
     # ---- one step -------------------------------------------------------------
     def want(self, now):

@@ -1569,6 +1569,34 @@ def test_start_again_while_a_pad_is_held():
     assert len([m for m in out if m == ("note_on", 13, 0, 127)]) == 2, out    # on, off
 
 
+def test_echo_out_is_not_a_new_track():
+    """Letting go of ECHO OUT brings all four stems back and Serato lights
+    them all, just like for a new song: fxbox took it for one and forgot the
+    key shift, so PANIC and Stop left the song out of key."""
+    hub, h = _fake_hub()
+    c, b, out = brain()
+    h.brain = b
+    lights = [bytes([0x9D, n, 127]) for n in range(30, 34)]
+    k = se.KNOB_NAMES.index("KEY")
+    b.tick()
+    c.knob(k, 0.75); b.tick()
+    assert b.key_now[0] == 3
+    c.pad(4, True, "lpd8")                           # ECHO OUT
+    b.tick(time.perf_counter() + 1)
+    assert sum(key.startswith("STEM") for _, key in b.state) == 4
+    c.pad(4, False, "lpd8")
+    b.tick()
+    for data in lights:
+        h._from_serato(data)
+    assert b.key_now[0] == 3
+    c.panic(); out.clear(); b.tick()
+    assert len([m for m in out if m == ("note_on", 13, 60, 127)]) == 3 and b.key_now[0] == 0
+    c.knob(k, 0.9); b.tick()
+    for data in lights:                              # really a new song: its own key
+        h._from_serato(data)
+    assert b.key_now[0] == 0
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 # the slow ones: they render seconds of audio through the demo engine
 SLOW = {"test_beat_finder", "test_every_pad", "test_knobs_extremes", "test_render"}

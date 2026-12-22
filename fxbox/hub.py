@@ -697,6 +697,9 @@ class Hub:
         if not hit or not hit[2]:
             return
         deck, key, _ = hit
+        b = self.brain
+        if b is not None and b.own_light(deck, key):
+            return              # ECHO OUT let go lights all four too: that's no new track
         now = time.monotonic()
         seen = self.load_seen.setdefault(deck, {})
         seen[key] = now
