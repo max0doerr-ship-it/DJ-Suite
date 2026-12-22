@@ -6,10 +6,19 @@
 #  3. A crashed tool comes back by itself; the other tools are left alone.
 #  4. The suite crashing leaves the tools running.
 #  5. DJ Suite's own window opens (with Serato closed, closing it closes the tools with it).
+# Both builds are tested: Beta has no FX, so its checks use Segue and QueSet, and it must carry nothing of FX.
 param([Parameter(Mandatory)] [string] $App)
 $ErrorActionPreference = "Stop"
-$App = (Resolve-Path $App).Path
+# On a copy: running it leaves settings and logs in its folder, and that folder is what ships
+$copy = Join-Path ($env:RUNNER_TEMP ?? $env:TEMP) "dj-suite-app"
+if (Test-Path $copy) { Remove-Item -Recurse -Force $copy }
+Copy-Item -Recurse (Resolve-Path $App).Path $copy
+$App = (Resolve-Path $copy).Path
 $exe = Join-Path $App "DJ Suite.exe"
+$edition = (Get-Content (Join-Path $App "edition.txt") -Raw).Trim()
+$fx = $edition -eq "dev"
+$name = if ($fx) { "DJ Suite Dev" } else { "DJ Suite Beta" }
+$other = if ($fx) { "beta" } else { "dev" }
 $env:APPDATA = Join-Path $env:RUNNER_TEMP "dj-suite-appdata"
 if (-not $env:RUNNER_TEMP) { $env:APPDATA = Join-Path $env:TEMP "dj-suite-appdata" }
 New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
@@ -17,7 +26,7 @@ $env:DJSUITE_NO_POPUP = "1"
 
 function Must([bool] $ok, [string] $what) {
     if (-not $ok) {
-        Get-ChildItem (Join-Path $env:APPDATA "DJ Suite") -Recurse -Filter *.log -ErrorAction SilentlyContinue |
+        Get-ChildItem (Join-Path $env:APPDATA $name) -Recurse -Filter *.log -ErrorAction SilentlyContinue |
             ForEach-Object { Write-Host "--- $($_.FullName)"; Get-Content $_.FullName -Tail 40 | Write-Host }
         throw "FAILED: $what"
     }
@@ -46,13 +55,43 @@ function Stop-All() {
     Start-Sleep 2
 }
 
+# 0. Only Dev carries FX and the libraries it needs
+$fxFiles = @(Get-ChildItem $App -Recurse | Where-Object { $_.FullName.Substring($App.Length) -match "aalink|sounddevice|portaudio|asio(?!n)|rtmidi|mido\b|midicable|\\fxbox" })
+$fxFiles | Select-Object -First 8 | ForEach-Object { Write-Host "  $($_.FullName.Substring($App.Length))" }
+$code = "import sys`nfor m in ('aalink', 'sounddevice', 'mido', 'rtmidi'):`n    try:`n        __import__(m)`n    except ImportError:`n        continue`n    sys.exit(7)"
+$p = Start-Process $exe -PassThru -Wait -ArgumentList @("-c", "`"$code`"")
+if ($fx) { Must ($fxFiles.Count -gt 0 -and $p.ExitCode -eq 7) "Dev has FX" }
+else { Must ($fxFiles.Count -eq 0 -and $p.ExitCode -eq 0) "nothing of FX is in Beta (its files, nor inside the exe)" }
+
+# 0b. The first start brings the older DJ Suite's settings, and leaves that one as it was. Not while it runs.
+$old = Join-Path $env:APPDATA "DJ Suite"
+$oldApp = Join-Path $env:LOCALAPPDATA "Programs\DJ Suite"
+$madeOldApp = -not (Test-Path $oldApp)
+New-Item -ItemType Directory -Force $old, (Join-Path $env:APPDATA "QueSet"), "$oldApp\segue\sets", "$oldApp\fxbox" | Out-Null
+Set-Content "$old\settings.json" '{"mine": 1}'
+Set-Content (Join-Path $env:APPDATA "QueSet\written.json") '{}'
+Set-Content "$oldApp\segue\sets\friday.segue-set.json" '{}'
+Set-Content "$oldApp\fxbox\settings.json" '{}'
+$busy = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback, 8766)
+$busy.Start()
+$p = Start-Process $exe -PassThru -Wait -ArgumentList @("--no-window", "--no-autostart", "--port", "8790")
+$busy.Stop()
+Must ($p.ExitCode -eq 1 -and -not (Test-Path (Join-Path $env:APPDATA "$name\settings.json"))) "waits for the older DJ Suite to close"
+
 # 1. Segue and fxbox start inside DJ Suite.exe
 $suite = Start-Process $exe -PassThru -ArgumentList @("--no-window", "--port", "8790")
 Must (Wait-For { (Status) -ne $null } 60) "DJ Suite.exe answers"
-Must (Wait-For { $s = Status; $s.segue.state -eq "running" -and $s.fxbox.state -eq "running" } 120) "Segue and fxbox run"
+$own = Join-Path $env:APPDATA $name
+Must ((Test-Path "$own\settings.json") -and (Test-Path "$own\QueSet\written.json") -and
+      (Test-Path "$App\segue\sets\friday.segue-set.json") -and ((Test-Path "$App\fxbox\settings.json") -eq $fx)) "the older DJ Suite's settings, sets and cue history came along"
+Must ((Test-Path "$old\settings.json") -and (Test-Path "$oldApp\segue\sets\friday.segue-set.json")) "and the older DJ Suite still has them"
+if ($madeOldApp) { Remove-Item -Recurse -Force $oldApp }
+Must ((Status).edition -eq $edition) "it says it's $name"
+function Fx-Ok($s) { if ($fx) { $s.fxbox.state -eq "running" } else { $s.fxbox.state -eq "later" } }
+Must (Wait-For { $s = Status; $s.segue.state -eq "running" -and (Fx-Ok $s) } 120) "Segue runs (and fxbox, in Dev)"
 $h = Helpers
 $h | ForEach-Object { Write-Host "  helper $($_.ProcessId): $($_.CommandLine)" }
-Must (@($h | Where-Object { $_.CommandLine -like "*hub.py*" }).Count -eq 1) "fxbox is a DJ Suite.exe helper"
+Must (@($h | Where-Object { $_.CommandLine -like "*hub.py*" }).Count -eq [int] $fx) "fxbox is a DJ Suite.exe helper (Dev only)"
 Must (@($h | Where-Object { $_.CommandLine -like "*-m ai_dj*" }).Count -eq 1) "Segue is a DJ Suite.exe helper"
 $py = Get-CimInstance Win32_Process | Where-Object { $_.Name -like "python*" -and $_.CommandLine -like "*$App*" }
 Must (-not $py) "no Python of the computer runs a tool"
@@ -70,17 +109,30 @@ Write-Host "  QueSet: $($q.status) $($q.rows | ConvertTo-Json -Compress)"
 Must $analyzed "QueSet analyses a track inside DJ Suite.exe"
 Must ($q.counts.failed -eq 0) "the analysis didn't fail"
 
-# 3. fxbox crashes: it comes back, Segue is left alone
+# 3. A part crashes (fxbox; QueSet in Beta): it comes back, Segue is left alone
 $segue = Helpers | Where-Object { $_.CommandLine -like "*-m ai_dj*" }
-$fx = Helpers | Where-Object { $_.CommandLine -like "*hub.py*" }
-Stop-Process -Id $fx.ProcessId -Force
-Must (Wait-For { $s = Status; $s.fxbox.state -eq "running" -and $s.fxbox.note -like "*started it again*" } 90) "a crashed fxbox restarts by itself"
+$part = if ($fx) { "fxbox" } else { "queset" }
+$script = if ($fx) { "*hub.py*" } else { "*main.py*--web*" }
+$victim = Helpers | Where-Object { $_.CommandLine -like $script } | Select-Object -First 1
+Stop-Process -Id $victim.ProcessId -Force
+Must (Wait-For { $s = Status; $s.$part.state -eq "running" -and $s.$part.note -like "*started it again*" } 90) "a crashed $part restarts by itself"
 Must ((Get-Process -Id $segue.ProcessId -ErrorAction SilentlyContinue) -ne $null) "Segue wasn't touched"
+
+# 3b. The other build opened meanwhile: it says so, exits, and touches nothing
+$twin = Join-Path (Split-Path $env:APPDATA) "dj-suite-other"
+Copy-Item -Recurse $App $twin
+Set-Content "$twin\edition.txt" $other -Encoding ascii
+$p = Start-Process "$twin\DJ Suite.exe" -PassThru -Wait -ArgumentList @("--no-window", "--port", "8790")
+Must ($p.ExitCode -eq 1) "the other build doesn't open next to this one"
+$p = Start-Process "$twin\DJ Suite.exe" -PassThru -Wait -ArgumentList @("--no-window", "--port", "8793")
+Must ($p.ExitCode -eq 1) "nor on parts this one still runs"
+Must ((Get-Process -Id $segue.ProcessId -ErrorAction SilentlyContinue) -ne $null -and (Status).segue.state -eq "running") "and this one kept running"
+Remove-Item -Recurse -Force $twin
 
 # 4. The suite itself crashes: the tools keep running
 Stop-Process -Id $suite.Id -Force
 Start-Sleep 3
-Must ((Port-Open 8765) -and (Port-Open 8766)) "the suite crashing leaves fxbox and Segue running"
+Must (((Port-Open 8765) -eq $fx) -and (Port-Open 8766)) "the suite crashing leaves its parts running"
 Stop-All
 
 # 5. DJ Suite's own window, and closing it closes the tools
@@ -93,11 +145,11 @@ Write-Host "  WebView2 installed: $wv"
 $env:DJSUITE_TRACE = "15"  # if it hangs, trace.log shows where
 $win = Start-Process $exe -PassThru -ArgumentList @("--port", "8791")
 $env:DJSUITE_TRACE = ""
-$shown = Wait-For { $p = Get-Process -Id $win.Id -ErrorAction SilentlyContinue; $p -and $p.MainWindowTitle -eq "DJ Suite" } 60
+$shown = Wait-For { $p = Get-Process -Id $win.Id -ErrorAction SilentlyContinue; $p -and $p.MainWindowTitle -eq $name } 60
 Get-Process -Id $win.Id -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  window: '$($_.MainWindowTitle)' handle $($_.MainWindowHandle)" }
-Must (Wait-For { $s = Status 8791; $s -and $s.segue.state -eq "running" -and $s.fxbox.state -eq "running" } 40) "tools run with the window"
+Must (Wait-For { $s = Status 8791; $s -and $s.segue.state -eq "running" -and (Fx-Ok $s) } 40) "tools run with the window"
 if ($wv) {
-    Must $shown "DJ Suite.exe opens its own window titled DJ Suite"
+    Must $shown "DJ Suite.exe opens its own window titled $name"
     $p = Get-Process -Id $win.Id
     Must ($p.MainWindowHandle -ne 0) "the window belongs to DJ Suite.exe (not a browser)"
     $p.CloseMainWindow() | Out-Null

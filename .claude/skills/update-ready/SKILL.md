@@ -8,7 +8,7 @@ One question: should what is on `main` go out as an update now? This agent only 
 request; the release agent does that. Read `CLAUDE.md` first; its rules and agent limits apply.
 
 ## 1. What would go out?
-List the commits on `main` since the latest release's tag, with their pull requests. Leave out what doesn't reach the app:
+List the commits on `main` since the newest `dev-v…` release's tag (or `v0.5.4`, from before Dev and Beta), with their pull requests. Leave out what doesn't reach the app:
 tests, `.github`, `.claude`, `CLAUDE.md`, README text.
 - Nothing left: the answer is no, there is nothing new. End.
 - `VERSION` on `main` is newer than the latest release: that update is already on its way, or its Release run failed. Say which,

@@ -1,5 +1,19 @@
 # DJ Suite
 
+**Two builds, one codebase.** They install side by side, each with its own folder, settings, icon and updates:
+
+| | DJ Suite Beta | DJ Suite Dev |
+|---|---|---|
+| For | testers | development: it can break at any time |
+| Looks | the normal logo, "Beta" next to the name | a red icon and a red DEV badge |
+| FX tab | "Coming later" (its code isn't in the download) | everything |
+| Release | `v0.6.0`, the latest release | `dev-v0.6.0`, a pre-release |
+
+They use the same ports, so one runs at a time: opening one while the other is open says so and stops nothing. The first
+time either opens, it copies the settings, sets, recaps and cue history of the plain "DJ Suite" (0.5.4 and before) and
+leaves that one as it was. That older app stays installed and working, but gets no more updates; it can be uninstalled.
+`edition.py` tells the builds apart. What follows is about both, where it doesn't say otherwise.
+
 Segue, fxbox and QueSet in one app, `DJ Suite.exe`, with four tabs:
 
 | Tab | Shows | Tool |
@@ -9,11 +23,11 @@ Segue, fxbox and QueSet in one app, `DJ Suite.exe`, with four tabs:
 | FX | Serato's effects and stems from the LPD8 | fxbox |
 | Cues | QueSet's track list, waveform and pads: analyze, fix and write cues right in the tab | QueSet |
 
-**Install.** Download `DJ-Suite-Setup.exe` from the latest release and double-click it. It installs DJ Suite
-for you (no admin password) into `%LOCALAPPDATA%\Programs\DJ Suite` and puts DJ Suite in the Start menu and on
+**Install.** Download `DJ-Suite-Beta-Setup.exe` from the latest release and double-click it. It installs DJ Suite
+for you (no admin password) into `%LOCALAPPDATA%\Programs\DJ Suite Beta` and puts DJ Suite in the Start menu and on
 the Desktop, with its logo. Nothing else is needed: DJ Suite.exe carries everything fxbox, Segue and QueSet
 need (no Python to install). Windows may say "Windows protected your PC" the first time (the setup isn't
-signed): press **More info**, then **Run anyway**. Without installing: unzip `DJ-Suite-windows.zip` and
+signed): press **More info**, then **Run anyway**. Without installing: unzip `DJ-Suite-Beta-windows.zip` and
 double-click `DJ Suite.exe`.
 
 **One app.** DJ Suite opens one window of its own (Windows' WebView2, the engine Windows apps use; no
@@ -64,8 +78,10 @@ off inside DJ Suite, so nothing is ever pulled in from the old `AI-DJ`, `fxbox` 
 repos are left as they were and keep working for the stand-alone apps.
 
 **Releases.** When `main` gets a new `VERSION` in `djsuite.py`, GitHub Actions tests every part, builds
-DJ Suite.exe (and tries it, `installer/test-exe.ps1`) and publishes `DJ-Suite-Setup.exe` (built from `installer/dj-suite.iss` with Inno Setup) and
-`DJ-Suite-windows.zip` (the same `DJ Suite` folder). So merging a version bump into `main` is shipping.
+DJ Suite.exe (and tries it, `installer/test-exe.ps1`) and publishes DJ Suite Dev: `DJ-Suite-Dev-Setup.exe` (built from `installer/dj-suite.iss` with Inno Setup) and
+`DJ-Suite-Dev-windows.zip` (the same folder). So merging a version bump into `main` ships it to Dev, and only to Dev.
+Once that version has been tried, **Actions > Release Beta > Run workflow** with its number builds DJ Suite Beta from the
+same code and gives it to testers. Beta never gets a version Dev didn't have.
 
 **Updating.** DJ Suite looks for a new release when it opens and every six hours (one small question to
 GitHub). When there is one, a strip under the tabs says so; it hides while Serato is open. Nothing is
@@ -75,14 +91,14 @@ DJ Suite again by itself. It never does that while Serato is open, nor while Que
 setup itself refuses to install over a running tool, and never closes programs. A git checkout never
 updates itself.
 
-Settings (picked folders, the autostart switch) and a log are in `%APPDATA%\DJ Suite`; each tool's errors
-inside DJ Suite.exe are in `%APPDATA%\DJ Suite\logs`.
+Settings (picked folders, the autostart switch) and a log are in `%APPDATA%\DJ Suite Dev` or `%APPDATA%\DJ Suite Beta` (QueSet's too, in `QueSet` there); each tool's errors
+inside DJ Suite.exe are in `logs` there.
 
 **Tests** (all run on every pull request, Windows and Linux):
 
 - suite: `python -m pytest tests` (SUITE tests, the updater included)
-- DJ Suite.exe (Windows): `installer\build.ps1` (builds the exe and stages `out\DJ Suite`), then `installer\test-exe.ps1 -App "out\DJ Suite"`
-- setup (Windows): `iscc "/DStage=%CD%\out\DJ Suite" installer\dj-suite.iss`, then `installer\test-installer.ps1 -Setup dist\DJ-Suite-Setup.exe`
+- DJ Suite.exe (Windows): `installer\build.ps1 -Edition dev` or `beta` (builds the exe and stages `out\DJ Suite`), then `installer\test-exe.ps1 -App "out\DJ Suite"`
+- setup (Windows): `iscc /DEdition=Dev "/DStage=%CD%\out\DJ Suite" installer\dj-suite.iss` (or `Beta`), then `installer\test-installer.ps1 -Setup dist\DJ-Suite-Dev-Setup.exe`
 - Segue: `cd segue` then `python -m unittest discover -s tests -t .` (259 tests)
 - fxbox: `cd fxbox` then `python tests.py` (55 tests)
 - QueSet: `cd queset` then `python -m pytest tests` (153 tests; needs its requirements and Tk)

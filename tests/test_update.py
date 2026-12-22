@@ -18,7 +18,7 @@ import suite_update  # noqa: E402
 SETUP = b"MZ fake setup " * 5000
 
 
-def fake_github(tag="v0.9.0", body=SETUP, digest=None, assets=True, size=None):
+def fake_github(tag="v0.9.0", body=SETUP, digest=None, assets=True, size=None, setup="DJ-Suite-Beta-Setup.exe", dev=()):
     """A stand-in for GitHub: the latest release, and its setup file."""
     state = {"hits": 0}
 
@@ -29,11 +29,15 @@ def fake_github(tag="v0.9.0", body=SETUP, digest=None, assets=True, size=None):
         def do_GET(self):
             state["hits"] += 1
             base = f"http://127.0.0.1:{self.server.server_address[1]}"
-            if self.path.endswith("/releases/latest"):
+            if "/releases?" in self.path:  # the whole list, newest first: Dev looks through it
+                out = json.dumps([{"tag_name": t, "html_url": "", "draft": False, "assets": [
+                    {"name": n, "size": len(body), "browser_download_url": base + "/setup.exe"}]}
+                    for t, n in [(tag, setup), *dev]]).encode()
+            elif self.path.endswith("/releases/latest"):
                 rel = {"tag_name": tag, "html_url": "https://github.com/x/releases/tag/" + tag, "assets": []}
                 if assets:
                     rel["assets"].append({
-                        "name": "DJ-Suite-Setup.exe", "size": len(body) if size is None else size,
+                        "name": setup, "size": len(body) if size is None else size,
                         "browser_download_url": base + "/setup.exe",
                         "digest": digest if digest is not None else "sha256:" + hashlib.sha256(body).hexdigest()})
                 out = json.dumps(rel).encode()
@@ -68,11 +72,11 @@ def gh():
         s.server_close()
 
 
-def updater(tmp_path, api, busy="", version="0.4.0"):
+def updater(tmp_path, api, busy="", version="0.4.0", build="beta"):
     here = tmp_path / "DJ Suite"
     here.mkdir(exist_ok=True)
     u = suite_update.Updater(here, version, tmp_path / "appdata", lambda thorough: busy, api=api,
-                             windows=True, log=lambda m: None)
+                             windows=True, log=lambda m: None, build=build)
     u.downloads_from = api
     return u
 
@@ -216,7 +220,7 @@ def test_installs_silently_over_this_copy_and_reopens(tmp_path, gh, monkeypatch)
     r = u.install(r"C:\Python312\pythonw.exe")
     assert r["ok"] and u.state == "installing"
     cmd = ran[0]
-    assert cmd[0].endswith("DJ-Suite-Setup-0.9.0.exe") and "/SILENT" in cmd
+    assert cmd[0].endswith("DJ-Suite-Beta-Setup-0.9.0.exe") and "/SILENT" in cmd
     assert f"/DIR={tmp_path / 'DJ Suite'}" in cmd and "/RELAUNCH=1" in cmd
     assert "/NOCLOSEAPPLICATIONS" in cmd  # the setup never closes a program either
     assert r"/PYTHONW=C:\Python312\pythonw.exe" in cmd
@@ -381,7 +385,7 @@ def test_a_waiting_update_installs_at_start_when_nothing_runs(tmp_path, gh, monk
     real = suite_update.Updater.__init__
 
     def init(self, *a, **k):
-        real(self, *a, **{**k, "windows": True})
+        real(self, *a, **{**k, "windows": True, "build": "beta"})
     monkeypatch.setattr(suite_update.Updater, "__init__", init)
     monkeypatch.setattr(djsuite, "running_programs", lambda: set())
     monkeypatch.setattr(djsuite, "others_running_here", lambda folder: [])
@@ -400,3 +404,26 @@ def test_the_page_has_the_update_bar():
     page = (Path(djsuite.__file__).parent / "shell.html").read_text(encoding="utf-8")
     for bit in ('id="upd"', "/api/update/install", "/api/update/download", "location.reload()", "!s.serato"):
         assert bit in page
+
+
+DEV = [("dev-v0.9.1", "DJ-Suite-Dev-Setup.exe"), ("dev-v0.10.0", "DJ-Suite-Dev-Setup.exe")]
+
+
+def test_dev_only_gets_dev_and_beta_only_gets_beta(tmp_path, gh):
+    api, _ = gh(tag="v0.9.0", dev=DEV)
+    beta, dev = updater(tmp_path, api, build="beta"), updater(tmp_path, api, build="dev")
+    assert beta.check()["latest"] == "0.9.0" and beta._asset["name"] == "DJ-Suite-Beta-Setup.exe"
+    assert dev.check()["latest"] == "0.10.0" and dev._asset["name"] == "DJ-Suite-Dev-Setup.exe"
+    # a newer Beta is nothing to Dev, and the other way round
+    assert updater(tmp_path, api, version="0.10.0", build="dev").check()["state"] == "up_to_date"
+    assert updater(tmp_path, api, version="0.9.0", build="beta").check()["state"] == "up_to_date"
+
+
+def test_dev_with_no_release_yet_is_up_to_date(tmp_path, gh):
+    api, _ = gh(tag="v0.9.0")
+    assert updater(tmp_path, api, build="dev").check()["state"] == "up_to_date"
+
+
+def test_a_release_with_the_other_builds_setup_is_never_offered(tmp_path, gh):
+    api, _ = gh(tag="v0.9.0", setup="DJ-Suite-Dev-Setup.exe")
+    assert updater(tmp_path, api, build="beta").check()["state"] == "up_to_date"

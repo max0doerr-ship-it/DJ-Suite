@@ -1,8 +1,8 @@
-name: Release
+name: Release Dev
 
-# Publishes DJ Suite whenever main has a version (VERSION in djsuite.py) that hasn't been released
-# yet: DJ Suite.exe, with Segue, fxbox and QueSet inside, as a one-click setup
-# (DJ-Suite-Setup.exe, which DJ Suite's Update button also installs) and as a zip.
+# Publishes DJ Suite Dev, Max's own build with everything in it, whenever main has a version (VERSION
+# in djsuite.py) that hasn't been released yet: as a GitHub pre-release tagged dev-v<version>, which only
+# DJ Suite Dev's Update button looks for. Testers get nothing from this: release-beta.yml does that.
 # The tools inside it never update themselves from their old repos; DJ Suite updates them together.
 on:
   push:
@@ -28,12 +28,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v="v$(python -c 'import re; print(re.search(r"^VERSION = \"([^\"]+)\"", open("djsuite.py").read(), re.M).group(1))')"
-          echo "tag=$v" >> "$GITHUB_OUTPUT"
-          if gh release view "$v" >/dev/null 2>&1; then
+          v="$(python -c 'import re; print(re.search(r"^VERSION = \"([^\"]+)\"", open("djsuite.py").read(), re.M).group(1))')"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          # v0.5.4 and before were released before there was a Dev: those versions are done too
+          if gh release view "dev-v$v" >/dev/null 2>&1 || gh release view "v$v" >/dev/null 2>&1; then
             echo "new=false" >> "$GITHUB_OUTPUT"; echo "$v is already released"
           else
-            echo "new=true" >> "$GITHUB_OUTPUT"; echo "Releasing $v"
+            echo "new=true" >> "$GITHUB_OUTPUT"; echo "Releasing DJ Suite Dev $v"
           fi
       - name: Test every part
         if: steps.version.outputs.new == 'true'
@@ -48,23 +49,25 @@ jobs:
         if: steps.version.outputs.new == 'true'
         shell: pwsh
         run: |
-          installer\build.ps1 -Out out
+          installer\build.ps1 -Edition Dev -Out out
           installer\test-exe.ps1 -App "out\DJ Suite"
-          Compress-Archive -Path "out/DJ Suite" -DestinationPath DJ-Suite-windows.zip
-      - name: Build the one-click setup (DJ-Suite-Setup.exe, the same DJ Suite folder)
+          Compress-Archive -Path "out/DJ Suite" -DestinationPath DJ-Suite-Dev-windows.zip
+      - name: Build the one-click setup (DJ-Suite-Dev-Setup.exe, the same DJ Suite folder)
         if: steps.version.outputs.new == 'true'
         shell: pwsh
         run: |
           $iscc = installer\get-iscc.ps1
-          $v = "${{ steps.version.outputs.tag }}".TrimStart("v")
-          & $iscc "/DAppVersion=$v" "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
+          $v = "${{ steps.version.outputs.version }}"
+          & $iscc /DEdition=Dev "/DAppVersion=$v" "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Publish release
+          installer\test-installer.ps1 -Setup dist\DJ-Suite-Dev-Setup.exe
+      - name: Publish the pre-release
         if: steps.version.outputs.new == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="${{ steps.version.outputs.tag }}"
-          gh release create "$tag" dist/DJ-Suite-Setup.exe DJ-Suite-windows.zip --target "$GITHUB_SHA" --title "DJ Suite $tag" \
-            --notes "DJ Suite $tag: Segue, fxbox and QueSet in one app. Download DJ-Suite-Setup.exe and double-click it: it installs DJ Suite for you (no admin password) and puts it in the Start menu and on the Desktop. Already have DJ Suite 0.4 or newer? It offers this update by itself. The zip is the same DJ Suite folder, for running without installing: double-click DJ Suite.exe. See README.md for what's inside."
+          v="${{ steps.version.outputs.version }}"
+          gh release create "dev-v$v" dist/DJ-Suite-Dev-Setup.exe DJ-Suite-Dev-windows.zip --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "DJ Suite Dev $v (development build)" \
+            --notes "The development build of DJ Suite, not meant for testers: it can break at any time. Looking for DJ Suite? Get the latest DJ Suite Beta instead: https://github.com/$GITHUB_REPOSITORY/releases/latest"

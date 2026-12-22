@@ -1246,7 +1246,8 @@ class SplashHandler(BaseHTTPRequestHandler):
             elif p == "/api/status":
                 body, ctype = '{"starting": true}', "application/json"
             elif p == "/api/whoami":          # the DJ Suite knows it's fxbox while it loads
-                body, ctype = json.dumps({"app": "fxbox", "version": VERSION, "starting": True}), \
+                body, ctype = json.dumps({"app": "fxbox", "version": VERSION, "starting": True,
+                                           "edition": os.environ.get("DJSUITE_EDITION", "")}), \
                     "application/json"
             else:
                 body, ctype = SPLASH, "text/html; charset=utf-8"
@@ -1452,7 +1453,8 @@ def make_handler(hub, shutdown):
                         self._send(200, hub.status())
                 elif p == "/api/whoami":
                     # 4.29: lets other apps (Segue, the DJ Suite) tell fxbox apart
-                    self._send(200, {"app": "fxbox", "version": VERSION})
+                    self._send(200, {"app": "fxbox", "version": VERSION,
+                                     "edition": os.environ.get("DJSUITE_EDITION", "")})
                 elif p == "/api/midi_outputs":
                     names, err = hub.serato_ports()
                     self._send(200, {"ports": names, "error": err})
@@ -1601,7 +1603,7 @@ def in_dj_suite(here=None):
 
 SUITE_UPDATE = "fxbox updates with DJ Suite: update DJ Suite to get a newer fxbox"
 # What to do when a library is missing: inside DJ Suite there's no install.bat, DJ Suite carries them
-REPAIR = ("Reinstall DJ Suite (run DJ-Suite-Setup.exe)." if in_dj_suite() else "Run install.bat.")
+REPAIR = ("Install DJ Suite again." if in_dj_suite() else "Run install.bat.")
 
 
 def check_for_update(hub):

@@ -1,7 +1,11 @@
 ; DJ Suite's one-click setup for Windows (Inno Setup 6).
 ;
-; Double-click DJ-Suite-Setup.exe: it installs DJ Suite for this Windows user (no admin password)
-; into %LOCALAPPDATA%\Programs\DJ Suite and adds DJ Suite to the Start menu and the Desktop. DJ
+; Two builds, two setups (see edition.py): DJ-Suite-Dev-Setup.exe and DJ-Suite-Beta-Setup.exe. Each
+; has its own AppId, folder, shortcuts and icon, so they install side by side and neither ever
+; touches the other, nor the plain "DJ Suite" from 0.5.4 and before.
+;
+; Double-click it: it installs DJ Suite for this Windows user (no admin password)
+; into %LOCALAPPDATA%\Programs\DJ Suite Dev (or Beta) and adds DJ Suite to the Start menu and the Desktop. DJ
 ; Suite is one app, DJ Suite.exe, with fxbox, Segue and QueSet inside it and the Python parts they
 ; need built in: nothing else has to be installed. Running it again over an installed DJ Suite
 ; updates it in place; DJ Suite's own Update button runs it silently that way.
@@ -12,8 +16,8 @@
 ; shipped, so an update never overwrites them, and uninstalling leaves them.
 ;
 ; Built by .github/workflows (release and tests):
-;   iscc /DAppVersion=0.4.0 "/DStage=C:\...\out\DJ Suite" installer\dj-suite.iss
-; Stage is the finished DJ Suite folder (the same one that goes into DJ-Suite-windows.zip).
+;   iscc /DEdition=Dev /DAppVersion=0.6.0 "/DStage=C:\...\out\DJ Suite" installer\dj-suite.iss
+; Stage is the finished DJ Suite folder (the same one that goes into the zip).
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -21,26 +25,50 @@
 #ifndef Stage
   #define Stage ".."
 #endif
+; "Dev" or "Beta": the stage has to be the same build (its edition.txt says which)
+#ifndef Edition
+  #error Say which build: /DEdition=Dev or /DEdition=Beta
+#endif
+#if Edition == "Dev"
+  #define Guid "C1D6E7B2-5A0B-4E0C-9A3E-7D1B0F3C62D1"
+  #define Icon "icon-dev.ico"
+  #define Pictures "wizard\dev"
+  #define About "Live, Sets, FX and Cues for Serato. The development build."
+#elif Edition == "Beta"
+  #define Guid "8E2F4A90-3C7D-4B61-B5F8-2A9C4D7E1B06"
+  #define Icon "icon.ico"
+  #define Pictures "wizard\beta"
+  #define About "Live, Sets and Cues for Serato"
+#else
+  #error Edition is Dev or Beta
+#endif
+#define StageEdition FileOpen(Stage + "\edition.txt")
+#if Trim(FileRead(StageEdition)) != Lowercase(Edition)
+  #error The stage folder is the other build
+#endif
+#expr FileClose(StageEdition)
+#define Name "DJ Suite " + Edition
+#define SetupName "DJ-Suite-" + Edition + "-Setup"
 
 [Setup]
-AppId={{429744D8-C326-494D-B1E2-36684F5FB448}
-AppName=DJ Suite
+AppId={{{#Guid}}
+AppName={#Name}
 AppVersion={#AppVersion}
-AppVerName=DJ Suite {#AppVersion}
+AppVerName={#Name} {#AppVersion}
 AppPublisher=DJ Suite
-AppComments=Segue, fxbox and QueSet in one app
+AppComments={#About}
 AppCopyright=Copyright (C) 2026 DJ Suite
 AppPublisherURL=https://github.com/max0doerr-ship-it/DJ-Suite
 AppSupportURL=https://github.com/max0doerr-ship-it/DJ-Suite
-AppUpdatesURL=https://github.com/max0doerr-ship-it/DJ-Suite/releases/latest
+AppUpdatesURL=https://github.com/max0doerr-ship-it/DJ-Suite/releases
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany=DJ Suite
-VersionInfoDescription=DJ Suite Setup
-VersionInfoProductName=DJ Suite
+VersionInfoDescription={#Name} Setup
+VersionInfoProductName={#Name}
 VersionInfoProductVersion={#AppVersion}
 VersionInfoCopyright=Copyright (C) 2026 DJ Suite
-DefaultDirName={autopf}\DJ Suite
-DefaultGroupName=DJ Suite
+DefaultDirName={autopf}\{#Name}
+DefaultGroupName={#Name}
 ; Just for this Windows user: no admin password, and DJ Suite can update itself
 PrivilegesRequired=lowest
 UsePreviousAppDir=yes
@@ -53,11 +81,11 @@ DisableReadyPage=yes
 ; Never close or restart a program (fxbox or Segue may be playing)
 CloseApplications=no
 RestartApplications=no
-SetupIconFile=..\icon.ico
+SetupIconFile=..\{#Icon}
 UninstallDisplayIcon={app}\DJ Suite.exe
-UninstallDisplayName=DJ Suite
+UninstallDisplayName={#Name}
 OutputDir=..\dist
-OutputBaseFilename=DJ-Suite-Setup
+OutputBaseFilename={#SetupName}
 Compression=lzma2
 SolidCompression=yes
 ; The look: dark, like the app, with DJ Suite's pictures (installer\make_wizard_images.py draws
@@ -65,8 +93,8 @@ SolidCompression=yes
 ; workflows install the latest); an older compiler still builds a plain light setup.
 #if Ver >= EncodeVer(6,6,0)
 WizardStyle=modern dark
-WizardImageFile=wizard\wizard-164.png,wizard\wizard-192.png,wizard\wizard-246.png,wizard\wizard-273.png,wizard\wizard-328.png,wizard\wizard-355.png,wizard\wizard-410.png
-WizardSmallImageFile=wizard\wizard-small-55.png,wizard\wizard-small-64.png,wizard\wizard-small-83.png,wizard\wizard-small-92.png,wizard\wizard-small-110.png,wizard\wizard-small-119.png,wizard\wizard-small-138.png
+WizardImageFile={#Pictures}\wizard-164.png,{#Pictures}\wizard-192.png,{#Pictures}\wizard-246.png,{#Pictures}\wizard-273.png,{#Pictures}\wizard-328.png,{#Pictures}\wizard-355.png,{#Pictures}\wizard-410.png
+WizardSmallImageFile={#Pictures}\wizard-small-55.png,{#Pictures}\wizard-small-64.png,{#Pictures}\wizard-small-83.png,{#Pictures}\wizard-small-92.png,{#Pictures}\wizard-small-110.png,{#Pictures}\wizard-small-119.png,{#Pictures}\wizard-small-138.png
 WizardImageBackColor=#0B0B0E
 ; Pages in DJ Suite's card color instead of Windows' gray
 WizardBackColor=#131317
@@ -83,15 +111,15 @@ SetupLogging=yes
 [Messages]
 SetupWindowTitle=%1 Setup
 UninstallAppFullTitle=Uninstall %1
-WelcomeLabel1=Welcome to DJ Suite
-WelcomeLabel2=Segue, fxbox and QueSet in one app.%n%nDJ Suite installs just for you, in your user folder: no admin password needed, and nothing else to install. Your settings and libraries are kept.
+WelcomeLabel1=Welcome to {#Name}
+WelcomeLabel2={#About}%n%nIt installs just for you, in your user folder: no admin password needed, and nothing else to install. Your settings and libraries are kept.
 ClickNext=Press Install to start, or Cancel to close Setup.
-FinishedHeadingLabel=DJ Suite is ready
-FinishedLabelNoIcons=DJ Suite is installed.
-FinishedLabel=DJ Suite is installed. Open it from the Start menu or the Desktop.
+FinishedHeadingLabel={#Name} is ready
+FinishedLabelNoIcons={#Name} is installed.
+FinishedLabel={#Name} is installed. Open it from the Start menu or the Desktop.
 ClickFinish=Press Finish to close Setup.
-StatusExtractFiles=Installing DJ Suite...
-InstallingLabel=Installing DJ Suite on this computer. This takes a minute.
+StatusExtractFiles=Installing {#Name}...
+InstallingLabel=Installing {#Name} on this computer. This takes a minute.
 
 [Files]
 ; Only the top folder's zips are left out: DJ Suite.exe's own _internal\base_library.zip (Python's
@@ -99,24 +127,16 @@ InstallingLabel=Installing DJ Suite on this computer. This takes a minute.
 Source: "{#Stage}\*"; DestDir: "{app}"; Excludes: "\.git,\.github,\installer,\dist,\out,__pycache__,\*.zip"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
-; Launchers from before 0.5.0: only DJ Suite.exe starts things now
-Type: files; Name: "{app}\DJ Suite.bat"
-Type: files; Name: "{app}\fxbox\fxbox hub.bat"
-Type: files; Name: "{app}\fxbox\fxbox hub (show errors).bat"
-Type: files; Name: "{app}\fxbox\install.bat"
-Type: files; Name: "{app}\fxbox\start-demo.bat"
-Type: files; Name: "{app}\queset\run_queset.bat"
-Type: files; Name: "{app}\queset\build_exe.bat"
-Type: filesandordirs; Name: "{app}\queset\dist"
+; The libraries of the version before
 Type: filesandordirs; Name: "{app}\_internal"
 
 [Icons]
 ; AppUserModelID: the same id DJ Suite.exe gives its window, so it's one taskbar button with the logo
-Name: "{autoprograms}\DJ Suite"; Filename: "{app}\DJ Suite.exe"; WorkingDir: "{app}"; AppUserModelID: "DJSuite.App"; Comment: "Segue, fxbox and QueSet in one app"
-Name: "{autodesktop}\DJ Suite"; Filename: "{app}\DJ Suite.exe"; WorkingDir: "{app}"; AppUserModelID: "DJSuite.App"; Comment: "Segue, fxbox and QueSet in one app"
+Name: "{autoprograms}\{#Name}"; Filename: "{app}\DJ Suite.exe"; WorkingDir: "{app}"; AppUserModelID: "DJSuite.{#Edition}"; Comment: "{#About}"
+Name: "{autodesktop}\{#Name}"; Filename: "{app}\DJ Suite.exe"; WorkingDir: "{app}"; AppUserModelID: "DJSuite.{#Edition}"; Comment: "{#About}"
 
 [Run]
-Filename: "{app}\DJ Suite.exe"; WorkingDir: "{app}"; Description: "Open DJ Suite now"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\DJ Suite.exe"; WorkingDir: "{app}"; Description: "Open {#Name} now"; Flags: postinstall nowait skipifsilent
 ; Updated from inside DJ Suite: open it again
 Filename: "{app}\DJ Suite.exe"; Parameters: "--after-update"; WorkingDir: "{app}"; Flags: nowait; Check: RelaunchAfterUpdate
 
@@ -180,10 +200,11 @@ begin
       if not VarIsNull(P.ExecutablePath) then Exe := P.ExecutablePath;
       Cmd := Lowercase(Cmd);
       Exe := Lowercase(Exe);
-      if ((Pos(Dir, Exe) > 0) or (Pos(Dir, Cmd) > 0) or (Pos(' -m ai_dj', Cmd) > 0))
+      // Only this build's own folder counts: the other build may be playing, and isn't touched
+      if ((Pos(Dir, Exe) > 0) or (Pos(Dir, Cmd) > 0))
          and (Pos('djsuite.py', Cmd) = 0) and (Pos('unins0', Cmd + Exe) = 0)
          and not ((ExtractFileName(Exe) = 'dj suite.exe') and not IsTool(Cmd))
-         and (Pos('dj-suite-setup', Cmd + Exe) = 0) and (ExtractFileExt(Exe) <> '.tmp') then
+         and (Pos(Lowercase('{#SetupName}'), Cmd + Exe) = 0) and (ExtractFileExt(Exe) <> '.tmp') then
       begin
         if (Pos('queset', Cmd + Exe) > 0) or (Pos('main.py', Cmd) > 0) or (Pos('multiprocessing', Cmd) > 0) then Name := 'QueSet'
         else if (Pos('hub.py', Cmd) > 0) or (Pos('fxbox', Cmd) > 0) then Name := 'fxbox'
@@ -245,18 +266,18 @@ begin
         if not SuiteRunning(ExpandConstant('{app}')) then Exit;
         Sleep(1000);
       end;
-      Result := 'DJ Suite is still open. Close it, then run Setup again.';
+      Result := '{#Name} is still open. Close it, then run Setup again.';
       if WizardSilent then Exit;
-      if MsgBox('DJ Suite is open. Close its window (that closes fxbox, Segue and QueSet too), then press Retry.',
+      if MsgBox('{#Name} is open. Close its window, then press Retry.',
                 mbInformation, MB_RETRYCANCEL) <> IDRETRY then Exit;
       Result := '';
       Continue;
     end;
-    Log('Running from DJ Suite''s folder: ' + Running);
-    Result := Running + ' is running from DJ Suite''s folder. Setup never closes your tools (they might be playing): ' +
+    Log('Running from {#Name}''s folder: ' + Running);
+    Result := Running + ' is running from {#Name}''s folder. Setup never closes your tools (they might be playing): ' +
               'close them, then run Setup again.';
     if WizardSilent then Exit;
-    if MsgBox(Running + ' is running from DJ Suite''s folder.' + #13#10#13#10 +
+    if MsgBox(Running + ' is running from {#Name}''s folder.' + #13#10#13#10 +
               'Setup never closes your tools, since they might be playing. Close ' + Running +
               ', then press Retry.', mbInformation, MB_RETRYCANCEL) <> IDRETRY then Exit;
   end;
@@ -273,7 +294,7 @@ begin
     if Running = '' then Exit;
     Result := False;
     if UninstallSilent then Exit;
-    if MsgBox(Running + ' is running from DJ Suite''s folder. Close it first, then press Retry. ' +
+    if MsgBox(Running + ' is running from {#Name}''s folder. Close it first, then press Retry. ' +
               'Uninstalling never closes your tools.', mbInformation, MB_RETRYCANCEL) <> IDRETRY then Exit;
     Result := True;
   end;

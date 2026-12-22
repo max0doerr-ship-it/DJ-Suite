@@ -6,6 +6,7 @@ imports: this script writes that file from the tools' own imports (the standard 
 libraries they use), leaving the tools' own modules out so the files on disk are what runs.
 
     python installer/exe_deps.py           write installer/exe_imports.py
+    python installer/exe_deps.py --beta F  write the Beta's to file F: without fxbox (dj-suite.spec does this)
     python installer/exe_deps.py --check   fail if it's out of date (the suite's tests run this)
 """
 
@@ -32,9 +33,11 @@ NEVER = {"pytest", "setuptools", "pip", "PyInstaller", "objc", "AppKit", "Founda
          "System"}  # System: .NET namespaces (pythonnet), there once `clr` is loaded
 
 
-def tool_files() -> list[Path]:
+def tool_files(without: tuple[str, ...] = ()) -> list[Path]:
     out = []
-    for folder in TOOLS.values():
+    for name, folder in TOOLS.items():
+        if name in without:
+            continue
         for f in sorted(folder.rglob("*.py")) + sorted(folder.rglob("*.pyw")):
             if not SKIP_DIRS.intersection(f.relative_to(folder).parts[:-1]):
                 out.append(f)
@@ -53,10 +56,10 @@ def own_names() -> set[str]:
     return names
 
 
-def imports() -> list[str]:
+def imports(without: tuple[str, ...] = ()) -> list[str]:
     own = own_names()
     found: set[str] = set()
-    for f in tool_files():
+    for f in tool_files(without):
         tree = ast.parse(f.read_text(encoding="utf-8"), str(f))
         for n in ast.walk(tree):
             if isinstance(n, ast.Import):
@@ -68,7 +71,7 @@ def imports() -> list[str]:
                     if a.name != "*":
                         found.add(f"{n.module}.{a.name}")
     keep = {m for m in found if m.split(".")[0] not in own | NEVER | {"__future__"}}
-    return sorted(keep | set(EXTRA))
+    return sorted(keep | (set() if "fxbox" in without else set(EXTRA)))
 
 
 def render(mods: list[str]) -> str:
@@ -85,6 +88,9 @@ def render(mods: list[str]) -> str:
 
 
 def main(argv: list[str]) -> int:
+    if "--beta" in argv:
+        Path(argv[argv.index("--beta") + 1]).write_text(render(imports(without=("fxbox",))), encoding="utf-8")
+        return 0
     text = render(imports())
     if "--check" in argv:
         if not OUT.is_file() or OUT.read_text(encoding="utf-8") != text:

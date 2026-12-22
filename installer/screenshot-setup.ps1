@@ -1,10 +1,11 @@
-# Takes pictures of DJ-Suite-Setup.exe's pages the way Max sees them (Welcome, Installing,
+# Takes pictures of a setup's pages the way Max sees them (Welcome, Installing,
 # Finished), to check the setup's look without a Windows computer at hand. GitHub Actions runs it
 # after the installer test and keeps the pictures as the run's "setup-screenshots" download.
-#   installer\screenshot-setup.ps1 -Setup dist\DJ-Suite-Setup.exe -Out setup-screenshots
+#   installer\screenshot-setup.ps1 -Setup dist\DJ-Suite-Beta-Setup.exe -Out setup-screenshots
 # Installs into a temporary folder and uninstalls again afterwards.
 param([Parameter(Mandatory)] [string] $Setup, [string] $Out = "setup-screenshots")
 $ErrorActionPreference = "Stop"
+$name = if ((Split-Path $Setup -Leaf) -like "*-Dev-*") { "DJ Suite Dev" } else { "DJ Suite Beta" }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
 using System;
@@ -47,7 +48,7 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 
 function Wizard([int] $seconds = 30) {
     for ($i = 0; $i -lt $seconds * 4; $i++) {
-        $h = [Win]::Find("DJ Suite Setup")
+        $h = [Win]::Find("$name Setup")
         if ($h -ne [IntPtr]::Zero) { return $h }
         Start-Sleep -Milliseconds 250
     }

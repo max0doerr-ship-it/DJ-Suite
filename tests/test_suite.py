@@ -12,6 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import djsuite  # noqa: E402
+import edition  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -528,7 +529,7 @@ def test_port_taken_by_another_program_exits_cleanly(monkeypatch):
 
 
 def test_opened_twice_shows_the_running_one(monkeypatch):
-    srv, posts = serve({"/api/whoami": (200, b'{"app": "djsuite"}')})
+    srv, posts = serve({"/api/whoami": (200, b'{"app": "djsuite", "edition": "dev"}')})
     try:
         assert djsuite.main(["--port", str(srv.server_address[1]), "--no-window", "--no-autostart"]) == 0
         assert posts == []
@@ -1003,7 +1004,7 @@ def test_dj_suite_exe_runs_a_script_like_python(tmp_path, monkeypatch):
 def test_a_part_that_cant_start_leaves_its_error_in_the_log_the_window_names(tmp_path, monkeypatch, name):
     """The window says "Details: ...": the error has to be in that file."""
     monkeypatch.setattr(djsuite, "FROZEN", True)
-    monkeypatch.setattr(djsuite, "APP_DIR", tmp_path / "appdata" / "DJ Suite")
+    monkeypatch.setattr(djsuite, "APP_DIR", tmp_path / "appdata" / edition.NAME)
     monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
     (tmp_path / "ai_dj").mkdir()
     # Like Segue, which moves its output to a log of its own first
@@ -1029,3 +1030,141 @@ def test_every_library_the_tools_import_is_packed_into_the_exe():
         assert lib in text, lib
     for own in ("import ai_dj", "import queset", "import hub", "import lpd8"):
         assert own not in text, own  # the tools' own code runs from their folders, never from the exe
+
+
+# ------------------------------------------------------------------ Dev and Beta
+
+@pytest.fixture
+def beta(monkeypatch):
+    monkeypatch.setattr(edition, "EDITION", "beta")
+    monkeypatch.setattr(djsuite, "BUILD", "beta")
+    monkeypatch.setattr(djsuite, "APP_NAME", "DJ Suite Beta")
+    monkeypatch.setattr(djsuite, "TOOLS", ("segue", "queset"))
+
+
+def test_which_build_a_folder_is(tmp_path):
+    (tmp_path / "edition.txt").write_text("beta\r\n")
+    assert edition.read(tmp_path) == "beta"
+    (tmp_path / "edition.txt").write_text("dev")
+    assert edition.read(tmp_path) == "dev"
+    (tmp_path / "edition.txt").unlink()
+    assert edition.read(tmp_path) == "beta"  # no FX in it: it must never take Dev's updates
+    (tmp_path / "fxbox").mkdir()
+    assert edition.read(tmp_path) == "dev"
+
+
+def test_beta_never_touches_fx(tmp_path, monkeypatch, beta):
+    fx, posts = serve({"/api/whoami": (200, b'{"app": "fxbox"}')})
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=fx.server_address[1], queset_port=free_port())
+    started = []
+    monkeypatch.setattr(s, "start", lambda name: started.append(name))
+    s.autostart()
+    s.close_tools(wait=0.1)
+    assert started == ["segue", "queset"] and posts == []
+    assert s.status()["fxbox"] == {"state": "later"}
+    page = djsuite.shell_page().decode()
+    assert 'data-edition="beta" data-fx="later"' in page and "<title>DJ Suite Beta</title>" in page
+    fx.shutdown()
+
+
+@pytest.mark.parametrize("answer,name", [
+    (b'{"app": "djsuite", "edition": "dev"}', "DJ Suite Dev is open"),
+    (b'{"app": "djsuite"}', "DJ Suite is open"),  # 0.5.4 and before
+])
+def test_the_other_build_open_is_said_and_left_alone(monkeypatch, beta, answer, name):
+    srv, posts = serve({"/api/whoami": (200, answer)})
+    said = []
+    monkeypatch.setattr(djsuite, "_cant_start", lambda m: said.append(m) or 1)
+    monkeypatch.setattr(djsuite, "show_existing", lambda url: said.append("shown"))
+    assert djsuite.main(["--port", str(srv.server_address[1])]) == 1
+    assert len(said) == 1 and said[0].startswith(name) and posts == []
+    srv.shutdown()
+
+
+def test_a_part_the_other_build_left_running_is_never_taken_over(monkeypatch, beta):
+    srv, posts = serve({"/api/whoami": (200, b'{"app": "queset", "edition": "dev"}')})
+    for p in ("FXBOX_PORT", "SEGUE_PORT"):
+        monkeypatch.setattr(djsuite, p, free_port())
+    monkeypatch.setattr(djsuite, "QUESET_PORT", srv.server_address[1])
+    assert "DJ Suite Dev is still finishing" in djsuite.parts_of_other() and posts == []
+    monkeypatch.setattr(edition, "EDITION", "dev")
+    assert djsuite.parts_of_other() == ""  # its own part from before: picked up, as always
+    srv.shutdown()
+
+
+def _old_suite(tmp_path, monkeypatch):
+    for v in ("APPDATA", "LOCALAPPDATA"):
+        monkeypatch.setenv(v, str(tmp_path / v))
+    files = {"APPDATA/DJ Suite/settings.json": "old", "APPDATA/DJ Suite/window/EBWebView/Default/Local Storage/1.log": "tab",
+             "APPDATA/DJ Suite/window/EBWebView/Default/Cache/big": "no", "APPDATA/QueSet/backups/run-1.json": "undo",
+             "APPDATA/QueSet/cache/t.json.gz": "analysis", "LOCALAPPDATA/Programs/DJ Suite/segue/sets/fri.segue-set.json": "set",
+             "LOCALAPPDATA/Programs/DJ Suite/segue/ai_dj/app.py": "old code", "LOCALAPPDATA/Programs/DJ Suite/fxbox/settings.json": "pads"}
+    for f, text in files.items():
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text(text)
+    monkeypatch.setattr(djsuite, "FROZEN", True)
+    monkeypatch.setattr(djsuite, "HERE", tmp_path / "new")
+    monkeypatch.setattr(djsuite, "APP_DIR", tmp_path / "APPDATA" / "DJ Suite Dev")
+    monkeypatch.setattr(djsuite, "LOG", tmp_path / "log")
+    for p in ("FXBOX_PORT", "SEGUE_PORT", "QUESET_PORT"):
+        monkeypatch.setattr(djsuite, p, free_port())
+    return files
+
+
+def test_the_first_start_copies_everything_of_the_older_dj_suite_once(tmp_path, monkeypatch):
+    files = _old_suite(tmp_path, monkeypatch)
+    own, new = tmp_path / "APPDATA" / "DJ Suite Dev", tmp_path / "new"
+    (new / "fxbox").mkdir(parents=True)
+    assert djsuite.first_start() == ""
+    for t in threading.enumerate():
+        if t.name == "copy-cache":
+            t.join(10)
+    assert (own / "settings.json").read_text() == "old"
+    assert (own / "window/EBWebView/Default/Local Storage/1.log").read_text() == "tab"
+    assert not (own / "window/EBWebView/Default/Cache").exists()
+    assert (own / "QueSet/backups/run-1.json").read_text() == "undo"
+    assert (own / "QueSet/cache/t.json.gz").read_text() == "analysis"
+    assert (new / "segue/sets/fri.segue-set.json").read_text() == "set"
+    assert (new / "fxbox/settings.json").read_text() == "pads"
+    assert not (new / "segue/ai_dj").exists()  # settings only, never old code
+    assert all((tmp_path / f).read_text() == text for f, text in files.items())  # the old one is as it was
+    (new / "fxbox/settings.json").unlink()
+    djsuite.first_start()
+    assert not (new / "fxbox/settings.json").exists()  # once
+
+
+def test_the_first_start_waits_for_the_older_dj_suite_and_never_overwrites(tmp_path, monkeypatch):
+    _old_suite(tmp_path, monkeypatch)
+    srv, posts = serve({})
+    monkeypatch.setattr(djsuite, "SEGUE_PORT", srv.server_address[1])
+    assert "still running" in djsuite.first_start() and posts == []
+    assert not (tmp_path / "new").exists()
+    srv.shutdown()
+    monkeypatch.setattr(djsuite, "SEGUE_PORT", free_port())
+    (tmp_path / "new/fxbox").mkdir(parents=True)
+    (tmp_path / "new/fxbox/settings.json").write_text("mine")
+    assert djsuite.first_start() == ""
+    assert (tmp_path / "new/fxbox/settings.json").read_text() == "mine"
+
+
+def test_beta_leaves_the_older_fx_settings_where_they_are(tmp_path, monkeypatch, beta):
+    _old_suite(tmp_path, monkeypatch)
+    djsuite.first_start()
+    assert (tmp_path / "new/segue/sets").is_dir() and not (tmp_path / "new/fxbox").exists()
+
+
+def test_each_build_keeps_its_own_cue_settings(tmp_path, monkeypatch):
+    p = djsuite.spawn([sys.executable, "-c", "import os; open('env', 'w').write(os.environ['QUESET_DATA'] + '|' + os.environ['DJSUITE_EDITION'])"], tmp_path)
+    assert p.wait(20) == 0
+    assert (tmp_path / "env").read_text() == f"{djsuite.APP_DIR / 'QueSet'}|dev"
+
+
+def test_beta_packs_nothing_only_fx_needs(tmp_path):
+    import subprocess
+    root = Path(djsuite.__file__).parent
+    out = tmp_path / "exe_imports.py"
+    subprocess.run([sys.executable, str(root / "installer" / "exe_deps.py"), "--beta", str(out)], check=True)
+    text = out.read_text()
+    assert "import av" in text and "import mutagen" in text and "import tkinter" in text
+    for lib in ("aalink", "sounddevice", "mido", "rtmidi"):
+        assert lib not in text, lib

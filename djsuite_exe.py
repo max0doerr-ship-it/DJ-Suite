@@ -24,12 +24,14 @@ import time
 import traceback
 from pathlib import Path
 
+import edition
+
 FLAGS = {"-u", "-B", "-E", "-s", "-I", "-O", "-OO", "-q", "-X"}  # Python flags a tool may pass: no effect here
 
 
 def helper_log(name: str) -> Path:
     """Where a helper's errors go (a windowless exe has nowhere to print)."""
-    d = Path(os.environ.get("APPDATA") or Path.home() / ".config") / "DJ Suite" / "logs"
+    d = edition.data_dir() / "logs"
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"{name}.log"
     try:

@@ -38,6 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+import edition
 import suite_update
 
 VERSION = "0.5.4"
@@ -49,12 +50,18 @@ HERE = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resol
 # still runs on its own from its folder, exactly as before.
 BUNDLE = HERE
 PORT = 8770  # the suite's own page
+BUILD = edition.EDITION  # "dev" or "beta"
+APP_NAME = edition.NAME  # "DJ Suite Dev" or "DJ Suite Beta" (edition.py)
+# The parts this build has, in the order they start (fxbox first: Serato needs its MIDI port).
+# Beta has no FX: its tab says "Coming later", and nothing here looks for, starts or stops an fxbox.
+TOOLS = ("fxbox", "segue", "queset") if edition.HAS_FX else ("segue", "queset")
 SEGUE_PORT = 8766  # Segue 1.6+ (Segue up to 1.5 used 8765, the same as fxbox)
 FXBOX_PORT = 8765
 QUESET_PORT = 8767  # QueSet's page (QueSet --web), shown in the Cues tab
-APP_DIR = Path(os.environ.get("APPDATA") or Path.home() / ".config") / "DJ Suite"
+APP_DIR = edition.data_dir()
 SETTINGS = APP_DIR / "settings.json"
 LOG = APP_DIR / "djsuite.log"
+MOVED_IN = "moved-in.json"  # in APP_DIR: the older DJ Suite's settings were copied already
 # Seconds without the window before the suite's own server stops. Edge and Chrome slow a
 # minimised window's timers down to about once a minute after five minutes, so this has to be
 # well above a minute, or a minimised suite would stop itself mid-gig.
@@ -299,6 +306,20 @@ def who(port: int, timeout: float = 0.8) -> str | None:
     return "other"
 
 
+def edition_on(port: int) -> str | None:
+    """Which build a suite or a part on this port belongs to: "dev", "beta", or "" when it doesn't
+    say (DJ Suite up to 0.5.4, or a tool on its own). None: nothing answered."""
+    try:
+        with _direct.open(f"http://127.0.0.1:{port}/api/whoami", timeout=3) as r:
+            d = json.loads(r.read(10_000) or b"{}")
+        e = d.get("edition") if isinstance(d, dict) else ""
+        return e if e in edition.NAMES else ""
+    except (urllib.error.HTTPError, ValueError):
+        return ""
+    except (OSError, http.client.HTTPException):
+        return None
+
+
 def port_open(port: int, timeout: float = 0.25) -> bool:
     """Is anything listening? Much cheaper than asking who it is."""
     try:
@@ -400,6 +421,8 @@ def spawn(cmd: list[str], cwd: Path, env: dict | None = None, console: bool = Fa
     """Start a program that lives on by itself: closing the suite never takes it down.
     console: in a window of its own (QueSet's first-run setup, so Max sees it working)."""
     kw: dict = dict(cwd=str(cwd), close_fds=True, env={**os.environ, **(env or {})})
+    kw["env"]["DJSUITE_EDITION"] = edition.EDITION  # the part says so, so the other build leaves it alone
+    kw["env"]["QUESET_DATA"] = str(APP_DIR / "QueSet")  # Dev and Beta each keep their own cue settings
     if FROZEN:  # its output goes nowhere, so DJ Suite.exe has to be told to keep its errors in a log
         kw["env"]["DJSUITE_HELPER"] = "1"
     if not console:
@@ -443,7 +466,7 @@ def others_running_here(folder: Path) -> list[str]:
 
 def running_from(listing: str, folder: Path, own_pid: int) -> list[str]:
     """From "pid<TAB>exe<TAB>command line" lines: which tools run from this folder."""
-    here = str(folder).lower().rstrip("\\/")
+    here = str(folder).lower().rstrip("\\/") + "\\"  # "DJ Suite" isn't "DJ Suite Dev"
     found: list[str] = []
     for line in listing.splitlines():
         parts = line.split("\t", 2)
@@ -631,9 +654,9 @@ class Suite:
         # DJ Suite.exe opens QueSet's window itself: no QueSet.exe to look for on the disk
         q = None if FROZEN else self.queset_path(look_for_queset)
         return {
-            "app": "djsuite", "version": VERSION,
+            "app": "djsuite", "version": VERSION, "edition": edition.EDITION, "name": APP_NAME,
             "segue": self.tool("segue"),
-            "fxbox": self.tool("fxbox"),
+            "fxbox": self.tool("fxbox") if "fxbox" in TOOLS else {"state": "later"},
             # QueSet's page, shown in the Cues tab like Segue and fxbox
             "queset": self.tool("queset"),
             # QueSet's own window (watched folders, Compare with my cues): QueSet.exe, or DJ Suite's
@@ -662,7 +685,7 @@ class Suite:
         thorough: also look for any program running from DJ Suite's folder (slower: only right
         before installing, never on every status)."""
         # QueSet's page (Cues tab) counts as QueSet, like its own window
-        running = [NAMES[n] for n in ("fxbox", "segue", "queset") if port_open(self.ports[n]) or self._alive(n)]
+        running = [NAMES[n] for n in TOOLS if port_open(self.ports[n]) or self._alive(n)]
         names = running_programs() if thorough else self.programs()
         if "queset.exe" in names and "QueSet" not in running:
             running.append("QueSet")
@@ -686,9 +709,8 @@ class Suite:
         # One app, one update: pressing Update closes DJ Suite's own tools (like closing the
         # window does), but never while Serato is open, and never another program's copy.
         if serato_open(running_programs()):
-            return {"ok": False, "message": "Close Serato first: DJ Suite updates with fxbox closed, "
-                                            "and Serato needs fxbox while it's open.", "update": u.status()}
-        up = [n for n in ("fxbox", "segue", "queset") if port_open(self.ports[n]) or self._alive(n)]
+            return {"ok": False, "message": "Close Serato first, then press Install now.", "update": u.status()}
+        up = [n for n in TOOLS if port_open(self.ports[n]) or self._alive(n)]
         held = self.close_tools(stop_if_held=True)
         if held:
             return {"ok": False, "message": held, "update": u.status()}
@@ -758,7 +780,7 @@ class Suite:
         stop_if_held: QueSet is asked first, and if it's held nothing else is closed (an update)."""
         self.closing = True
         held = []
-        for name in ("queset", "segue", "fxbox"):
+        for name in reversed(TOOLS):  # QueSet first
             port = self.ports[name]
             # the quick look first: on Windows a refused connection takes ~2 s, three times over in who()
             if not port_open(port) or who(port, timeout=1.5) != name:
@@ -850,7 +872,7 @@ class Suite:
 
     def autostart(self) -> None:
         """One app: every part starts when DJ Suite opens (fxbox first: Serato needs its MIDI port)."""
-        for name in ("fxbox", "segue", "queset"):
+        for name in TOOLS:
             try:
                 self.start(name)  # start() leaves a tool that is already there alone
             except Exception as exc:
@@ -1010,10 +1032,24 @@ def focus_window(title_start: str) -> bool:
 
 # ------------------------------------------------------------------ the suite's own page
 
+def look(file: str) -> Path:
+    """This build's logo or icon: Dev's are a different color (logo-dev.png, icon-dev.ico)."""
+    stem, ext = file.split(".")
+    own = HERE / f"{stem}-{edition.EDITION}.{ext}"
+    return own if own.is_file() else HERE / file
+
+
+def shell_page() -> bytes:
+    """shell.html, told which build it is: its name, its badge, and whether it has FX."""
+    page = (HERE / "shell.html").read_text(encoding="utf-8")
+    page = page.replace('<html lang="en">', f'<html lang="en" data-edition="{edition.EDITION}"'
+                                            f' data-fx="{"on" if "fxbox" in TOOLS else "later"}">', 1)
+    return page.replace("<title>DJ Suite</title>", f"<title>{APP_NAME}</title>", 1).encode("utf-8")
+
+
 def make_handler(suite: Suite):
-    page = (HERE / "shell.html").read_bytes()
-    icon = (HERE / "icon.ico").read_bytes() if (HERE / "icon.ico").is_file() else b""
-    logo = (HERE / "logo.png").read_bytes() if (HERE / "logo.png").is_file() else b""  # QueSet's logo: the suite's
+    page = shell_page()
+    icon, logo = (f.read_bytes() if f.is_file() else b"" for f in (look("icon.ico"), look("logo.png")))
 
     class H(BaseHTTPRequestHandler):
         # Keep-alive: the window asks for the status every few seconds over one connection,
@@ -1073,7 +1109,7 @@ def make_handler(suite: Suite):
             if p == "/logo.png":
                 return self._send(200, logo, "image/png")
             if p == "/api/whoami":
-                return self._send(200, {"app": "djsuite", "version": VERSION})
+                return self._send(200, {"app": "djsuite", "version": VERSION, "edition": edition.EDITION})
             if p == "/api/status":
                 suite.last_ping = time.time()
                 suite.pings += 1
@@ -1101,7 +1137,7 @@ def make_handler(suite: Suite):
                 return self._send(400, {"error": "bad json"})
             p = urlparse(self.path).path
             tool = body.get("tool")
-            if p == "/api/start" and tool in ("segue", "fxbox", "queset"):
+            if p == "/api/start" and tool in TOOLS:
                 # The page starts a stopped part by itself (auto), but never one the watcher is about
                 # to restart or gave up on: that would get round its limit of restarts in a row. Nor
                 # while an update closes the parts: the setup stops if it finds one running
@@ -1110,7 +1146,7 @@ def make_handler(suite: Suite):
                 return self._send(200, suite.start(tool))
             if p == "/api/queset/open":
                 return self._send(200, suite.open_queset())
-            if p == "/api/pick" and tool in ("queset", "segue", "fxbox"):
+            if p == "/api/pick" and tool in TOOLS:
                 return self._send(200, suite.pick(tool))
             if p == "/api/autostart":
                 return self._send(200, suite.set_autostart(bool(body.get("on"))))
@@ -1175,7 +1211,7 @@ def native_window_ok() -> bool:
     return os.name != "nt" or has_webview2()
 
 
-def ask_yes_no(text: str, title: str = "DJ Suite") -> bool:
+def ask_yes_no(text: str, title: str = APP_NAME) -> bool:
     """Windows' own Yes/No box, on top. Yes is the default button. Elsewhere: yes."""
     if os.name != "nt":
         return True
@@ -1189,13 +1225,13 @@ def set_app_id() -> None:
     if os.name == "nt":
         try:
             import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DJSuite.App")
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(edition.APP_ID)
         except Exception:
             pass
 
 
 def tools_up(suite: Suite) -> list[str]:
-    return [NAMES[n] for n in ("fxbox", "segue", "queset") if port_open(suite.ports[n])]
+    return [NAMES[n] for n in TOOLS if port_open(suite.ports[n])]
 
 
 def close_question(suite: Suite) -> str:
@@ -1207,14 +1243,14 @@ def close_question(suite: Suite) -> str:
     if not up or not serato_open(running_programs()):
         return ""
     names = up[0] if len(up) == 1 else f"{', '.join(up[:-1])} and {up[-1]}"
-    return (f"Serato is open. Close DJ Suite anyway?\n\n{names} close with it"
+    return (f"Serato is open. Close {APP_NAME} anyway?\n\n{names} close with it"
             + (", and Serato loses fxbox's pads and effects until DJ Suite runs again." if "fxbox" in up else "."))
 
 
 def run_native_window(url: str, suite: Suite) -> None:
     """DJ Suite's own window (pywebview on WebView2), until it's closed. Blocks."""
     import webview
-    win = webview.create_window("DJ Suite", url, width=1280, height=860, min_size=(900, 600),
+    win = webview.create_window(APP_NAME, url, width=1280, height=860, min_size=(900, 600),
                                 background_color="#0B0B0E", text_select=True)
 
     def on_closing():
@@ -1235,7 +1271,7 @@ def run_native_window(url: str, suite: Suite) -> None:
     # Not private: Segue's and fxbox's pages keep small things (the last tab, say) between starts
     # Windows takes the window's icon from DJ Suite.exe itself (the logo); other systems need a file
     webview.start(gui="edgechromium" if os.name == "nt" else None, private_mode=False,
-                  storage_path=str(APP_DIR / "window"), icon=None if os.name == "nt" else str(HERE / "logo.png"))
+                  storage_path=str(APP_DIR / "window"), icon=None if os.name == "nt" else str(look("logo.png")))
 
 
 class _Server(ThreadingHTTPServer):
@@ -1264,15 +1300,117 @@ def _cant_start(msg: str) -> int:
     if os.name == "nt" and not os.environ.get("DJSUITE_NO_POPUP"):
         try:
             import ctypes
-            ctypes.windll.user32.MessageBoxW(None, msg, "DJ Suite", 0x30 | 0x40000)  # warning, on top
+            ctypes.windll.user32.MessageBoxW(None, msg, APP_NAME, 0x30 | 0x40000)  # warning, on top
         except Exception:
             pass
     return 1
 
 
+# ------------------------------------------------------------------ next to the other build
+
+def other_open(other: str) -> str:
+    """Dev and Beta use the same ports, so only one runs at a time. The one that is open may be
+    playing: it's never stopped to make room."""
+    name = edition.NAMES.get(other, edition.OLD_NAME)
+    return f"{name} is open. Close it first, then open {APP_NAME}. Nothing was stopped."
+
+
+def parts_of_other() -> str:
+    """The other build's window is gone, but a part of it still runs (it crashed, or it's writing
+    cues). Say so, instead of showing that part in this window and closing it later."""
+    for port in (FXBOX_PORT, SEGUE_PORT, QUESET_PORT):
+        other = edition_on(port) if port_open(port) else None
+        if other and other != edition.EDITION:
+            name = edition.NAMES[other]
+            return (f"{name} is still finishing something. Try again in a minute. If this stays, open {name}, "
+                    f"close it, then open {APP_NAME}. Nothing was stopped.")
+    return ""
+
+
+# What Segue and fxbox keep in their own folders (their .gitignore files list it too)
+KEPT = {"segue": ("sets", "recaps", "phone.json", "segue-settings.json", "segue-window.json",
+                  "segue-controller.json", "seen-version.txt"),
+        "fxbox": ("settings.json", "samples")}
+
+
+def old_install() -> Path | None:
+    """The folder of the DJ Suite from before Dev and Beta (0.5.4 or older), if it's there."""
+    cands = []
+    if os.name == "nt":
+        import winreg
+        key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{429744D8-C326-494D-B1E2-36684F5FB448}_is1"
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+                cands.append(Path(winreg.QueryValueEx(k, "InstallLocation")[0]))
+        except OSError:
+            pass
+    if os.environ.get("LOCALAPPDATA"):
+        cands.append(Path(os.environ["LOCALAPPDATA"]) / "Programs" / edition.OLD_NAME)
+    return next((c for c in cands if (c / "segue").is_dir() or (c / "fxbox").is_dir()), None)
+
+
+def copy_missing(src: Path, dst: Path, skip: tuple[str, ...] = ()) -> int:
+    """Copy a file or folder, never over something that's there, and never half a file.
+    Returns how many files couldn't be copied."""
+    if src.is_dir():
+        try:
+            return sum(copy_missing(f, dst / f.name, skip) for f in src.iterdir() if f.name not in skip)
+        except OSError as exc:
+            log(f"couldn't read {src}: {exc}")
+            return 1
+    if not src.is_file() or dst.exists():
+        return 0
+    tmp = dst.with_name(dst.name + ".copying")
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dst)
+        return 0
+    except OSError as exc:
+        log(f"couldn't copy {src}: {exc}")
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        return 1
+
+
+def first_start() -> str:
+    """The first time this build opens, it takes over the settings, sets, recaps and cue history of
+    the DJ Suite used before. Copied: that one stays exactly as it was, and still works.
+    Returns why it can't open yet, or ""."""
+    if not FROZEN or (APP_DIR / MOVED_IN).exists():
+        return ""
+    data, queset, app = edition.roaming() / edition.OLD_NAME, edition.roaming() / "QueSet", old_install()
+    failed = 0
+    if data.is_dir() or queset.is_dir() or app:
+        if any(port_open(p) for p in (FXBOX_PORT, SEGUE_PORT, QUESET_PORT)):
+            return (f"The older DJ Suite is still running. Close it, then open {APP_NAME}: it copies your "
+                    "settings and sets the first time. Nothing was stopped.")
+        failed += copy_missing(data / "settings.json", APP_DIR / "settings.json")
+        # What the pages remember (the last tab, columns...), without the browser engine's caches
+        failed += copy_missing(data / "window", APP_DIR / "window",
+                               ("Cache", "Code Cache", "GPUCache", "GrShaderCache", "ShaderCache",
+                                "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "Crashpad", "lockfile"))
+        failed += copy_missing(queset, APP_DIR / "QueSet", ("cache", "github_token.txt"))
+        for name in TOOLS:
+            for kept in KEPT.get(name, ()) if app else ():
+                failed += copy_missing(app / name / kept, HERE / name / kept, ("before update",))
+        # Analyzed tracks can be a lot of files, and only save time: they follow in the background
+        threading.Thread(target=copy_missing, args=(queset / "cache", APP_DIR / "QueSet" / "cache"),
+                         daemon=True, name="copy-cache").start()
+        log(f"copied the older DJ Suite's settings from {data}, {queset} and {app} ({failed} files failed)")
+    if not failed:  # otherwise the next start tries the missing files again
+        try:
+            save_settings({"from": str(app or "")}, APP_DIR / MOVED_IN)
+        except OSError as exc:
+            log(f"saving {MOVED_IN}: {exc}")
+    return ""
+
+
 def show_existing(url: str) -> None:
     """DJ Suite is already open: bring its window to the front (or open one, if it has none)."""
-    if not focus_window("DJ Suite"):
+    if not focus_window(APP_NAME):
         open_window(url)
 
 
@@ -1287,13 +1425,19 @@ def main(argv: list[str] | None = None) -> int:
     url = f"http://127.0.0.1:{a.port}/"
 
     w = who(a.port, timeout=3)
-    if w == "djsuite":  # already running: just show it
+    if w == "djsuite":  # already running: just show it, unless it's the other build
+        other = edition_on(a.port)
+        if other is not None and other != edition.EDITION:
+            return _cant_start(other_open(other))
         if not a.no_window:
             show_existing(url)
         return 0
     if w is not None:
-        return _cant_start(f"Another program is using port {a.port}, so DJ Suite can't open. "
-                           "fxbox and Segue are not affected.")
+        return _cant_start(f"Another program is using port {a.port}, so {APP_NAME} can't open. "
+                           "Nothing that is running was touched.")
+    busy = parts_of_other() or first_start()
+    if busy:
+        return _cant_start(busy)
 
     if os.environ.get("DJSUITE_TRACE", "").isdigit():
         # Tests: every thread's stack into trace.log every N seconds, to see where a hang is
@@ -1315,12 +1459,15 @@ def main(argv: list[str] | None = None) -> int:
         srv = _Server(("127.0.0.1", a.port), make_handler(suite))
     except OSError as exc:
         if who(a.port, timeout=3) == "djsuite":  # opened twice at the same moment: show the other one
+            other = edition_on(a.port)
+            if other is not None and other != edition.EDITION:
+                return _cant_start(other_open(other))
             if not a.no_window:
                 show_existing(url)
             return 0
-        return _cant_start(f"DJ Suite couldn't open port {a.port} ({exc}). fxbox and Segue are not affected.")
+        return _cant_start(f"{APP_NAME} couldn't open port {a.port} ({exc}). Nothing that is running was touched.")
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    log(f"DJ Suite {VERSION} at {url}" + (" (DJ Suite.exe)" if FROZEN else ""))
+    log(f"{APP_NAME} {VERSION} at {url}" + (" (DJ Suite.exe)" if FROZEN else ""))
     if not a.no_autostart:
         threading.Thread(target=suite.autostart, daemon=True).start()
     checking = threading.Event()

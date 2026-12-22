@@ -33,6 +33,9 @@
     background: linear-gradient(90deg, transparent, var(--tab) 30%, var(--tab) 70%, transparent); opacity: .4; transition: background .4s; }
   .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
   .brand .mark { width: 28px; height: 28px; flex: none; display: block; }
+  .edition { font-size: 11px; font-weight: 700; letter-spacing: .3px; color: var(--text-2); }
+  .edition:empty { display: none; }
+  [data-edition="dev"] .edition { padding: 2px 7px; border-radius: 6px; color: #fff; background: #D92D20; letter-spacing: .8px; }
   .brand .name { font-weight: 700; font-size: 14px; letter-spacing: .2px; }
 
   .tabs { position: relative; display: flex; gap: 2px; background: rgba(0, 0, 0, .45); padding: 4px; border-radius: 12px;
@@ -173,7 +176,7 @@
   <symbol id="i-plug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></g></symbol>
 </svg>
 <div class="top">
-  <div class="brand" id="brand" title="DJ Suite"><img class="mark" src="/logo.png" alt=""><span class="name">DJ Suite</span></div>
+  <div class="brand" id="brand" title="DJ Suite"><img class="mark" src="/logo.png" alt=""><span class="name">DJ Suite</span><span class="edition" id="edition"></span></div>
   <div class="tabs" id="tabs" role="tablist" aria-label="Tools">
     <span class="ink" id="ink"></span>
     <button class="tab" role="tab" data-tab="live" title="What mixes well next (Ctrl+1)"><svg class="ico"><use href="#i-live"/></svg><span class="dot" data-dot="segue"></span>Live</button>
@@ -209,6 +212,10 @@
   </div>
   <div class="view" data-view="fx" role="tabpanel">
     <iframe id="fxbox-frame" title="FX"></iframe>
+    <div class="cover" id="fx-later" hidden><div class="card">
+      <div class="head"><span class="logo"><svg class="ico"><use href="#i-fx"/></svg></span><div><h2>Coming later</h2><div class="sub">FX</div></div></div>
+      <p style="margin-bottom:0">Pad effects and stems for Serato. They aren't in the Beta yet.</p>
+    </div></div>
     <div class="cover" id="fxbox-cover"><div class="card">
       <div class="head"><img class="appmark" src="/logo.png" alt=""><div><h2 id="fxbox-h">Getting FX ready</h2><div class="sub">DJ Suite</div></div><span class="spin big" id="fxbox-spin"></span></div>
       <p id="fxbox-p">One moment…</p>
@@ -246,7 +253,16 @@ const $ = s => document.querySelector(s);
 const TABS = ["live", "sets", "fx", "cues"];
 // The parts of DJ Suite, as Max sees them: its tabs (the tools behind them are never named)
 const NAMES = { segue: "Live and Sets", fxbox: "FX", queset: "Cues" };
-const TOOLS = ["segue", "fxbox", "queset"];
+// This build (djsuite.py's shell_page): "dev" has everything, "beta" has no FX yet
+const EDITION = document.documentElement.dataset.edition || "", HAS_FX = document.documentElement.dataset.fx !== "later";
+const APP = document.title;
+const TOOLS = HAS_FX ? ["segue", "fxbox", "queset"] : ["segue", "queset"];
+$("#edition").textContent = { dev: "DEV", beta: "Beta" }[EDITION] || "";
+if (!HAS_FX) {
+  $("#fxbox-cover").hidden = true; $("#fx-later").hidden = false;
+  const fx = $('.tab[data-tab="fx"]');
+  fx.title = "Coming later (Ctrl+3)"; fx.querySelector(".dot").remove();
+}
 // Every tab's page stays loaded: a hidden one rests by itself (it asks for updates rarely and
 // draws nothing), so opening a tab is instant, never a reload.
 const POLL_SHOWN = 2500, POLL_HIDDEN = 10000, POLL_OFFLINE = 4000;
@@ -334,7 +350,7 @@ if (document.fonts) document.fonts.ready.then(moveInk);
 
 // ---- the covers: only while a part gets ready (or, rarely, can't), never a tool to launch
 const WORDS = {
-  missing: n => `${n} is missing from DJ Suite's folder. Reinstall DJ Suite (run DJ-Suite-Setup.exe) to put it back.`,
+  missing: n => `${n} is missing from DJ Suite's folder. Install DJ Suite again to put it back.`,
   blocked: (n, by) => `Another program is using the spot on this computer that ${n} needs${by && by !== "other" ? ` (${by === "segue" ? "an older Segue" : by})` : ""}. Close that program and ${n} starts by itself.`,
 };
 const STATE = { stopped: "Getting ready", starting: "Getting ready", missing: "Missing", blocked: "Waiting", running: "Ready" };
@@ -394,7 +410,7 @@ let fxMissed = false;
 $("#warn-ok").onclick = () => { fxMissed = false; setFlag($("#warn"), "hidden", true); };
 function paint(s) {
   st = s;
-  $("#brand").title = "DJ Suite " + (s.version || "");
+  $("#brand").title = APP + " " + (s.version || "");
   for (const k of TOOLS) paintTool(k, s[k]);
   setClass($("#serato-dot"), "dot " + (s.serato ? "running" : ""));
   setText($("#serato-text"), s.serato ? "Serato open" : "Serato closed");
@@ -402,7 +418,7 @@ function paint(s) {
   // Serato only looks for MIDI ports when it starts, so fxbox has to be running first.
   // So once FX wasn't up while Serato was, the strip stays until Serato restarts (or Max hides it).
   const up = s.fxbox.state === "running";
-  if (!s.serato) fxMissed = false;
+  if (!s.serato || !HAS_FX) fxMissed = false;
   else if (!up) fxMissed = true;
   setFlag($("#warn"), "hidden", !fxMissed);
   setText($("#warn-text"), up ? "FX is ready. Restart Serato so it finds your pads." : "FX is getting ready. Wait to restart Serato until it's done.");
@@ -420,7 +436,7 @@ function paintUpdate(s) {
   setFlag(bar, "hidden", !show);
   if (!show) return;
   let text = "", btn = "", canGo = true;
-  const v = `<b>DJ Suite ${esc(u.latest)}</b>`;
+  const v = `<b>${esc(APP)} ${esc(u.latest)}</b>`;
   if (u.state === "available") { text = `${v} is out.`; btn = "Update"; }
   else if (u.state === "downloading") { text = `Downloading ${v}… ${u.progress || 0}%`; }
   else if (u.state === "failed") { text = esc(u.message || "The update didn't download."); btn = "Try again"; }

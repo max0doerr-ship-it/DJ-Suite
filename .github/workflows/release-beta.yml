@@ -1,0 +1,60 @@
+name: Release Beta
+
+# Gives testers a version Max has already tried: builds DJ Suite Beta (no FX) from exactly the code of
+# that DJ Suite Dev release, and publishes it as the latest release, v<version>. Only Max starts this:
+# Actions > Release Beta > Run workflow, with the version (0.6.0).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The DJ Suite Dev version you tried and want testers to get, like 0.6.0
+        required: true
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Was this version released as Dev, and not as Beta yet?
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Give a version like 0.6.0"; exit 1; }
+          gh release view "dev-v$VERSION" >/dev/null || { echo "::error::There is no DJ Suite Dev $VERSION: testers only get what Dev had first"; exit 1; }
+          if gh release view "v$VERSION" >/dev/null 2>&1; then echo "::error::$VERSION is already out"; exit 1; fi
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/dev-v${{ inputs.version }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build DJ Suite.exe and put DJ Suite together
+        shell: pwsh
+        run: |
+          installer\build.ps1 -Edition Beta -Out out
+          installer\test-exe.ps1 -App "out\DJ Suite"
+          Compress-Archive -Path "out/DJ Suite" -DestinationPath DJ-Suite-Beta-windows.zip
+      - name: Build the one-click setup (DJ-Suite-Beta-Setup.exe, the same DJ Suite folder)
+        shell: pwsh
+        run: |
+          $iscc = installer\get-iscc.ps1
+          $v = $env:VERSION
+          & $iscc /DEdition=Beta "/DAppVersion=$v" "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          installer\test-installer.ps1 -Setup dist\DJ-Suite-Beta-Setup.exe
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" dist/DJ-Suite-Beta-Setup.exe DJ-Suite-Beta-windows.zip --target "$(git rev-parse HEAD)" \
+            --latest --title "DJ Suite Beta $VERSION" \
+            --notes "DJ Suite Beta $VERSION: Live, Sets and Cues for Serato (FX comes later). Download DJ-Suite-Beta-Setup.exe and double-click it: no admin password needed. Already have DJ Suite Beta? It offers this update by itself. The zip is the same app without installing: double-click DJ Suite.exe."

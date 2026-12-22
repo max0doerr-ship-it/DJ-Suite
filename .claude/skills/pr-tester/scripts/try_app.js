@@ -54,6 +54,12 @@ function stopOurs(marker) {
     for (const [tab, tool] of Object.entries(TABS)) {
       await page.click(`.tab[data-tab="${tab}"]`);
       try {
+        if (tab === 'fx' && await page.locator('html[data-fx="later"]').count()) {  // DJ Suite Beta
+          await page.waitForSelector('#fx-later', { timeout: 5000 });
+          console.log('ok   fx (coming later)');
+          await page.screenshot({ path: path.join(out, 'fx.png') });
+          continue;
+        }
         await page.waitForSelector(`#${tool}-frame.ready`, { timeout: 40000 });
         await sleep(2500);  // let the part's own page draw and ask its server once
         const frame = await (await page.$(`#${tool}-frame`)).contentFrame();

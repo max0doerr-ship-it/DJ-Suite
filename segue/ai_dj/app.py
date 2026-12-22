@@ -554,7 +554,8 @@ def make_handler(state: State):
             if url.path == "/api/phone":
                 return self._send(json.dumps(state.phone.view() if state.phone else {"on": False, "error": "Not available"}).encode(), "application/json")
             if url.path == "/api/whoami":  # so other apps on this computer can tell it's Segue
-                return self._send(json.dumps({"app": "segue", "version": __version__}).encode(), "application/json")
+                return self._send(json.dumps({"app": "segue", "version": __version__,
+                                              "edition": os.environ.get("DJSUITE_EDITION", "")}).encode(), "application/json")
             if url.path == "/icon.ico":
                 return self._send(ICON, "image/x-icon")
             q = {k: v[0] for k, v in parse_qs(url.query).items()}

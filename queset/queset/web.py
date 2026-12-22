@@ -1005,7 +1005,8 @@ def make_handler(session: Session):
                 f = base_dir() / "assets" / ("icon.png" if p == "/icon.png" else "icon.ico")
                 return self._send(200, f.read_bytes(), "image/png" if p == "/icon.png" else "image/x-icon")
             if p == "/api/whoami":
-                return self._send(200, {"app": "queset", "version": __version__})
+                return self._send(200, {"app": "queset", "version": __version__,
+                                        "edition": os.environ.get("DJSUITE_EDITION", "")})
             if p == "/api/state":
                 since = q.get("rev", [""])[0]
                 return self._send(200, session.state(int(since) if since.lstrip("-").isdigit() else None))

@@ -85,7 +85,12 @@ jobs:
   # itself (QueSet's analysis too), restarts a crashed one, opens its own window and closes the
   # tools with it; the setup installs, refuses to touch a running tool, updates in place keeping
   # the tools' settings, and uninstalls.
+  # Both builds (edition.py): Dev with everything, Beta without FX.
   app:
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [Dev, Beta]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -94,7 +99,7 @@ jobs:
           python-version: "3.12"
       - name: Build DJ Suite.exe and stage the DJ Suite folder
         shell: pwsh
-        run: installer\build.ps1 -Out out
+        run: installer\build.ps1 -Edition ${{ matrix.edition }} -Out out
       - name: DJ Suite.exe runs the tools inside itself
         shell: pwsh
         run: installer\test-exe.ps1 -App "out\DJ Suite"
@@ -103,26 +108,26 @@ jobs:
         run: |
           $iscc = installer\get-iscc.ps1
           $v = [regex]::Match((Get-Content djsuite.py -Raw), '(?m)^VERSION = "([^"]+)"').Groups[1].Value
-          & $iscc "/DAppVersion=$v" "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
+          & $iscc /DEdition=${{ matrix.edition }} "/DAppVersion=$v" "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Install, run, refuse while a tool runs, update in place, uninstall
         shell: pwsh
-        run: installer\test-installer.ps1 -Setup dist\DJ-Suite-Setup.exe
+        run: installer\test-installer.ps1 -Setup dist\DJ-Suite-${{ matrix.edition }}-Setup.exe
       # to try a pull request on a real PC before it's released: on its Tests run, under Artifacts
       - uses: actions/upload-artifact@v4
         with:
-          name: DJ-Suite-Setup-test
-          path: dist/DJ-Suite-Setup.exe
+          name: DJ-Suite-${{ matrix.edition }}-Setup-test
+          path: dist/DJ-Suite-${{ matrix.edition }}-Setup.exe
           retention-days: 14
       - name: Pictures of the setup's pages
         if: success() || failure()
         shell: pwsh
         env:
           SETUP_SHOTS_TO_LOG: "1"
-        run: installer\screenshot-setup.ps1 -Setup dist\DJ-Suite-Setup.exe -Out setup-screenshots
+        run: installer\screenshot-setup.ps1 -Setup dist\DJ-Suite-${{ matrix.edition }}-Setup.exe -Out setup-screenshots
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
-          name: setup-screenshots
+          name: setup-screenshots-${{ matrix.edition }}
           path: setup-screenshots
           if-no-files-found: ignore

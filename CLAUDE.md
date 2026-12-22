@@ -5,8 +5,11 @@ One Windows app for a working DJ: Segue (`segue/`), fxbox (`fxbox/`) and QueSet 
 
 ## Rules
 - **Live safety first.** Never stop, restart or block a healthy part. Never write to Serato's files while Serato is open.
-- **Merging a new `VERSION` (in `djsuite.py`) to `main` ships it** to everyone who presses Update. Only Max merges and
-  releases. Never merge, enable auto-merge, push to `main`, make a tag or release, or run the Release workflow.
+- **Two builds from one codebase** (`edition.py`): DJ Suite Dev is Max's, with everything; DJ Suite Beta is what testers
+  get, without FX. fxbox's code and libraries must never get into Beta, and neither build ever touches the other.
+- **Merging a new `VERSION` (in `djsuite.py`) to `main` ships it to DJ Suite Dev.** Testers get nothing until Max has tried
+  it and starts the Release Beta workflow with that version. Only Max merges and releases. Never merge, enable auto-merge,
+  push to `main`, make a tag or release, or run a release workflow.
 - Each tool still runs on its own from its folder, and one tool crashing never takes another down.
 - Work here, not in the old `AI-DJ`, `fxbox` and `queset` repos.
 - After changing a tool's imports, run `python installer/exe_deps.py`.
