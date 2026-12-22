@@ -123,6 +123,22 @@ def test_only_this_runs_error_counts(tmp_path):
     assert error == {"type": "Stopped", "value": "code 0xC0000005"}
 
 
+def test_a_log_started_afresh_is_read_from_its_start(tmp_path):
+    """Segue moves its log aside when it opens: the old one's length says nothing about the new one."""
+    r = reporter(tmp_path)
+    log = tmp_path / "app" / "segue" / "segue.log"
+    log.parent.mkdir(parents=True)
+    log.write_text("x" * 60)
+    r.part_starts("segue")
+    log.replace(log.with_name("segue-previous.log"))
+    log.write_text("Library: 0 tracks\nWindows fatal exception: access violation\n\n"
+                   "Current thread 0x02 (most recent call first):\n" + " " * 80)
+    r.part_stopped("segue", 3)
+    r.finish()
+    event = json.loads(r.waiting()[0].read_text())
+    assert event["exception"]["values"][0]["type"] == "Windows fatal exception: access violation"
+
+
 def test_waits_for_a_yes_and_for_serato_to_close(tmp_path, server):
     port, got, _ = server
     serato = [True]
