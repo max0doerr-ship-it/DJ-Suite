@@ -488,6 +488,7 @@ class Suite:
         self.answered: set[str] = set()  # helpers in procs that have answered on their port at least once
         self.restarts: dict[str, list[float]] = {}  # tool -> when the suite restarted it after a crash
         self.closing = False  # the window is closing: a tool that stops now is not a crash
+        self.over = False  # the window is gone for good: nothing starts any more
         self.gave_up: set[str] = set()  # tools that kept stopping: left alone until Max presses Try again
         self.crashed: set[str] = set()  # tools that crashed after running, for the watcher to restart
         self.qwin: subprocess.Popen | None = None  # QueSet's own window, opened by DJ Suite.exe
@@ -793,6 +794,8 @@ class Suite:
     def start(self, name: str) -> dict:
         """Start Segue, fxbox or QueSet's page if it isn't running. A running one is left exactly as it is."""
         with self.lock:
+            if self.over:
+                return self.tool(name)
             if port_open(self.ports[name]):  # anything at all on its port: never start a second copy
                 return self.tool(name)
             if self._alive(name):  # the copy started before is still loading
@@ -1333,6 +1336,8 @@ def main(argv: list[str] | None = None) -> int:
         log("closing the suite for its update (no tool is running)")
     elif not a.no_window:
         # One app: the tools close with the window (the window asked first if Serato was open)
+        with suite.lock:  # a part that is starting right now is started first, and closed too
+            suite.over = True
         suite.close_tools()
     srv.shutdown()
     return 0
