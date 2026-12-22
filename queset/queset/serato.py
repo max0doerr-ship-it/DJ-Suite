@@ -367,6 +367,11 @@ GEOB_GRID = "Serato BeatGrid"
 MP4_GRID = "----:com.serato.dj:beatgrid"
 FLAC_GRID = "SERATO_BEATGRID"
 GRID_PREFIX = b"application/octet-stream\x00\x00Serato BeatGrid\x00"
+# Serato DJ Pro 5 keeps its grid here. It no longer makes the BeatGrid tag, and leaves an old one as it was.
+GEOB_TEMPO = "Serato Tempo Map"
+MP4_TEMPO = "----:com.serato.dj:tempomap"
+FLAC_TEMPO = "SERATO_TEMPOMAP"
+TEMPO_PREFIX = b"application/octet-stream\x00\x00Serato Tempo Map\x00"
 
 
 def _parse_grid(data: bytes) -> list[tuple[float, float | int]]:
@@ -385,33 +390,45 @@ def _parse_grid(data: bytes) -> list[tuple[float, float | int]]:
     return out
 
 
-def _grid_data(path: Path) -> bytes | None:
+def _grid_data(path: Path) -> tuple[bytes | None, bytes | None]:
+    """The data of Serato's Tempo Map tag (Serato 5) and of its BeatGrid tag (older)."""
     kind, f = _open(path)
+    if f.tags is None:
+        return None, None
     if kind == "id3":
-        frame = f.tags.get(f"GEOB:{GEOB_GRID}") if f.tags is not None else None
-        return frame.data if frame else None
-    key = MP4_GRID if kind == "mp4" else FLAC_GRID
-    raw = f.tags.get(key) if f.tags is not None else None
-    if not raw:
-        return None
-    text = bytes(raw[0]) if kind == "mp4" else raw[0].encode("ascii", "ignore")
-    outer = _b64_decode_loose(text)
-    return outer[len(GRID_PREFIX):] if outer.startswith(GRID_PREFIX) else None
+        frames = [f.tags.get(f"GEOB:{name}") for name in (GEOB_TEMPO, GEOB_GRID)]
+        return tuple(frame.data if frame else None for frame in frames)
+    keys = (MP4_TEMPO, MP4_GRID) if kind == "mp4" else (FLAC_TEMPO, FLAC_GRID)
+    out = []
+    for key, prefix in zip(keys, (TEMPO_PREFIX, GRID_PREFIX)):
+        raw = f.tags.get(key)
+        outer = b""
+        if raw:
+            outer = _b64_decode_loose(bytes(raw[0]) if kind == "mp4" else raw[0].encode("ascii", "ignore"))
+        out.append(outer[len(prefix):] if outer.startswith(prefix) else None)
+    return tuple(out)
 
 
 def read_tempo_grid(path: str | Path) -> TempoGrid | None:
     """Serato's beat grid (in Serato time), with every tempo marker. None if the track has no grid; ValueError if
     it has one QueSet can't read."""
+    from .soundcloud import parse_tempo_map
     try:
-        data = _grid_data(Path(path))
+        tempo_map, beatgrid = _grid_data(Path(path))
     except Exception:
         return None
-    if not data:
-        return None
-    try:
-        return from_serato_beatgrid(_parse_grid(data))
-    except (ValueError, struct.error) as exc:
-        raise ValueError(f"unreadable Serato BeatGrid: {exc}") from None
+    error = None
+    # the Tempo Map first: it is the grid Serato 5 shows, the other one can be years old
+    for data, parse in ((tempo_map, lambda d: TempoGrid(tuple(parse_tempo_map(d)))),
+                        (beatgrid, lambda d: from_serato_beatgrid(_parse_grid(d)))):
+        if data:
+            try:
+                return parse(data)
+            except (ValueError, struct.error) as exc:
+                error = error or exc
+    if error:
+        raise ValueError(f"unreadable Serato beat grid: {error}") from None
+    return None
 
 
 def read_beatgrid(path: str | Path) -> tuple[float, float] | None:
