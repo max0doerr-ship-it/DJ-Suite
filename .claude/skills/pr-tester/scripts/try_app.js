@@ -57,7 +57,7 @@ function stopOurs(marker) {
         if (tab === 'fx' && await page.locator('html[data-fx="later"]').count()) {  // DJ Suite Beta
           await page.waitForSelector('#fx-later', { timeout: 5000 });
           console.log('ok   fx (coming later)');
-          await page.screenshot({ path: path.join(out, 'fx.png') });
+          await sleep(800); await page.screenshot({ path: path.join(out, 'fx.png') });
           continue;
         }
         await page.waitForSelector(`#${tool}-frame.ready`, { timeout: 40000 });
