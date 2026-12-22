@@ -77,6 +77,26 @@ class TestStore(unittest.TestCase):
         (dl / "broken.segue-set.json").write_text("{not json", encoding="utf-8")
         self.assertEqual(sorted(s["id"] for s in self.store.list()), ["abc", "xyz"])
 
+    def test_changed_in_two_places_keeps_both(self):
+        """The set builder open on the computer and on the phone, both with the same set."""
+        base = self.store.save(a_set("A"))["updated"]
+        phone = self.store.save(a_set("A", "B", updated="2026-10-11T21:00:00Z"), base)
+        tab = self.store.save(a_set("A", "C", updated="2026-10-11T22:00:00Z"), base)
+        self.assertNotEqual(tab["id"], phone["id"])
+        self.assertEqual([t["title"] for t in self.store.get(phone["id"])["tracks"]], ["A", "B"])
+        self.assertEqual([t["title"] for t in self.store.get(tab["id"])["tracks"]], ["A", "C"])
+        self.assertEqual(tab["name"], "Friday (2)")
+
+    def test_a_change_counts_even_when_the_clock_is_behind(self):
+        """Last saved from a phone whose clock is ahead: the change was dropped, and still said "Saved"."""
+        base = self.store.save(a_set("A", updated="2026-10-11T20:05:00.500Z"))["updated"]
+        for titles in (("A", "B"), ("A", "B", "C")):
+            s = self.store.save(a_set(*titles, updated="2026-10-11T20:01:00.000Z"), base)
+            self.assertEqual(s["id"], "abc")
+            self.assertEqual(len(self.store.get("abc")["tracks"]), len(titles))
+            self.assertGreater(s["updated"], base)
+            base = s["updated"]
+
     def test_follows_a_set_as_tracks_load(self):
         self.store.save(a_set("One", "Two", "Three"))
         before = [{"title": "Two", "artist": "DJ"}]  # played earlier tonight, before the set
@@ -161,6 +181,9 @@ class TestApi(unittest.TestCase):
                 self.assertIn(b"Segue Sets", urllib.request.urlopen(base + "/builder").read())
                 self.assertEqual(post("/api/sets/save", {"set": a_set("Warm Up", "Peak", "Close")})["id"], "abc")
                 self.assertIn("error", post("/api/sets/save", {"set": {"nope": 1}}))
+                other = post("/api/sets/save", {"set": a_set("Peak"), "base": "an older version"})
+                self.assertNotEqual(other["id"], "abc")
+                post("/api/sets/delete", {"id": other["id"]})
                 self.assertEqual([s["name"] for s in get("/api/sets")["sets"]], ["Friday"])
                 post("/api/sets/start", {"id": "abc"})
                 self.assertEqual(get("/api/state")["set_next"]["track"]["title"], "Warm Up")  # loaded before Play

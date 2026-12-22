@@ -176,6 +176,14 @@ def validate(data: Any) -> dict[str, Any]:
     return {"segue_set": FORMAT, "id": _safe_id(data.get("id")), "name": name, "updated": updated, "tracks": tracks}
 
 
+def _a_moment_after(updated: str) -> str:
+    try:
+        t = _dt.datetime.fromisoformat(updated.replace("Z", "+00:00")).astimezone(_dt.timezone.utc)
+        return (t + _dt.timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (ValueError, OverflowError):
+        return now_iso()
+
+
 def _locked(fn):
     """One change at a time: the panel's poll and a tap on a track can both write progress."""
     def run(self, *a, **k):
@@ -209,10 +217,18 @@ class SetStore:
         return self.folder / f"{_safe_id(set_id)}{SUFFIX}"
 
     @_locked
-    def save(self, data: Any) -> dict[str, Any]:
+    def save(self, data: Any, base: str | None = None) -> dict[str, Any]:
+        """base: the 'updated' of the copy the set builder was changing. If the set was changed
+        somewhere else since (the phone, another tab), both are kept: this one gets a new name."""
         s = validate(data)
         old = self.get(s["id"])
-        if old and old["updated"] > s["updated"]:
+        if old and base is not None:
+            if base != old["updated"]:
+                s.update(id=secrets.token_hex(6), name=f"{s['name'][:76]} (2)")
+                old = None
+            elif s["updated"] <= old["updated"]:  # last changed on a device whose clock is ahead
+                s["updated"] = _a_moment_after(old["updated"])
+        elif old and old["updated"] > s["updated"]:
             return old  # already have a newer copy of this set
         self.folder.mkdir(parents=True, exist_ok=True)
         tmp = self._path(s["id"]).with_suffix(".tmp")
