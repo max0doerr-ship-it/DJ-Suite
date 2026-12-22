@@ -24,6 +24,8 @@ def is_soundcloud_path(path) -> bool:
 def write_error_text(exc: BaseException, path) -> str:
     """Why a write failed, in words: shown in the track's row and its detail panel."""
     ext = Path(path).suffix.lstrip(".").upper()
+    if exc.args and isinstance(exc.args[0], OSError):
+        exc = exc.args[0]       # mutagen wraps "not there", "locked" and "drive full" in an error of its own
     if isinstance(exc, FileNotFoundError):
         return "the file isn't there any more (moved, renamed, or the drive was unplugged)"
     if isinstance(exc, PermissionError):
