@@ -279,8 +279,9 @@ def sets_post(state: State, path: str, body: dict) -> dict:
     set_id = str(body.get("id", ""))
     try:
         if action == "save":  # a set from the builder, or a set file opened in the panel
-            s = state.sets.save(body.get("set"))
-            return {"ok": True, "id": s["id"], "name": s["name"]}
+            base = body.get("base")
+            s = state.sets.save(body.get("set"), base if isinstance(base, str) else None)
+            return {"ok": True, "id": s["id"], "name": s["name"], "updated": s["updated"]}
         if action == "start":
             state.refresh()
             with state.lock:
