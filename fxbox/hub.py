@@ -1157,6 +1157,11 @@ class Server(ThreadingHTTPServer):
         host, port = self.server_address[:2]
         self.server_name, self.server_port = host, port
 
+    def handle_error(self, request, client_address):
+        # a page that closes while it's being answered is normal, not an error for the log
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
 
 class SplashHandler(BaseHTTPRequestHandler):
     """Answers while fxbox is still loading, so the window can open at once."""

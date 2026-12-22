@@ -1548,6 +1548,23 @@ def test_status_waits_for_a_change():
         srv.shutdown(); srv.server_close()
 
 
+def test_closed_page_is_no_error():
+    """Closing the window while its page was being answered wrote an error into fxbox.log."""
+    import contextlib, io
+    import hub
+    srv = hub.Server(("127.0.0.1", 0), hub.SplashHandler)
+    try:
+        for err, logged in ((ConnectionAbortedError(), False), (BrokenPipeError(), False), (ValueError("real"), True)):
+            with contextlib.redirect_stderr(io.StringIO()) as out:
+                try:
+                    raise err
+                except Exception:
+                    srv.handle_error(None, ("127.0.0.1", 1))
+            assert bool(out.getvalue()) == logged, err
+    finally:
+        srv.server_close()
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 # the slow ones: they render seconds of audio through the demo engine
 SLOW = {"test_beat_finder", "test_every_pad", "test_knobs_extremes", "test_render"}
