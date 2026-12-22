@@ -96,14 +96,15 @@ inside DJ Suite.exe are in `logs` there.
 
 **Crash reports.** DJ Suite asks once if it may send a report when
 something crashes; the logo's menu changes the answer. A report has the kind of error, the places in DJ Suite's own
-code, the versions of DJ Suite and Windows, whether Serato was open, and a random number for the tester. Never a track's
+code, the versions of DJ Suite and Windows, whether Serato was open, and a random number for the tester;
+Sentry adds the country it came from. Never a track's
 name, a folder, an error's free text or a log. Reports wait in `crash-reports` in that same folder and go out in the
 background while Serato is closed, the same crash once a day. They go to the address in
 `SENTRY_DSN` (`crash_reports.py`); empty it to turn all of this off.
 
 **Feedback.** The Feedback button sends what the tester writes, and a name or email if they give one, with the versions of
 DJ Suite and Windows. It goes to the same place as crash reports, also only while Serato is closed, but doesn't need a yes
-to those: pressing Send is enough.
+to those: pressing Send is enough. Sentry adds the country here too.
 
 **Tests** (all run on every pull request, Windows and Linux):
 
