@@ -83,6 +83,7 @@ inside DJ Suite.exe are in `%APPDATA%\DJ Suite\logs`.
 - suite: `python -m pytest tests` (SUITE tests, the updater included)
 - DJ Suite.exe (Windows): `installer\build.ps1` (builds the exe and stages `out\DJ Suite`), then `installer\test-exe.ps1 -App "out\DJ Suite"`
 - setup (Windows): `iscc "/DStage=%CD%\out\DJ Suite" installer\dj-suite.iss`, then `installer\test-installer.ps1 -Setup dist\DJ-Suite-Setup.exe`
+- robot DJ (Windows, GitHub only): uses the installed app with the mouse and keyboard, see `robot/README.md`
 - Segue: `cd segue` then `python -m unittest discover -s tests -t .` (259 tests)
 - fxbox: `cd fxbox` then `python tests.py` (55 tests)
 - QueSet: `cd queset` then `python -m pytest tests` (153 tests; needs its requirements and Tk)

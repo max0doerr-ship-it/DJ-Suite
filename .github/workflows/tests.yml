@@ -104,6 +104,11 @@ jobs:
           $iscc = installer\get-iscc.ps1
           & $iscc /DAppVersion=0.0.1 "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup-for-robot
+          path: dist/DJ-Suite-Setup.exe
+          retention-days: 3
       - name: Install, run, refuse while a tool runs, update in place, uninstall
         shell: pwsh
         run: installer\test-installer.ps1 -Setup dist\DJ-Suite-Setup.exe
@@ -118,4 +123,38 @@ jobs:
         with:
           name: setup-screenshots
           path: setup-screenshots
+          if-no-files-found: ignore
+
+  # The robot DJ: uses the installed DJ Suite with the mouse and keyboard, next to a stand-in Serato
+  # and a virtual LPD8, and updates from the last release. See robot/README.md.
+  robot:
+    needs: app
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Virtual MIDI cable, screen and browser
+        shell: pwsh
+        run: robot\prepare.ps1
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup-for-robot
+          path: new
+      - name: The last release, to update from
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --pattern DJ-Suite-Setup.exe --dir old
+      - name: Use DJ Suite like a DJ
+        env:
+          ROBOT_SHOTS_TO_LOG: "1"
+        run: python -X utf8 -u robot/run.py --setup new/DJ-Suite-Setup.exe --last-release old/DJ-Suite-Setup.exe
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: robot-report
+          path: robot-report
           if-no-files-found: ignore

@@ -1,0 +1,385 @@
+"""What the robot DJ does. Each scenario starts on a fresh computer: DJ Suite just installed, an
+unused Serato, nothing open. Write one for each bug that a person had to find.
+
+Say what a DJ does and what they should see. A step's name is what the report shows."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import time
+from pathlib import Path
+
+from dj import DJ, INSTALLED, WORK, Failed, Window, install, kill, wait_for
+
+SUGAR, LOSING_IT, DELILAH_X, DELILAH, SPACE_JAM = 1, 2, 3, 4, 5  # the stand-in's tracks
+SNARE, KICK = 50, 51  # the Sampler slots fxbox plays them from
+ROBOT_SET = {"segue_set": 1, "id": "robotset", "name": "Robot set", "tracks": [
+    {"title": "Losing It", "artist": "FISHER", "bpm": 125, "key": "Gm"},
+    {"title": "Delilah (pull me out of this)", "artist": "Fred again..", "bpm": 130, "key": "Am", "path": "streaming://soundcloud/44"},
+    {"title": "Space Jam (Extended Mix)", "artist": "Merk & Kremont", "bpm": 128, "key": "Gm", "path": "streaming://soundcloud/55"}]}
+
+
+def first_night(dj: DJ, _):
+    """Open DJ Suite for the first time, look at every tab, open Serato, close it all."""
+    with dj.step("Open DJ Suite"):
+        dj.open()
+        dj.app.sees("How Live works", "Serato closed", seconds=30)
+    with dj.step("Look at Sets"):
+        dj.tab("Sets")
+        dj.app.sees("No sets yet", "Plan a set")
+    with dj.step("Look at FX"):
+        dj.tab("FX")
+        dj.app.sees("Tempo", "PANIC", "KICK 1/4", seconds=30)
+    with dj.step("Look at Cues"):
+        dj.tab("Cues")
+        dj.app.sees("Add tracks to cue", seconds=40)
+    with dj.step("Switch tabs with Ctrl+1 to Ctrl+4"):
+        for key, words in (("1", "How Live works"), ("2", "No sets yet"), ("3", "PANIC"), ("4", "Add tracks to cue")):
+            dj.keys("^" + key)
+            dj.app.sees(words)
+    with dj.step("Open Serato"):
+        dj.serato.open()
+        dj.app.sees("Serato open", seconds=20)
+    with dj.step("Close Serato"):
+        dj.serato.close()
+        dj.app.sees("Serato closed", seconds=20)
+    with dj.step("Close DJ Suite: no question asked, nothing left running"):
+        dj.press_close()
+        dj.closed()
+    with dj.step("Open it again"):
+        dj.open()
+
+
+def playing_a_gig(dj: DJ, _):
+    """Follow a set from the phone through a gig, and use Live's suggestions."""
+    with dj.step("Open Serato and DJ Suite, load a track on deck 1"):
+        dj.serato.open()
+        dj.open()
+        dj.serato.load(SUGAR, deck=1)
+        dj.app.sees("Sugar (feat. Wynter)", "Deck 1", "Space Jam (Extended Mix)")
+    with dj.step("Click a suggestion: Serato's search finds it"):
+        dj.app.click("Space Jam (Extended Mix)")
+        if not wait_for(lambda: "Space Jam" in dj.serato.state().get("search", ""), 10):
+            raise Failed(f"Serato's search box says {dj.serato.state().get('search')!r}")
+    with dj.step("Load it on deck 2: Live follows"):
+        dj.serato.load(SPACE_JAM, deck=2)
+        dj.app.sees("Deck 2")
+    with dj.step("Save a set to Downloads: it shows up in Sets"):
+        (dj.downloads() / "robot.segue-set.json").write_text(json.dumps(ROBOT_SET), encoding="utf-8")
+        dj.tab("Sets")
+        dj.app.sees("Robot set", seconds=20)
+    with dj.step("Open the set and press Play"):
+        dj.app.click("Robot set")
+        dj.app.click("Play", "Button")
+        dj.app.sees("Up next · 1 of 3")
+    for n, (track, deck) in enumerate(((LOSING_IT, 1), (DELILAH, 2)), 2):
+        with dj.step(f"Load track {n - 1} of the set on deck {deck}: it's ticked off"):
+            time.sleep(1.1)  # Serato keeps whole seconds
+            dj.serato.load(track, deck)
+            dj.app.sees(f"Up next · {n} of 3")
+    with dj.step("Live shows the set's next track too"):
+        dj.tab("Live")
+        dj.app.sees("Delilah (pull me out of this)", "Space Jam (Extended Mix)")
+    with dj.step("Load the last track: the set is done"):
+        time.sleep(1.1)
+        dj.serato.load(SPACE_JAM, deck=1)
+        dj.tab("Sets")
+        dj.app.sees("All 3 tracks played")
+
+
+def planning_a_set(dj: DJ, _):
+    """Build a set in the set builder, then add it to Serato's Prepare, with an interruption."""
+    with dj.step("Click Sets while DJ Suite is still opening: it stays on Sets", carry_on=True):
+        dj.serato.open()
+        dj.open()
+        dj.tab("Sets")
+        time.sleep(4)
+        dj.app.sees("No sets yet", seconds=5)
+    with dj.step("Press Plan a set"):
+        dj.tab("Sets")
+        dj.app.click("Plan a set", "Button")
+    builder = Window("^Segue Sets.*")
+    with dj.step("The set builder opens in the browser with your tracks"):
+        if not wait_for(builder.exists, 40):
+            raise Failed("the set builder didn't open in the browser")
+        builder.sees("Losing It", "Delilah x Food For The Soul", "Start your set", seconds=30)
+    with dj.step("Add three tracks and name the set"):
+        for n in range(3):
+            builder.click("Add to the set", "Button")
+            time.sleep(1)
+        builder.click("Set name", "Edit")
+        dj.keys("Friday")
+        time.sleep(2)
+    with dj.step("The set is in DJ Suite"):
+        dj.app.front()
+        dj.app.sees("Friday")
+        dj.app.click("Friday")
+        dj.app.sees("3 tracks")
+    with dj.step("Press Add to Prepare, then click away after the first track"):
+        dj.app.click("Add to Prepare", "Button")
+        if not wait_for(dj.serato.prepared, 20, every=0.02):
+            raise Failed("nothing reached Prepare")
+        dj.app.front()
+        dj.app.sees("Stopped", seconds=20)
+        if len(dj.serato.prepared()) == 3:
+            raise Failed("it didn't stop when the DJ clicked away")
+    with dj.step("Press Add to Prepare again: the rest follow, none twice"):
+        dj.app.click("Add to Prepare", "Button")
+        wait_for(lambda: len(dj.serato.prepared()) >= 3, 40)
+        dj.app.sees("All 3 tracks are in Serato's Prepare")
+        got = dj.serato.prepared()
+        if len(got) != 3 or len(set(got)) != 3:
+            raise Failed(f"Prepare holds {got}")
+
+
+def off_beat(hits: list[dict], step: float) -> list[float]:
+    """How far each hit is from where fxbox means it, in ms. It sends 20 ms early (LINK_AHEAD),
+    since that's how long Serato's Sampler takes."""
+    out = []
+    for h in hits:
+        at = (h["beat"] + 0.020 * h["bpm"] / 60) / step
+        out.append(round((at - round(at)) * step * 60000 / h["bpm"], 1))
+    return out
+
+
+def on_the_beat(hits: list[dict], step: float, at_least: int) -> None:
+    if len(hits) < at_least:
+        raise Failed(f"only {len(hits)} hits, expected {at_least} or more")
+    late = off_beat(hits[1:], step)  # the first plays as soon as the pad goes down
+    print("   ms off the beat:", late, flush=True)
+    bad = [x for x in late if abs(x) > 12]  # a busy test computer hiccups; a DJ hears 20 ms
+    if len(bad) > len(late) * 0.15:
+        raise Failed(f"off the beat by (ms) {late}")
+
+
+def ready_for_pads(dj: DJ) -> None:
+    dj.lpd8.plug_in()
+    dj.serato.open()
+    dj.open()
+    dj.tab("FX")
+    dj.app.sees("LPD8 connected", "Serato connected", "Link linked", seconds=40)
+    if not wait_for(dj.serato.connected, 20):
+        raise Failed("Serato never saw fxbox's MIDI port")
+
+
+def pads(dj: DJ, _):
+    """Drum build-ups on the beat, stems, a new song, and PANIC."""
+    s, lpd8 = dj.serato, dj.lpd8
+    with dj.step("Plug in the LPD8, open Serato and DJ Suite"):
+        ready_for_pads(dj)
+        dj.app.sees("locked to Serato's beat", "128.0")
+    with dj.step("Hold the 1/4 kick for 5 seconds: every hit is on Serato's beat"):
+        since = len(s.midi())
+        lpd8.down(1)
+        time.sleep(5)
+        on_the_beat(s.hits(KICK, since), 1, 9)
+    with dj.step("Slide to the 1/16 kick: four times as fast, still on the beat"):
+        lpd8.down(3)
+        lpd8.up(1)
+        time.sleep(0.5)
+        since = len(s.midi())
+        time.sleep(3)
+        on_the_beat(s.hits(KICK, since), 0.25, 22)
+    with dj.step("Let go: the kick rolls out and stops"):
+        lpd8.up(3)
+        time.sleep(3)
+        since = len(s.midi())
+        time.sleep(2)
+        if s.hits(KICK, since):
+            raise Failed("the kick keeps playing 3 seconds after letting go")
+    with dj.step("Serato speeds up to 132: the snare follows"):
+        s.tell(bpm=132)
+        dj.app.sees("132.0")
+        since = len(s.midi())
+        lpd8.down(5)
+        time.sleep(4)
+        lpd8.up(5)
+        on_the_beat(s.hits(SNARE, since), 1, 7)
+    with dj.step("Take deck 1's vocals out with the stem pads"):
+        lpd8.down(5, lpd8.STEMS)
+        if not wait_for(lambda: not s.stem(1, "vocals"), 5):
+            raise Failed("Serato still plays the vocals")
+        dj.app.click("Effects", "Button")  # the screen that says it in words
+        dj.app.sees("Vocals OUT", seconds=5)
+    with dj.step("Load a new song on deck 1: its vocals stay out"):
+        s.load(LOSING_IT, deck=1)
+        if not wait_for(lambda: not s.stem(1, "vocals"), 5):
+            raise Failed("the new song plays its vocals, though the pad is still red")
+    with dj.step("PANIC with pads 4 and 8: everything is back"):
+        lpd8.down(4)
+        lpd8.down(8)
+        time.sleep(0.2)
+        lpd8.up(4)
+        lpd8.up(8)
+        if not wait_for(lambda: s.stem(1, "vocals"), 5):
+            raise Failed("the vocals are still out after PANIC")
+        time.sleep(3)
+        since = len(s.midi())
+        time.sleep(1.5)
+        if s.hits(KICK, since) or s.hits(SNARE, since):
+            raise Failed("drums still play after PANIC")
+
+
+def make_tracks(folder: Path) -> dict[Path, list[float]]:
+    """Two house tracks whose every section is known: {file: when each section starts}."""
+    import sys
+
+    import soundfile
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "queset" / "tests"))
+    import synth
+    folder.mkdir(parents=True, exist_ok=True)
+    out = {}
+    for name, bpm in (("Robot One", 124.0), ("Robot Two", 128.0)):
+        audio, starts, _ = synth.make_track(bpm)
+        soundfile.write(folder / f"{name}.wav", audio, synth.SR)
+        out[folder / f"{name}.wav"] = starts
+    return out
+
+
+def cues_in(file: Path) -> list:
+    """The hotcues Serato would find in a track."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "queset"))
+    from queset import serato
+    return serato.read_cues(file)
+
+
+def cueing_tracks(dj: DJ, _):
+    """Pick tracks in Windows' own file window, analyze, write the cues, undo."""
+    folder = WORK / "music"
+    shutil.rmtree(folder, ignore_errors=True)
+    tracks = make_tracks(folder)
+    with dj.step("Open Cues and press Files"):
+        dj.open()
+        dj.tab("Cues")
+        dj.app.sees("Add tracks to cue", seconds=40)
+        dj.app.click("Files", "Button")
+    with dj.step("Pick two tracks in Windows' file window"):
+        files = Window("^Choose tracks$", Window.POPUP)
+        if not wait_for(files.exists, 15):
+            raise Failed("the window to choose tracks didn't open")
+        files.front()
+        dj.keys("%n")  # File name
+        dj.keys(" ".join(f'"{t}"' for t in tracks).replace("(", "{(}").replace(")", "{)}"))
+        dj.keys("{ENTER}")
+        dj.app.sees("Robot One", "Robot Two", "Not analyzed")
+    with dj.step("Analyze all"):
+        dj.app.click("Analyze all", "Button")
+        dj.app.sees("All tracks analyzed", "124.0", "128.0", seconds=150)
+    with dj.step("Write all: the cues are in the files, on the sections"):
+        dj.app.click("Write all", "Button")
+        dj.app.click("Write", "Button")
+        if not wait_for(lambda: all(cues_in(t) for t in tracks), 40):
+            raise Failed("no cues in the files")
+        dj.app.sees("Wrote cues to 2 track(s)")
+        for t, starts in tracks.items():
+            off = [min(abs(c.position_ms / 1000 - s) for s in starts) for c in cues_in(t)]
+            print(f"   {t.name}: {len(off)} cues, ms from a section start {[round(o * 1000) for o in off]}", flush=True)
+            if sum(o < 0.04 for o in off) < 4:
+                raise Failed(f"{t.name}: too few cues on a section start, seconds away: {[round(o, 2) for o in off]}")
+    with dj.step("Undo last write: the files are as they were"):
+        dj.app.click("Undo last write", "Button")
+        dj.app.click("Put them back", "Button")
+        if not wait_for(lambda: not any(cues_in(t) for t in tracks), 30):
+            raise Failed(f"cues left after Undo: {[len(cues_in(t)) for t in tracks]}")
+
+
+def things_go_wrong(dj: DJ, _):
+    """An old tapped tempo, FX crashing mid-gig, Serato closing, and closing DJ Suite by mistake."""
+    settings = INSTALLED / "fxbox" / "settings.json"
+    settings.write_text(json.dumps({"tempo": "manual", "manual_bpm": 134.0}))  # one TAP, weeks ago (fixed in 0.5.3)
+    s = dj.serato
+    with dj.step("Open with a tempo tapped weeks ago: FX still follows Serato"):
+        ready_for_pads(dj)
+        dj.app.sees("locked to Serato's beat", "128.0")
+    with dj.step("FX crashes: it comes back by itself"):
+        import psutil
+        fx = [p for p in psutil.process_iter(["name", "cmdline"])
+              if p.info["name"] == "DJ Suite.exe" and any("hub.py" in a for a in p.info["cmdline"] or [])]
+        if not fx:
+            raise RuntimeError("couldn't find FX's process to crash")
+        for p in fx:
+            p.kill()
+        time.sleep(3)
+        dj.app.sees("LPD8 connected", "Link linked", "locked to Serato's beat", seconds=60)
+    with dj.step("Restart Serato, as it only looks for MIDI ports when it opens: the pads work"):
+        s.close()
+        s.open()
+        dj.app.sees("Serato open", "locked to Serato's beat", seconds=30)
+        if not wait_for(s.connected, 20):
+            raise Failed("Serato doesn't see fxbox's MIDI port any more")
+        since = len(s.midi())
+        dj.lpd8.down(1)
+        time.sleep(4)
+        dj.lpd8.up(1)
+        on_the_beat(s.hits(KICK, since), 1, 7)
+    question = Window("^DJ Suite$", Window.POPUP)
+    with dj.step("Close DJ Suite while Serato is open: it asks, No keeps it open"):
+        dj.press_close()
+        if not wait_for(question.exists, 10):
+            raise Failed("it didn't ask")
+        question.sees("Serato is open")
+        question.click("No", "Button")
+        time.sleep(2)
+        dj.app.sees("Tempo")
+    with dj.step("Serato closes: DJ Suite stays open and says so"):
+        s.close()
+        dj.app.sees("Serato closed", "not linked", seconds=30)
+    with dj.step("Serato comes back: FX picks it up again"):
+        s.open()
+        dj.app.sees("Serato open", "Link linked", seconds=30)
+    with dj.step("Close and answer Yes: everything closes"):
+        dj.press_close()
+        if not wait_for(question.exists, 10):
+            raise Failed("it didn't ask")
+        question.click("Yes", "Button")
+        dj.closed()
+
+
+def updating(dj: DJ, options):
+    """Go from the last release to this version and keep what the DJ set up."""
+    old, new = options.last_release, options.setup
+    try:
+        with dj.step("Install the last release and set it up"):
+            shutil.rmtree(INSTALLED, ignore_errors=True)
+            install(old)
+            dj.open()
+            dj.app.click("Got it", "Button")
+            dj.tab("FX")
+            dj.app.sees("0 ms", seconds=30)
+            nudge = next((e for t, _, e in dj.app.things("Text") if t == "Nudge"), None)
+            sliders = [e for e in dj.app.spec().descendants(control_type="Slider")]
+            y = nudge.rectangle().mid_point().y
+            slider = min(sliders, key=lambda e: abs(e.rectangle().mid_point().y - y))
+            slider.click_input()
+            dj.keys("{RIGHT}{RIGHT}{RIGHT}")
+            dj.app.sees("ms later")
+            kept = next(t for t, _, _ in dj.app.things("Text") if t.endswith("ms later"))
+        with dj.step("Save a set"):
+            (dj.downloads() / "robot.segue-set.json").write_text(json.dumps(ROBOT_SET), encoding="utf-8")
+            dj.tab("Sets")
+            dj.app.sees("Robot set", seconds=20)
+            time.sleep(1)
+        with dj.step("Close it and install this version over it"):
+            dj.press_close()
+            dj.closed()
+            install(new)
+        with dj.step("The set is still there"):
+            dj.open()
+            dj.tab("Sets")
+            dj.app.sees("Robot set", seconds=30)
+        with dj.step(f"FX still has its nudge ({kept})"):
+            dj.tab("FX")
+            dj.app.sees(kept, seconds=30)
+        with dj.step("Live doesn't explain itself again"):
+            dj.tab("Live")
+            dj.app.sees("Serato closed")
+            time.sleep(2)
+            if "How Live works" in dj.app.text():
+                raise Failed("Live forgot that Got it was pressed")
+    finally:
+        kill("DJ Suite.exe")
+
+
+ALL = {f.__name__: f for f in (first_night, playing_a_gig, planning_a_set, pads, cueing_tracks, things_go_wrong, updating)}
