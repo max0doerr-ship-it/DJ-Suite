@@ -52,7 +52,21 @@ Hand each real one to the bug fixer: follow `.claude/skills/bug-fixer/SKILL.md` 
 this run can't. This repo is public, so describe the error in your own words. No log lines, file paths, track names or
 computer names in a pull request, commit, issue or comment.
 
-## 6. Report
+## 6. Try to break it (negative testing)
+When Max asks for it, try to break `main`, one part at a time. Use made-up files in a temporary folder only, never Max's
+laptop, his music or his real Serato library. Give every copy of the app its own ports and settings folder. Try:
+- **Cues:** damaged, cut-off, empty, read-only and oddly named files, every tag version, a full or unplugged drive, a crash
+  in the middle of a write, Serato opening during a run. After each, the audio must be the same byte for byte, and Undo must
+  bring back the old cues.
+- **Live and Sets:** a damaged or locked Serato database, damaged set files, one set open in two places, a full disk.
+- **FX:** floods of MIDI, pads held during Start, Stop and PANIC, a port that disappears, jumps from Link.
+- **The suite:** a part that crashes or hangs, several copies at once, an update that is cut off, requests from other sites.
+
+Damage to music, cues or sets counts most, then anything that stops or changes the sound during a set, then the rest. Prove
+a break twice and rule out your own test setup. Hand each real one to the bug fixer, as in section 5. Report what you tried,
+what held up and what broke.
+
+## 7. Report
 Check that the head commit is still the one you tested. Post one comment, or edit your earlier one, so that each pull
 request has only one:
 ```
