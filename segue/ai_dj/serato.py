@@ -12,6 +12,7 @@ writing History/Sessions, but still keeps 'database V2', the crates and Metadata
 
 from __future__ import annotations
 
+import math
 import os
 import platform
 import sqlite3
@@ -188,6 +189,20 @@ def _ro_connect(path: Path) -> Iterator[sqlite3.Connection]:
         yield conn
     finally:
         conn.close()
+
+
+def _values(row: sqlite3.Row) -> dict[str, Any]:
+    """A row of Serato's database without its empty fields. A damaged one can hold raw bytes or
+    infinity, and one such track kept every page from getting an answer."""
+    out = {}
+    for k in row.keys():
+        v = row[k]
+        if isinstance(v, bytes):
+            v = v.decode("utf-8", "replace").replace("\0", "").strip()
+        if v is None or v == "" or (isinstance(v, float) and not math.isfinite(v)):
+            continue
+        out[k] = v
+    return out
 
 
 def _stamp(when) -> float:
@@ -409,7 +424,7 @@ class SeratoSource:
                     if "title" not in pick and "path" not in pick:
                         continue
                     sql = "SELECT " + ", ".join(f'"{v}" AS "{k}"' for k, v in pick.items())
-                    out.extend(dict(r) for r in c.execute(sql + " FROM asset"))
+                    out.extend(_values(r) for r in c.execute(sql + " FROM asset"))
             except sqlite3.Error:
                 continue
         return out
@@ -552,7 +567,7 @@ class SeratoSource:
             rows = c.execute(f"SELECT {sel} FROM history_entry h WHERE {where} ORDER BY h.start_time, h.id").fetchall()
         sessions: dict[int, list[dict]] = {}
         for r in rows:
-            e = {k: v for k, v in dict(r).items() if v not in (None, "")}
+            e = _values(r)
             path = self._v4_path(e.pop("portable_id", None) or e.get("file_name"), e.pop("location_id", None), roots)
             if path:
                 e["path"] = path
@@ -599,7 +614,7 @@ class SeratoSource:
                 rows = c.execute(f"SELECT {sel} FROM asset WHERE portable_id {like} 'streaming://%'{missing}").fetchall()
             out = []
             for r in rows:
-                t = {k: v for k, v in dict(r).items() if v not in (None, "")}
+                t = _values(r)
                 t["path"] = self._v4_path(t.pop("portable_id", ""), t.pop("location_id", None), roots)
                 if t["path"]:
                     out.append(t)

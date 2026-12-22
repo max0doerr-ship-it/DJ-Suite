@@ -3,8 +3,11 @@
 import json
 import os
 import socket
+import shutil
 import sqlite3
 import struct
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -62,6 +65,42 @@ class TestSessionReading(unittest.TestCase):
             (self._sessions(d) / "1.session").write_bytes(adat_entry("_1.scd", "Live now", "A", 1_700_000_000))
             src = SeratoSource(legacy_dir=Path(d) / "_Serato_", v4_dir=v4, extra_dirs=[])
             self.assertEqual(src.now_playing()[0]["title"], "Live now")
+
+
+    def test_odd_values_in_the_database(self):
+        """Raw bytes or an infinite BPM in one track: no page got an answer any more."""
+        with tempfile.TemporaryDirectory() as d:
+            v4 = Path(d)
+            c = sqlite3.connect(v4 / "master.sqlite")
+            c.executescript("""
+                CREATE TABLE asset (id INTEGER PRIMARY KEY, portable_id TEXT, name TEXT, artist TEXT, bpm REAL);
+                CREATE TABLE history_session (id INTEGER PRIMARY KEY, start_time INTEGER, end_time INTEGER);
+                CREATE TABLE history_entry (id INTEGER PRIMARY KEY, session_id INTEGER, file_name TEXT,
+                    portable_id TEXT, name TEXT, artist TEXT, bpm REAL, deck TEXT, played INTEGER, start_time INTEGER);
+                INSERT INTO asset VALUES (1, 'Music/a.mp3', X'4F6464', 'A', 9e999);
+                INSERT INTO history_session VALUES (1, 100, 200);
+                INSERT INTO history_entry VALUES (1, 1, 'a.mp3', 'Music/a.mp3', X'4F6464', 'A', 9e999, '1', 1, 110);
+            """)
+            c.commit(); c.close()
+            src = SeratoSource(legacy_dir=v4 / "none", v4_dir=v4, extra_dirs=[])
+            for tracks in (src.load_library(), src.session_history()):
+                self.assertEqual([t["title"] for t in tracks], ["Odd"])
+                json.dumps(tracks, allow_nan=False, default=str)
+
+    @unittest.skipUnless(os.path.exists("/dev/full"), "needs /dev/full")
+    def test_starts_with_a_full_disk(self):
+        """A log line that couldn't be saved kept Live and Sets from opening."""
+        root = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copytree(root / "ai_dj", Path(d) / "ai_dj")
+            code = ("import builtins, runpy, sys\n"
+                    "real = builtins.open\n"
+                    "builtins.open = lambda f, *a, **k: real('/dev/full' if str(f).endswith('segue.log') else f, *a, **k)\n"
+                    "sys.argv = ['ai_dj', '--no-update', '--help']\n"
+                    "runpy.run_module('ai_dj', run_name='__main__', alter_sys=True)")
+            r = subprocess.run([sys.executable, "-c", code], cwd=d, env={**os.environ, "SEGUE_NO_CONSOLE": "1"},
+                               capture_output=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr.decode())
 
 
 class TestStreamsOnMaxsSetup(unittest.TestCase):
