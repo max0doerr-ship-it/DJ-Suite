@@ -813,6 +813,11 @@ class Brain:
                 except Exception:
                     pass
             self.state.clear()
+            for d in (0, 1):               # and each deck back to its own key
+                try:
+                    self._shift_key(d, 0)
+                except Exception:
+                    pass
 
     def stems(self):
         """Which stems are out on each deck, as fxbox believes Serato has them."""

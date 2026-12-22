@@ -857,6 +857,30 @@ def test_key_knob():
     assert 'static_value="Up"' in serato_preset.build_xml() and "key_shift" in serato_preset.build_xml()
 
 
+def test_stop_puts_the_key_back():
+    """Stop (or a reconnect) forgot how far KEY had shifted the deck: after
+    Start the knob's middle did nothing and the song stayed out of key."""
+    c, b, out = brain(se.PADS)
+    k = se.KNOB_NAMES.index("KEY")
+    b.tick()
+    c.knob(k, 0.75); b.tick()
+    assert b.key_now == {0: 3, 1: 0}
+    out.clear()
+    b.all_off()                                      # what Stop does
+    downs = [m for m in out if m[:3] == ("note_on", 13, 60) and m[3] == 127]
+    assert len(downs) == 3 and b.key_now == {0: 0, 1: 0}, out
+    b2 = se.Brain(c, out.append, b.clock)            # Start again
+    out.clear(); b2.tick()
+    assert not out                                   # the knob still sits there: nothing sent
+    c.knob(k, 0.5); b2.tick()
+    assert not out and b2.key_now[0] == 0            # and the middle is the song's own key
+
+    def gone(m):                                     # the cable is gone: Stop still works
+        raise OSError("gone")
+    b2.key_now[0], b2.send = 2, gone
+    b2.all_off()
+
+
 def test_update_frees_tagged_samples():
     """4.23: Serato tags samples/*.wav; Update puts the shipped file back
     (keeping a copy) instead of refusing to update."""
