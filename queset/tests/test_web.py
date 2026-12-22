@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -211,6 +212,37 @@ def test_page_has_what_the_window_has():
     for bit in ("Analyze all", "Write all", "Undo last write", "Needs a look", "Looks fine", "Rename",
                 "Change type", "Delete cue", "SoundCloud", "Write when Serato closes", "Ctrl+Z"):
         assert bit.lower() in page.lower(), bit
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_page_recovers_after_cues_stopped():
+    """While Cues restarts, the page says so in red and may get no settings. Once it answers again, the
+    status goes back to its own color and the cue legend shows up."""
+    page = (web.base_dir() / "assets" / "web.html").read_text(encoding="utf-8")
+
+    def function(start: str) -> str:
+        return page[page.index(start):].split("\n}\n")[0] + "\n}\n"
+
+    js = """
+      const els = {}, $ = q => els[q] ??= { style: {}, classList: { toggle() {} }, className: "", innerHTML: "" };
+      const KIND_ORDER = ["intro"], named = t => t, esc = t => t, screen = t => t;
+      let st = null, rev = null, rows = [], cur = null, opts = null, up = false;
+      const renderList = () => {}, buttons = () => {};
+      const api = async () => up ? { cue_types: { intro: { name: "Intro", color: "", help: "" } } } : { ok: false, message: "no answer" };
+    """ + "".join(function(f) for f in ("function paint(", "async function loadOpts(", "async function legend(")
+                  if f in page) + """
+      (async () => {
+        $("#status").className = "status err";   // what poll() shows while Cues doesn't answer
+        await legend();
+        up = true;
+        const s = { version: "1", status: "ok", status_kind: "warn", counts: { total: 1 }, rev: 1 };
+        paint(s); await new Promise(r => setTimeout(r, 20));
+        console.log(JSON.stringify([$("#status").className, $("#legend").innerHTML.includes("Intro")]));
+      })();
+    """
+    r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == ["status warn", True]
 
 
 def test_dj_suite_closing_waits_for_a_write_then_lets_go(tmp_path):
