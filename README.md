@@ -80,7 +80,7 @@ inside DJ Suite.exe are in `%APPDATA%\DJ Suite\logs`.
 
 **Crash reports.** DJ Suite asks once if it may send a report when
 something crashes; the logo's menu changes the answer. A report has the kind of error, the places in DJ Suite's own
-code, the versions of DJ Suite and Windows, whether Serato was open, and a random number for the tester. Never a track's
+code, the versions of DJ Suite and Windows, whether Serato was open, and a random number for the tester; Sentry adds the country it came from. Never a track's
 name, a folder, an error's free text or a log. Reports wait in `%APPDATA%\DJ Suite\crash-reports` and go out in the
 background while Serato is closed, the same crash once a day. They go to the address in
 `SENTRY_DSN` (`crash_reports.py`); empty it to turn all of this off.
