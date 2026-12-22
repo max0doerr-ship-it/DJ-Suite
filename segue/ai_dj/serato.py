@@ -23,6 +23,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from functools import lru_cache
 from typing import Any, Iterator
+from urllib.parse import quote
 
 from .matching import norm_path
 from .serato_binary import read_database_v2, read_session
@@ -161,10 +162,27 @@ def _mtime(p: Path) -> float:
         return 0.0
 
 
+def _at_rest(path: Path) -> bool:
+    """No program has this database open. Serato's keeps its latest changes in a -wal file next to
+    it, which goes when Serato closes. Opened the usual way without one, even a reader makes a new
+    -wal and -shm in Serato's folder and leaves them there; "immutable" reads just the one file."""
+    try:
+        with open(path, "rb") as f:
+            wal_mode = f.read(20)[18:] == b"\x02\x02"
+        return wal_mode and not Path(f"{path}-wal").exists()
+    except OSError:
+        return False
+
+
 @contextmanager
 def _ro_connect(path: Path) -> Iterator[sqlite3.Connection]:
     """Read-only, and always closed, so Serato's database is never locked by us."""
-    conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=2)
+    # Quoted: a # or ? in the folder's name would end the path there, and SQLite would make an
+    # empty file at what's left of it.
+    uri = f"file:{quote(path.as_posix(), safe='/:')}?mode=ro"
+    if _at_rest(path):
+        uri += "&immutable=1"
+    conn = sqlite3.connect(uri, uri=True, timeout=2)
     conn.row_factory = sqlite3.Row
     try:
         yield conn
