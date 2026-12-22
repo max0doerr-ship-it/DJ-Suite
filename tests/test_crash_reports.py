@@ -220,3 +220,44 @@ def test_noting_a_crash_never_waits(tmp_path):
     for _ in range(200):  # more than fit: dropped, not waited for
         r.part_stopped("segue", 1)
     assert time.time() - start < 1
+
+
+def test_feedback_goes_out_without_a_yes_to_crash_reports(tmp_path, server):
+    port, got, _ = server
+    serato = [True]
+    r = reporter(tmp_path, f"http://k@127.0.0.1:{port}/1", serato)
+    crash(tmp_path, r, trace("ZeroDivisionError: division by zero"))
+    assert "once Serato is closed" in r.feedback("  Sets is slow \U0001f600 ", "dana@example.com")["message"]
+    assert r.send_waiting() == 0 and got == []  # playing
+    serato[0] = False
+    assert r.send_waiting() == 1 and len(r.waiting()) == 1  # the crash report still waits for its own yes
+    head, item, event = (json.loads(x) for x in got[0][2].splitlines())
+    assert item == {"type": "feedback"} and "user" not in event
+    assert event["contexts"]["feedback"] == {"message": "Sets is slow \U0001f600", "source": "dj-suite",
+                                             "contact_email": "dana@example.com"}
+    assert event["release"] == "dj-suite@9.9.9" and event["environment"] == "beta"
+    assert r.answer() is None  # and it didn't change that answer
+
+
+def test_feedback_survives_a_no_and_being_offline(tmp_path, server):
+    port, got, answer = server
+    r = reporter(tmp_path, f"http://k@127.0.0.1:{port}/1")
+    assert r.feedback("hello", "Dana")["ok"]
+    r.choose(False)
+    answer["code"] = 503
+    assert r.send_waiting() == 0
+    answer["code"], r.not_before = 200, 0
+    assert r.send_waiting() == 1
+    assert json.loads(got[-1][2].splitlines()[2])["contexts"]["feedback"]["name"] == "Dana"
+
+
+def test_feedback_that_cant_go_says_so(tmp_path):
+    r = reporter(tmp_path)
+    assert not r.feedback("  ")["ok"] and not r.feedback("x" * 5000)["ok"]
+    assert not reporter(tmp_path, dsn="").feedback("hello")["ok"]
+    assert all(r.feedback(f"n{n}")["ok"] for n in range(crash_reports.MAX_WAITING))
+    assert not r.feedback("one more")["ok"]
+    r2 = reporter(tmp_path / "b")
+    (tmp_path / "b").mkdir()
+    (tmp_path / "b" / "data").write_text("a file where the folder should be")
+    assert not r2.feedback("hello")["ok"]

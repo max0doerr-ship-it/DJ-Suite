@@ -23,6 +23,7 @@ $env:APPDATA = Join-Path $env:RUNNER_TEMP "dj-suite-appdata"
 if (-not $env:RUNNER_TEMP) { $env:APPDATA = Join-Path $env:TEMP "dj-suite-appdata" }
 New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
 $env:DJSUITE_NO_POPUP = "1"
+$env:DJSUITE_CRASH_DSN = "http://test@127.0.0.1:9/1"  # nobody there: a test never reaches the real one
 
 function Must([bool] $ok, [string] $what) {
     if (-not $ok) {
@@ -117,6 +118,12 @@ $victim = Helpers | Where-Object { $_.CommandLine -like $script } | Select-Objec
 Stop-Process -Id $victim.ProcessId -Force
 Must (Wait-For { $s = Status; $s.$part.state -eq "running" -and $s.$part.note -like "*started it again*" } 90) "a crashed $part restarts by itself"
 Must ((Get-Process -Id $segue.ProcessId -ErrorAction SilentlyContinue) -ne $null) "Segue wasn't touched"
+Must (Wait-For { Test-Path "$own\crash-reports\report-*.json" } 15) "a report about that crash waits for the tester's yes"
+$report = Get-Content (Get-ChildItem "$own\crash-reports\report-*.json" | Select-Object -First 1).FullName -Raw
+Write-Host "  $($report -replace '\s+', ' ')"
+Must ($report -match "`"environment`": `"$edition`"" -and $report -notmatch [regex]::Escape($env:USERNAME)) "it says $edition, and nothing about who"
+$said = Post-Json "http://127.0.0.1:8790/api/feedback" @{ text = "a test"; contact = "" }
+Must ($said.ok -and (Test-Path "$own\feedback\report-*.json")) "feedback is kept to be sent"
 
 # 3b. The other build opened meanwhile: it says so, exits, and touches nothing
 $twin = Join-Path (Split-Path $env:APPDATA) "dj-suite-other"

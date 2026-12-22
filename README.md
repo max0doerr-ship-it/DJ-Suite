@@ -60,7 +60,7 @@ DJ Suite is its own project, and this repo (`DJ-Suite`) is the one home for all 
 
 | Folder | What | Version | Runs on its own with |
 |---|---|---|---|
-| (top) | the suite: `djsuite.py`, `shell.html`, its updater `suite_update.py`; `DJ Suite.exe` (built from `djsuite_exe.py` by `installer/dj-suite.spec`) | 0.5.4 | `python djsuite.py` |
+| (top) | the suite: `djsuite.py`, `shell.html`, its updater `suite_update.py`; `DJ Suite.exe` (built from `djsuite_exe.py` by `installer/dj-suite.spec`) | 0.6.0 | `python djsuite.py` |
 | `segue/` | Segue (live mix suggestions, set builder) | 1.7.1 | `python -m ai_dj` in `segue` |
 | `fxbox/` | fxbox (Serato FX and stems from the LPD8) | 4.35 | `fxbox hub.bat` in `fxbox` |
 | `queset/` | QueSet (phrase hotcues) | bug check 3 | `queset\run_queset.bat`, or `queset\dist\QueSet\QueSet.exe` once built |
@@ -101,6 +101,10 @@ name, a folder, an error's free text or a log. Reports wait in `crash-reports` i
 background while Serato is closed, the same crash once a day. They go to the address in
 `SENTRY_DSN` (`crash_reports.py`); empty it to turn all of this off.
 
+**Feedback.** The Feedback button sends what the tester writes, and a name or email if they give one, with the versions of
+DJ Suite and Windows. It goes to the same place as crash reports, also only while Serato is closed, but doesn't need a yes
+to those: pressing Send is enough.
+
 **Tests** (all run on every pull request, Windows and Linux):
 
 - suite: `python -m pytest tests` (SUITE tests, the updater included)
@@ -110,7 +114,9 @@ background while Serato is closed, the same crash once a day. They go to the add
 - fxbox: `cd fxbox` then `python tests.py` (55 tests)
 - QueSet: `cd queset` then `python -m pytest tests` (153 tests; needs its requirements and Tk)
 
-**Changes.** 0.5.4: bug fixes. Cues land on the beat, with Serato 5's own grid where a track has one (analyze and write
+**Changes.** 0.6.0: two builds that install side by side, DJ Suite Dev and DJ Suite Beta (FX comes later there). Both can send
+crash reports, after a yes, and have a Feedback button.
+0.5.4: bug fixes. Cues land on the beat, with Serato 5's own grid where a track has one (analyze and write
 older tracks again to move their cues). FX: a tapped tempo no longer jumps while Link is on, and an effect no longer
 stays stuck when the MIDI port drops out. Sets: changing the set you're playing keeps following it, and a set always
 finishes. A full disk or a damaged file no longer stops a tab, and other websites can't press DJ Suite's buttons.

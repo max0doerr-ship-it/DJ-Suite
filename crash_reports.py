@@ -12,6 +12,9 @@ Python's standard messages (SAFE_MESSAGES). Everything else in the logs stays on
 Reports go to Sentry, over its plain HTTP interface. SENTRY_DSN is the address to send to. It isn't
 a secret: it can only add reports, not read any. If it's empty all of this is off, and DJ Suite
 asks nothing and keeps nothing. Standard library only, like djsuite.py.
+
+"Send feedback" goes the same way: what the tester wrote, and the contact they chose to give. Pressing
+Send is the yes for that one message, whatever they answered about crash reports.
 """
 
 from __future__ import annotations
@@ -43,6 +46,7 @@ SAME_AGAIN = 24 * 3600.0  # the same crash is reported once in this many seconds
 MAX_WAITING = 20  # reports kept on the disk; more are dropped
 LOG_TAIL = 64_000  # bytes read from the end of a part's log
 MAX_FRAMES = 40
+MAX_FEEDBACK = 4096  # characters Sentry takes in one message
 
 PARTS = {"segue": "Live and Sets", "fxbox": "FX", "queset": "Cues", "suite": "DJ Suite"}
 
@@ -180,6 +184,7 @@ class Reporter:
         self.here = Path(here)
         self.version, self.build = version, build
         self.dir = Path(app_dir) / "crash-reports"
+        self.notes = Path(app_dir) / "feedback"  # apart from the reports: a "no" to those deletes them only
         self.logs = Path(app_dir) / "logs"
         self.settings, self.save, self.serato, self.log = settings, save, serato, log
         self.to = parse_dsn(os.environ.get("DJSUITE_CRASH_DSN", SENTRY_DSN) if dsn is None else dsn)
@@ -187,6 +192,7 @@ class Reporter:
         self.lock = threading.Lock()  # the reports on the disk
         self.sizes: dict[str, dict[Path, int]] = {}  # part -> how long its logs were when it started
         self.not_before = time.time() + FIRST_SEND
+        self.look = 0.0  # when to look for something to send next
 
     # -- the tester's choice
     def answer(self) -> bool | None:
@@ -210,6 +216,37 @@ class Reporter:
             self.log(f"saving settings: {exc}")
             return {"ok": False, "message": "Couldn't save that. It counts until DJ Suite closes.", **self.status()}
         return {"ok": True, **self.status()}
+
+    # -- feedback
+    def feedback(self, text: str, contact: str = "") -> dict:
+        """The tester pressed Send: keep the message on the disk, for the background thread to send."""
+        text, contact = text.strip(), contact.strip()[:200]
+        if not self.to:
+            return {"ok": False, "message": "Feedback is off in this copy."}
+        if not text:
+            return {"ok": False, "message": "Write something first."}
+        if len(text) > MAX_FEEDBACK:
+            return {"ok": False, "message": "That's too long. Make it a bit shorter."}
+        if len(list(self.notes.glob("report-*.json"))) >= MAX_WAITING:
+            return {"ok": False, "message": "Your earlier messages haven't gone out yet. Check the internet connection."}
+        said = {"message": text, "source": "dj-suite"}
+        if contact:
+            said["contact_email" if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", contact) else "name"] = contact
+        now = time.time()
+        event = {
+            "event_id": uuid.uuid4().hex, "timestamp": now, "platform": "python", "level": "info", "type": "feedback",
+            "release": f"dj-suite@{self.version}", "environment": self.build, "tags": {"build": self.build},
+            "contexts": {"feedback": said, "os": {"name": platform.system(), "version": platform.version()}},
+        }
+        try:
+            self.notes.mkdir(parents=True, exist_ok=True)
+            self._write(self.notes / f"report-{int(now * 1000)}-{event['event_id'][:8]}.json", event)
+        except OSError as exc:
+            self.log(f"saving feedback: {exc}")
+            return {"ok": False, "message": "Couldn't save your message. Is the disk full?"}
+        self.look = 0.0
+        return {"ok": True, "message": "Thanks! It goes out once Serato is closed." if self.serato() else
+                                       "Thanks! It's on its way."}
 
     # -- noticing a crash (called by the suite; never waits, never raises)
     def _log_sizes(self, part: str) -> dict[Path, int]:
@@ -322,12 +359,15 @@ class Reporter:
 
     # -- sending
     def send_waiting(self) -> int:
-        """Send what waits, if the tester said yes and Serato is closed. Returns how many went."""
+        """Send what waits, while Serato is closed: feedback, and crash reports if the tester said yes
+        to those. Returns how many went."""
         sent = 0
-        if not self.to or self.answer() is not True:
+        if not self.to:
             return 0
-        for f in self.waiting():
-            if time.time() < self.not_before or self.answer() is not True or self.serato():
+        for f in [*sorted(self.notes.glob("report-*.json")), *self.waiting()]:
+            if time.time() < self.not_before or self.serato():
+                break
+            if f.parent == self.dir and self.answer() is not True:
                 break
             event = self._read(f)
             if event and not self._send(event):
@@ -337,17 +377,18 @@ class Reporter:
                 f.unlink(missing_ok=True)
             sent += bool(event)
         if sent:
-            self.log(f"sent {sent} crash report{'s' if sent > 1 else ''}")
+            self.log(f"sent {sent} report{'s' if sent > 1 else ''}")
         return sent
 
     def _send(self, event: dict) -> bool:
         """False: try again later. A report the server refuses for good counts as done."""
         url, key = self.to
-        event = {**event, "user": {"id": self.settings.get("crash_reports_id", "")},
+        who = event.get("type") != "feedback" and self.settings.get("crash_reports_id")
+        event = {**event, **({"user": {"id": who}} if who else {}),
                  # never look up the sender's IP address for this report
                  "sdk": {"name": "dj-suite", "version": self.version, "settings": {"infer_ip": "never"}}}
         body = b"\n".join(json.dumps(part).encode() for part in (
-            {"event_id": event["event_id"]}, {"type": "event"}, event)) + b"\n"
+            {"event_id": event["event_id"]}, {"type": event.get("type", "event")}, event)) + b"\n"
         req = urllib.request.Request(url, data=body, method="POST", headers={
             "Content-Type": "application/x-sentry-envelope", "User-Agent": "dj-suite",
             "X-Sentry-Auth": f"Sentry sentry_version=7, sentry_client=dj-suite/{self.version}, sentry_key={key}"})
@@ -364,15 +405,14 @@ class Reporter:
 
     # -- the background thread
     def run_forever(self, stop: threading.Event) -> None:
-        look = 0.0
         while not stop.is_set():
             try:
                 try:
                     self._handle(self.jobs.get(timeout=2.0))
                 except queue.Empty:
                     pass
-                if time.time() >= max(look, self.not_before):
-                    look = time.time() + SEND_EVERY
+                if time.time() >= max(self.look, self.not_before):
+                    self.look = time.time() + SEND_EVERY
                     self.send_waiting()
             except Exception as exc:  # reporting a crash must never cause one
                 self.log(f"crash reports: {type(exc).__name__}: {exc}")
