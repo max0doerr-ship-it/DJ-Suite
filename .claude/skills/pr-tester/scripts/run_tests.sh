@@ -6,7 +6,7 @@ set -uo pipefail
 root="$(cd "${1:-$(dirname "$0")/../../../..}" && pwd)"; shift || true
 [ $# -gt 0 ] || set -- suite segue fxbox queset
 py="${DJSUITE_PY:-$HOME/.dj-suite-venv/bin/python}"
-logs="${TMPDIR:-/tmp}/dj-suite-tests"; mkdir -p "$logs"
+logs="${TMPDIR:-/tmp}/dj-suite-tests/$(basename "$root")"; mkdir -p "$logs"
 run() {
   case "$1" in
     suite)  cd "$root" && "$py" -m pytest -q tests ;;

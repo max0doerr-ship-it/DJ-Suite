@@ -27,7 +27,7 @@ Four agents, one job each. Start one by name: "run the bug fixer".
 | Agent | Job |
 |---|---|
 | `bug-fixer` | finds one real bug, fixes it, opens a pull request |
-| `pr-tester` | tries every open pull request and comments the result |
+| `pr-tester` | tries every open pull request and comments the result; hands errors in the log files to the bug fixer |
 | `update-ready` | decides if `main` is ready to go out as an update: yes or no, and why |
 | `release-agent` | after a yes from Max, prepares the next version, and checks the release after Max merges it |
 

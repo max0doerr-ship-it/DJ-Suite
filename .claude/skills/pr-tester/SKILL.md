@@ -37,7 +37,22 @@ Look for broken rules from `CLAUDE.md`, above all live safety, and for: Serato f
 lost on update, a crash that spreads, endless timers or animations, a new import missing from `installer/exe_imports.py`,
 and a `VERSION` change that the description doesn't mention.
 
-## 5. Report
+## 5. Look for errors in the log files
+Do this once per run, even with no pull request to test. The logs are on Max's laptop, so this needs read access to them;
+without it, skip this part and say so. Only read, never change or delete a log. They are:
+- `%APPDATA%\DJ Suite\djsuite.log`, and `fxbox.log`, `segue.log` and `queset.log` in `%APPDATA%\DJ Suite\logs`
+- `fxbox\fxbox.log`, `segue\segue.log` and `segue\segue-previous.log` in the installed app
+  (`%LOCALAPPDATA%\Programs\DJ Suite`)
+
+Take what is new since the last run: tracebacks, parts that stopped or restarted, and things that failed again and again.
+Leave out what is normal, such as Serato closed or the LPD8 unplugged. Count repeats of one error as one, and check whether
+`main` has already fixed it.
+
+Hand each real one to the bug fixer: follow `.claude/skills/bug-fixer/SKILL.md` from "Prove it", or list it in the report if
+this run can't. This repo is public, so describe the error in your own words. No log lines, file paths, track names or
+computer names in a pull request, commit, issue or comment.
+
+## 6. Report
 Check that the head commit is still the one you tested. Post one comment, or edit your earlier one, so that each pull
 request has only one:
 ```

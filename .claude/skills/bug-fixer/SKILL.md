@@ -14,7 +14,7 @@ it is waiting for Max. This keeps Max's review pile at one.
 ## 2. Pick the bug
 Take the first of these that has something:
 1. A failing `Tests` or `Release` run on the newest commit of `main`.
-2. A problem the PR tester found that is on `main` now.
+2. A problem the PR tester found on `main` or in the log files.
 3. The oldest open issue by `max0doerr-ship-it` that describes a bug and has no pull request.
 4. A hunt in one part. The part changes from run to run:
    ```bash
@@ -33,6 +33,7 @@ after a reasonable look, and don't fill the gap with style changes or guesses.
 
 ## 4. Fix it
 - Make the smallest change that fixes the cause. The new test passes now.
+- Run `python installer/exe_deps.py` if any import changed, and commit what it writes.
 - Don't change `VERSION` or a tool's version. The release agent does that.
 - If the fix changes what happens during a live set, or there are several fair ways to do it, ask Max before building it.
 - Run all four test suites once with `run_tests.sh`, then `try_app.js` if the app or a page changed.
