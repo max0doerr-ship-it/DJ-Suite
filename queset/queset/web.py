@@ -666,10 +666,11 @@ class Session:
         threading.Thread(target=self._worker, args=(targets, self._cfg(), write), daemon=True).start()
 
     def _worker(self, targets: list[Track], cfg: dict, write: bool):
-        written, failed = 0, 0
+        written, failed, broke = 0, 0, False
         try:
             written, failed = self._work(targets, cfg, write)
         except Exception as exc:     # never stay stuck on "busy"
+            broke = True
             updater.log(f"web: worker failed: {exc!r}")
             with self.lock:
                 self._say(f"Something went wrong: {type(exc).__name__}: {exc}", "err")
@@ -682,7 +683,7 @@ class Session:
                 if stopped:
                     self._jobs.clear()
                     self._say("Stopped.", "idle")
-                elif write:
+                elif write and not broke:       # broke: what went wrong is already there
                     msg = f"Wrote cues to {written} track(s)."
                     if failed:
                         msg += f" {failed} failed."
