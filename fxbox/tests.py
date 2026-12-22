@@ -1018,6 +1018,15 @@ def test_only_fxbox_can_quit_fxbox():
         assert '"/api/quit", {method: "POST", body: \'{"app": "fxbox"}\'}' in f.read()
 
 
+def test_tab_shortcuts_never_play_a_pad():
+    """4.34: Ctrl+1..4 switch DJ Suite's tabs; the page's 1-8 test keys took
+    them as pads too, so switching tabs played a drum or cut a stem."""
+    with open(os.path.join(HERE, "hub.html"), encoding="utf-8") as f:
+        page = f.read()
+    handler = page[page.index('const i = "12345678".indexOf(e.key);'):][:400]
+    assert "!e.ctrlKey" in handler and "!e.altKey" in handler and "!e.metaKey" in handler
+
+
 def test_quit_endpoint_ignores_other_apps():
     """4.29: the running hub answers a stray quit with 403 and keeps going,
     and says who it is on /api/whoami."""
@@ -1110,6 +1119,79 @@ def _fake_hub():
 
 
 import threading  # noqa: E402
+
+
+class _Link:
+    """Ableton Link with n other apps on it, at 128 BPM."""
+    ok, error = True, None
+
+    def __init__(self, n=0):
+        self.n = n
+
+    def peers(self): return self.n
+    def tempo_beat(self): return 128.0, 8.0
+
+
+def test_link_takes_over_from_a_tapped_bpm():
+    """4.35: one TAP was saved as "manual" and kept fxbox off Serato's beat
+    from then on, with Link on and nothing on the page about it."""
+    hub, h = _fake_hub()
+    _, path = _settings_file(None)
+    old, hub.SETTINGS_PATH = hub.SETTINGS_PATH, path
+    h.link, h.link_seen, h.over_link = _Link(0), None, False
+    h.brain = se.Brain(h.controls, lambda m: None, se.Clock(h.link, 124.0))
+    ck = h.brain.clock
+    said = lambda: " ".join(p["text"] for p in h.problems())     # noqa: E731
+    h.cable_installing = h.cable_msg = h.error = h.update_failed = h.update_available = h.upd = None
+    h.midi.error = None
+    try:
+        # saved by an older version: the next start follows Link, BPM kept
+        h.settings.update(tempo="manual", manual_bpm=134.0)
+        h._fresh_tempo()
+        h._apply_sync()
+        assert h.settings["tempo"] == "auto" and ck.manual_bpm == 134.0
+        # no Link: a tapped / typed BPM plays, then Link comes and takes over
+        h.update_settings({"tempo": "manual", "manual_bpm": 130.0})
+        h._link_check()
+        assert ck.mode() == "MANUAL" and ck.bpm_beat(time.perf_counter())[0] == 130.0
+        h.link.n = 1
+        assert "press auto" in said().lower()
+        h._link_check()
+        assert h.settings["tempo"] == "auto" and ck.mode() == "LINK"
+        assert ck.bpm_beat(time.perf_counter())[0] == 128.0 and "press auto" not in said().lower()
+        # TAP while Link is on is on purpose: it stays, also when Link blinks, and the page says so
+        h.tap()
+        for n in (0, 1):
+            h.link.n = n
+            h._link_check()
+        assert h.settings["tempo"] == "manual" and "press auto" in said().lower()
+        h.update_settings({"tempo": "auto"})
+        assert ck.mode() == "LINK"
+    finally:
+        hub.SETTINGS_PATH = old
+
+
+def test_fine_timer_kept_while_hidden():
+    """4.35: Windows 11 may drop the 1 ms timer of a program without a
+    visible window: fxbox switches that off, and an older Windows is fine."""
+    import ctypes
+    hub, _ = _fake_hub()
+    asked = []
+
+    class Fn:
+        def __init__(self, f): self.f = f
+        def __call__(self, *a): return self.f(*a)
+
+    def set_info(proc, kind, ptr, size):
+        st = ctypes.cast(ptr, ctypes.POINTER(hub.PowerThrottling)).contents
+        asked.append((kind, st.Version, st.ControlMask, st.StateMask, size))
+        return st.ControlMask != 4                   # Windows 10 doesn't know the timer one
+
+    class K32:
+        GetCurrentProcess, SetProcessInformation = Fn(lambda: 1), Fn(set_info)
+    assert hub.keep_fine_timer(K32()) == [True, False]
+    size = ctypes.sizeof(hub.PowerThrottling)
+    assert asked == [(4, 1, 1, 0, size), (4, 1, 4, 0, size)]
 
 
 def test_page_settings_never_break_settings():

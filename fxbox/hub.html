@@ -67,7 +67,8 @@
   .status div { display: flex; align-items: baseline; gap: 10px; font-size: 13px; padding: 8px 14px; border-radius: 10px;
     background: var(--card); border: 1px solid var(--edge); }
   .status i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-  .status .ok i { background: var(--green); } .status .ok { color: var(--green); font-weight: 600; }
+  .status .morebtn { margin-left: auto; flex: none; border: 0; background: none; color: inherit; font-weight: 700; font-size: 12px; cursor: pointer; opacity: .85; }
+  .status .morebtn:hover { opacity: 1; text-decoration: underline; }
   .status .warn i { background: var(--amber); } .status .warn { color: #ffd68a; border-color: rgba(255,176,32,.35); }
   .status .error i { background: var(--red); } .status .error { color: #ffb3bf; font-weight: 600; border-color: rgba(255,61,90,.5); background: rgba(255,61,90,.08); }
   .status .info i { background: var(--blue); } .status .info { color: #a9d6ff; }
@@ -102,11 +103,8 @@
   #testCard #decks.vert .deck { grid-template-rows: auto; } #decks.vert .deck { grid-template-rows: auto; grid-template-columns: minmax(0, 1fr); }
   #decks.vert .stems { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .modebar { display: flex; align-items: center; gap: 14px; margin: -2px 0 14px; flex-wrap: wrap; }
-  .mname { font-size: 22px; font-weight: 800; letter-spacing: .12em; color: var(--amber); transition: color .3s; }
   .msub { font-size: 12.5px; color: var(--dim); font-weight: 600; }
-  #testCard.stemmode .mname { color: var(--drums); }
-  .mright { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
-  .modebar.swap .mname, .tpads.swap div { animation: swapin .35s cubic-bezier(.2,.8,.3,1.2) both; }
+  .tpads.swap div { animation: swapin .35s cubic-bezier(.2,.8,.3,1.2) both; }
   .tpads.swap div:nth-child(2n) { animation-delay: .03s; } .tpads.swap div:nth-child(3n) { animation-delay: .06s; }
   @keyframes swapin { from { opacity: 0; transform: translateY(6px) scale(.97); } }
   .hotkeys { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--edge);
@@ -313,7 +311,7 @@
   .fxtag { transition: background .3s, color .3s, border-color .3s; }
   .fxtag { position: relative; }
   .fxtag.here::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-    box-shadow: 0 0 0 4px rgba(255,176,32,.18); opacity: 0; animation: pulse 1.8s ease-in-out infinite; }
+    box-shadow: 0 0 0 4px rgba(255,176,32,.18); opacity: 0; animation: pulse 1.8s ease-in-out 5; }
   @keyframes pulse { 50% { opacity: 1; } }
   .fxon span { display: inline-block; animation: pop .3s cubic-bezier(.3,.8,.3,1.6); }
   .tknobs input { transition: filter .15s; }
@@ -426,7 +424,16 @@
   .mode button.sel { background: #26262C; }
   ::selection { background: rgba(255,106,43,.35); }
   /* inside DJ Suite: one app, so no fxbox brand of its own, and no Quit (closing DJ Suite closes it) */
-  body.in-suite header .brand, body.in-suite #quit { display: none; }
+  body.in-suite header .brand, body.in-suite #quit, body.in-suite #update, body.in-suite .own { display: none; }
+  /* 4.34: one thing at a time */
+  .modebar { gap: 16px; }
+  .modebar .mode { margin: 0; }
+  details.keys { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--edge); font-size: 12.5px; color: var(--dim); }
+  details.keys summary { cursor: pointer; font-weight: 600; }
+  details.keys .hotkeys { border: 0; margin-top: 10px; padding: 0; }
+  body.in-suite #appCard { background: none; border-color: transparent; padding: 0 4px; box-shadow: none; }
+  body.in-suite #appCard .btn { background: none; border-color: transparent; color: var(--dim); font-weight: 600; padding: 0 8px; }
+  #seratoCard:not(.open) .chk.ok { display: none; }  /* only what is left to do; Show brings the rest back */
 </style>
 </head>
 <body>
@@ -460,6 +467,7 @@
     <div class="czgrid czknobs" id="czKnobs"></div>
     <div class="czhelp" id="czHelp"></div>
     <div class="czfoot">
+      <button class="btn" id="vert" style="margin-right:auto" title="For an LPD8 turned a quarter turn clockwise: pads at the top, deck 1 on the left">Pads at top</button>
       <button class="btn" id="czReset">Reset to default</button>
       <button class="btn" id="czCancel">Cancel</button>
       <button class="btn go" id="czSave">Save and send to LPD8</button>
@@ -476,33 +484,30 @@
       <span class="ver" id="ver"></span>
     </div>
     <div class="state hidden"><span class="dot" id="dot"></span><span id="stateText">Connecting…</span></div>
-    <div class="conn" id="conn" title="What fxbox is connected to, live">
+    <div class="conn" id="conn" title="What's connected right now">
       <span id="cLpd"><i></i><b>LPD8</b><em></em></span>
       <span id="cSerato"><i></i><b>Serato</b><em></em></span>
       <span id="cLink"><i></i><b>Link</b><em></em></span>
     </div>
     <div class="spacer"></div>
 
-    <button class="btn ghost cheat" id="czOpen">Customize</button>
-    <button class="btn ghost cheat" id="cheat">Cheat sheet</button>
+    <button class="btn ghost cheat" id="czOpen" title="Pick what each pad and knob does, and the pad colors">Customize</button>
+    <button class="btn ghost cheat" id="cheat" title="What every pad and knob does">Cheat sheet</button>
     <button class="btn big go" id="power">Start</button>
   </header>
 
-  <div class="status" id="status"><div class="warn"><i></i><span>Connecting to fxbox…</span></div></div>
+  <div class="status" id="status"><div class="warn"><i></i><span>Connecting…</span></div></div>
 
   <div class="grid">
     <div class="col">
       <section class="card" id="testCard">
         <div class="modebar" id="modebar">
-          <div><div class="mname" id="mName">EFFECTS</div>
-            <div class="msub" id="mSub">PROGRAM + pad 1 · hold a pad to play it</div></div>
-          <div class="mright"><div class="mode" id="layout" title="Follows the LPD8: PROGRAM + pad 1 = effects, PROGRAM + pad 2 = stems. Click to switch the screen.">
+<div class="mode" id="layout" title="Follows the LPD8: PROGRAM + pad 1 = effects, PROGRAM + pad 2 = stems. Click to switch the screen.">
       <span class="ind" id="modeInd"></span>
       <button data-v="fx"><b>Effects</b><small>PROGRAM 1</small></button>
       <button data-v="stems"><b>Stems</b><small>PROGRAM 2</small></button>
     </div>
-            <span class="note">live from your LPD8 · click or press 1–8 to test</span>
-            <button class="btn sm" id="vert" title="Turned a quarter turn clockwise: pads at the top, deck 1 on the left">Pads at top</button></div>
+          <span class="msub" id="mSub"></span>
         </div>
         <div id="decks"></div>
         <div class="lpd" id="lpd">
@@ -510,14 +515,14 @@
             <button class="panicbtn" id="tpanic">PANIC · stop everything</button></div>
           <div class="tknobs" id="tknobs"></div>
         </div>
-        <div class="hotkeys" id="hotkeys"></div>
+        <details class="keys"><summary>Shortcuts</summary><div class="hotkeys" id="hotkeys"></div></details>
       </section>
 
-      <section class="card">
-        <h2>fxbox</h2>
+      <section class="card" id="appCard">
+        <h2 class="own">fxbox</h2>
         <div class="links"><button class="btn" id="update">Update</button><button class="btn" id="showLog">Changelog</button>
           <button class="btn" id="showErr">Error log</button><button class="btn" id="quit" title="Hold to close fxbox fully"><span>Quit</span></button></div>
-        <div class="note" style="margin-top:12px">You can close this window. fxbox keeps running in the background while Serato is in front. Open it again from the <b>fxbox</b> icon.
+        <div class="note own" style="margin-top:12px">You can close this window. fxbox keeps running in the background while Serato is in front. Open it again from the <b>fxbox</b> icon.
           To stop or quit, hold the button for a second (so a stray click can't cut your pads). Stopped by mistake? Just hit a pad: fxbox starts again by itself.</div>
       </section>
     </div>
@@ -540,7 +545,7 @@
       </section>
 
       <section class="card" id="seratoCard">
-        <h2>Setup <small id="setupSub"></small><button class="btn sm ghost hidden" id="setupToggle">Show</button></h2>
+        <h2>Setup <small id="setupSub"></small><button class="btn sm ghost hidden" id="setupToggle">Show all</button></h2>
         <div class="checks">
           <div class="chk" id="ckCable"><span class="ic"></span><div><div class="t">MIDI cable to Serato</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go hidden" id="installCable">Install</button></div></div>
@@ -551,7 +556,7 @@
           <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Serato preset</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go" id="preset">Install</button></div></div>
           <div class="chk" id="ckDrums"><span class="ic"></span><div><div class="t">Drum sounds</div>
-            <div class="d">for the drum pads: drag <b>fxbox snare.wav</b> onto Serato's Sampler slot 1 and <b>fxbox kick.wav</b> onto slot 2</div></div>
+            <div class="d">Snare on Serato's Sampler slot 1, kick on slot 2</div></div>
             <div class="a"><button class="btn sm" id="drumFiles">Show files</button></div></div>
           <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
         </div>
@@ -588,19 +593,29 @@ async function api(path, body) {
   return r.json();
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-// One status area: plain one-line messages, or a green "All good"
-let lastStatusKey = "";
+// One status line: the message that matters most, with the others a click away. Nothing when all
+// is good: the lights at the top already say so.
+const LEVELS = ["error", "warn", "info"];
+let lastStatusKey = "", statusOpen = false;
 function showStatus(lines) {
-  if (!lines.some(p => p.level === "warn" || p.level === "error")) lines = [{level: "ok", text: "All good"}, ...lines];
+  lines = [...lines].sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level));
   // only rebuild when the words change (it's checked ~7 times a second, and
   // rebuilding restarted the slide-in every time, which looked like lag)
-  const key = lines.map(p => p.level + p.text).join("\n");
+  const key = statusOpen + lines.map(p => p.level + p.text).join("\n");
   if (key === lastStatusKey) return;
   lastStatusKey = key;
-  $("status").replaceChildren(...lines.map(p => {
+  $("status").classList.toggle("hidden", !lines.length);
+  $("status").replaceChildren(...(statusOpen ? lines : lines.slice(0, 1)).map((p, i) => {
     const d = document.createElement("div"); d.className = p.level;
     const t = document.createElement("span"); t.textContent = p.text;
-    d.append(document.createElement("i"), t); return d;
+    d.append(document.createElement("i"), t);
+    if (i === 0 && lines.length > 1) {
+      const b = document.createElement("button");
+      b.className = "morebtn"; b.textContent = statusOpen ? "Show less" : `+${lines.length - 1} more`;
+      b.onclick = () => { statusOpen = !statusOpen; showStatus(lines); };
+      d.append(b);
+    }
+    return d;
   }));
 }
 
@@ -709,13 +724,13 @@ function pill(id, cls, word, tip) {
 function renderConn(s) {          // LPD8 / Serato / Link at a glance: green good, amber OK, red needs fixing
   const lp = (s.midi && s.midi.connected) || [];
   pill("cLpd", lp.length ? "ok" : "bad", lp.length ? "connected" : "not found",
-       lp.length ? lp.join(", ") : "Plug the LPD8 in. fxbox finds it by itself.");
+       lp.length ? lp.join(", ") : "Plug the LPD8 in: it's found by itself.");
   const live = s.running && s.serato_port;
   pill("cSerato", live ? "ok" : "bad", live ? "connected" : s.want_running ? "reconnecting" : "stopped",
        live ? `Sending to Serato through the "${s.serato_port}" MIDI port` :
-       s.want_running ? "No MIDI cable to Serato right now: see the message at the top" : "fxbox is stopped: press Start or hit a pad");
+       s.want_running ? "No MIDI cable to Serato right now: see the message at the top" : "Stopped: press Start or hit a pad");
   const manual = s.settings.tempo === "manual", linked = s.settings.link && s.link_peers > 0;
-  if (!manual && linked) pill("cLink", "ok", "linked", "Locked to Serato's beat through Link");
+  if (!manual && linked) pill("cLink", "ok", "linked", "Following Serato through Link. Beats still off? Press LINK on the deck that's playing.");
   else if (manual) pill("cLink", "mid", "off · your BPM", "Not linked: using your tapped / typed BPM. Press AUTO and click Link in Serato to lock to Serato.");
   else pill("cLink", "bad", "not linked", !s.link_available ? `Link can't start on this computer (${window.parent !== window ? "reinstall DJ Suite" : "run install.bat"}). Tap or type the BPM meanwhile.`
                                                           : "Click Link at the top left of Serato (Setup > DJ Preferences: Sync on). Or tap / type the BPM.");
@@ -726,10 +741,9 @@ function renderMode(s) {
   const first = shownMode === null;
   shownMode = m;
   $("testCard").classList.toggle("stemmode", m === "stems");
-  setText($("mName"), m === "stems" ? "STEMS" : "EFFECTS");
   setText($("mSub"), m === "stems"
-    ? `PROGRAM + pad 2 · ${VERT ? "left column deck 1, right column deck 2" : "top row deck 1, bottom row deck 2"} · vocals, melody, bass, drums`
-    : "PROGRAM + pad 1 · hold a pad to play it · knobs work in both");
+    ? `Tap a pad to take a stem out · ${VERT ? "left" : "top"} = deck 1, ${VERT ? "right" : "bottom"} = deck 2`
+    : "Hold a pad to play it");
   $("hotkeys").innerHTML = HOTKEYS[m].map(([a, j, b, what, now]) =>
     `<span class="${now ? "now" : ""}">${K(a)}${j ? j + K(b) : ""} ${esc(what)}</span>`).join("");
   if (!first) { replay($("modebar"), "swap"); replay($("tpads"), "swap"); }
@@ -788,10 +802,10 @@ function render() {
   }
   const manual = s.settings.tempo === "manual", linked = s.settings.link && s.link_peers > 0;
   let sync, sub;
-  if (manual) { sync = "MANUAL"; sub = "your tapped or typed BPM · AUTO goes back to Serato"; }
+  if (manual) { sync = "MANUAL"; sub = "your own BPM · AUTO follows Serato"; }
   else if (linked) { sync = "LINK"; sub = "locked to Serato's beat"; }
   else if (!s.link_available) { sync = "NO LINK"; sub = window.parent !== window ? "Link library missing, reinstall DJ Suite" : "Link library missing, run install.bat"; }
-  else { sync = "NO LINK"; sub = "click Link in Serato, or tap / type the BPM"; }
+  else { sync = "NO LINK"; sub = "tap or type the BPM"; }
   setText($("sync"), sync); setText($("syncSub"), sub);
   $("sync").classList.toggle("good", !manual && linked);
   $("auto").classList.toggle("sel", !manual); $("tap").classList.toggle("sel", manual);
@@ -813,13 +827,13 @@ function render() {
     renderConn(s);
     const cab = s.cable || {};
     check("ckCable", !!s.serato_port, cab.installing ? "installing… click Yes if Windows asks" :
-      s.serato_port ? `"${s.serato_port}" port is on · not in Serato's Setup > MIDI? Restart Serato while fxbox is open` : "one-time install, about a minute");
+      s.serato_port ? `"${s.serato_port}" port is on · not in Serato's Setup > MIDI? Restart Serato` : "one-time install, about a minute");
     $("installCable").classList.toggle("hidden", !!s.serato_port || !!cab.driver);
     $("installCable").disabled = !!cab.installing;
     check("ckLpd", m.connected.length > 0, m.connected.length ? m.connected.join(", ") : (m.error || "plug it in, it's found by itself"));
     const lit = s.settings.lights_done === 7;
     check("ckLights", lit, lit ?
-      "PROGRAM + pad 1 = effects · PROGRAM + pad 2 = stems (NOTE or CC, either works)" :
+      "stem pads stay lit" :
       s.settings.lights_done ? "press Set up again for the new drum pad colours" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
     setText($("lights"), lit ? "Again" : "Set up");
 
@@ -831,10 +845,10 @@ function render() {
     $("preset").classList.toggle("go", !mapped);
     check("ckLink", manual || linked, manual ? "using your BPM" : linked ? "Serato Link is on" : "click Link at the top left of Serato", false);
     const done = ["ckCable", "ckLpd", "ckMap", "ckLights"].every(id => $(id).classList.contains("ok"));
-    setText($("setupSub"), done ? "all done, ready to play" : "a few things left");
+    setText($("setupSub"), done ? "done" : `${["ckCable", "ckLpd", "ckMap", "ckLights"].filter(id => !$(id).classList.contains("ok")).length} left`);
     $("seratoCard").classList.toggle("done", done);
-    $("setupToggle").classList.toggle("hidden", !done);
-    setText($("setupToggle"), $("seratoCard").classList.contains("open") ? "Hide" : "Show");
+    $("setupToggle").classList.toggle("hidden", !$("seratoCard").querySelector(".chk.ok"));   // nothing hidden yet: nothing to show
+    setText($("setupToggle"), $("seratoCard").classList.contains("open") ? "Show less" : "Show all");
     if (!s.settings.serato_mapped && !$("how").dataset.touched) $("how").open = true;
   }
 
@@ -881,7 +895,7 @@ async function poll() {
   } catch (e) {
     if (updateLost()) { polling = false; pollTimer = setTimeout(poll, 400); return; }
     $("dot").className = "dot err"; $("stateText").textContent = "fxbox isn't running";
-    showStatus([{level: "error", text: "fxbox isn't running – start it from the fxbox icon"}]);
+    showStatus([{level: "error", text: inSuite ? "FX stopped answering. It comes back by itself." : "fxbox isn't running – start it from the fxbox icon"}]);
   }
   polling = false;
   // lighter when minimised or hidden; on screen the hub already waited for a change
@@ -911,7 +925,7 @@ function holdToConfirm(el, ms, armed, done, hint) {
   return () => { const f = fired; fired = false; return f; };
 }
 const isLive = () => !!(S && (S.running || S.want_running));
-const powerHeld = holdToConfirm($("power"), 1000, isLive, () => act("/api/stop"), "Hold to stop fxbox");
+const powerHeld = holdToConfirm($("power"), 1000, isLive, () => act("/api/stop"), "Hold to stop");
 $("power").onclick = () => { if (powerHeld()) return; if (!isLive()) act("/api/start"); };
 $("installCable").onclick = () => act("/api/install_cable");
 $("lights").onclick = () => act("/api/lpd8_lights");
@@ -990,7 +1004,7 @@ for (let i = 0; i < 8; i++) {               // K1-K4 on top, K5-K8 below
   $("tknobs").appendChild(w); tKnobEls[i] = r; tKnobVals[i] = w.querySelector("label span:last-child");
 }
 setVertical(false);
-$("vert").onclick = () => { setVertical(!VERT); act("/api/settings", {vertical: VERT}); };
+$("vert").onclick = () => { setVertical(!VERT); act("/api/settings", {vertical: VERT}); czRender(); };
 function syncTestPad(s) {                  // follow the real LPD8 too
   if (!!s.vertical !== VERT) setVertical(s.vertical);
   tKnobEls.forEach((el, i) => {
@@ -1096,7 +1110,8 @@ addEventListener("keydown", e => { if (e.key === "Escape" && !$("cz").classList.
 const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range";
 addEventListener("keydown", e => {
   const i = "12345678".indexOf(e.key);
-  if (i >= 0 && !e.repeat && !typing(e) && $("cz").classList.contains("hidden")) tPress(i, true);
+  // not with Ctrl: Ctrl+1..4 switches DJ Suite's tabs, and must never play a pad
+  if (i >= 0 && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !typing(e) && $("cz").classList.contains("hidden")) tPress(i, true);
 });
 addEventListener("keyup", e => { const i = "12345678".indexOf(e.key); if (i >= 0) tPress(i, false); });
 for (const ev of ["blur", "pagehide"])       // closing or leaving the page lets go too

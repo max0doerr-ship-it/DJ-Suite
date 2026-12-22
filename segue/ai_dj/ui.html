@@ -611,12 +611,31 @@
   /* Settings: the see-through slider (Windows panel only), and its Keep prompt. */
   .native-only { display: none; }
   /* Inside the DJ Suite: the suite's window has its own buttons, so only the gear stays. */
-  html.embed .app { max-width: 640px; }  /* the suite's window is wide: a readable column, not a stretched list */
+  html.embed .app { max-width: 640px; animation: none; transform: none; overflow: visible; }  /* the suite's window is wide: a readable column, not a stretched list */
   html.embed .light.dock, html.embed .light.fold, html.embed .light.mini, html.embed .light.close { display: none; }
   /* one app: DJ Suite's bar says what this is, and its Live / Sets tabs pick the view */
   .suite-name, html.embed .own-name { display: none; }
   html.embed .suite-name { display: inline; }
   html.embed .bar { display: none; }  /* its buttons are window buttons, hidden in a page anyway */
+  .embed-gear, html.no-track:not(.mode-set) .chips, html.no-track #list-title { display: none; }
+  html.embed .own-row { display: none; }
+  html.embed .embed-gear { display: grid; place-items: center; }
+  html.embed #mode { background: none; border: 0; margin: 0; padding: 0; justify-content: flex-end; }
+  html.embed #mode .ink { display: none; }
+  html.embed #mode button { flex: none; padding: 6px 10px; border-radius: 8px; color: var(--text-2); }
+  html.embed #mode button:hover { background: var(--card-hover); color: var(--text); }
+  html.embed #mode button.on { color: var(--accent); }
+  html.embed .controls { padding-top: 6px; }
+  /* room beside the column: More and the gear sit in the corner instead of on a row of their own */
+  @media (min-width: 880px) { html.embed .modes { position: fixed; top: 10px; right: 12px; z-index: 41; } html.embed .modes .more-menu { width: 260px; }
+    html.embed .controls { padding-top: 14px; } }
+  html.embed .prefs.open { position: fixed; top: 46px; left: auto; right: 12px; bottom: auto; width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 60px);
+    border: 1px solid var(--edge); border-radius: 12px; background: var(--card); box-shadow: 0 16px 40px rgba(0,0,0,.6); }
+  /* quieter filters, and the reason only on the top pick (and the one you point at): twice the tracks on screen */
+  html.embed .chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  html.embed #list .row:not(:first-child):not(.sel) .reason { display: none; }
+  .set-more { position: relative; } .set-more .more-menu { width: 170px; right: 0; }
+  #sets-note { margin: 8px 0 0; } #sets-note:empty { display: none; }
   html.embed .modes #mode > [data-mode="live"], html.embed .modes #mode > [data-mode="sets"] { display: none; }
   html.native .native-only { display: flex; }
   html.native .native-only[hidden] { display: none; }
@@ -800,6 +819,7 @@
         <button data-mode="live" title="What mixes well after the track you just loaded">Live</button>
         <button data-mode="sets" title="Play a set you made on the set builder">Sets</button>
         <button id="more-btn" title="Mashups, Set prep and Stats"><span id="more-label">More</span><svg width="9" height="9" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="embed-gear" title="Settings" onclick="toggleSettings()"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M12.7 6.6 L14.5 6.9 L14.5 9.1 L12.7 9.4 L12.3 10.3 L13.4 11.8 L11.8 13.4 L10.3 12.3 L9.4 12.7 L9.1 14.5 L6.9 14.5 L6.6 12.7 L5.7 12.3 L4.2 13.4 L2.6 11.8 L3.7 10.3 L3.3 9.4 L1.5 9.1 L1.5 6.9 L3.3 6.6 L3.7 5.7 L2.6 4.2 L4.2 2.6 L5.7 3.7 L6.6 3.3 L6.9 1.5 L9.1 1.5 L9.4 3.3 L10.3 3.7 L11.8 2.6 L13.4 4.2 L12.3 5.7Z"/><circle cx="8" cy="8" r="2.1"/></svg></button>
       </div>
       <div class="more-menu" id="more-menu" hidden>
         <button data-mode="mash"><b>Mashups</b><span>Acapellas and instrumentals to play on top of this track</span></button>
@@ -819,8 +839,8 @@
       <h2><span class="own-name">How Segue works</span><span class="suite-name">How Live works</span></h2>
       <ul>
         <li>Load a track in Serato. <span class="own-name">Segue lists</span><span class="suite-name">Live lists</span> what mixes in well next, best first.</li>
-        <li>Click a SoundCloud track to find it in Serato's search, then drag it onto a deck. Right-click a track to copy its name.</li>
-        <li>The buttons under the playing track narrow the list. Purple means on.</li>
+        <li>Click a SoundCloud track to find it in Serato, then drag it onto a deck.</li>
+        <li>The buttons under the playing track narrow the list.</li>
       </ul>
       <div class="legend3">
         <span><i class="key-eg">8A</i>Key</span>
@@ -855,16 +875,16 @@
       <div class="prefs-head"><b>Settings</b><button class="light" title="Close settings" onclick="toggleSettings(false)"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button></div>
       <div class="pref"><span>BPM range</span><span class="stepper"><button data-s="tol" data-d="-1">−</button><span id="tol-v"></span><button data-s="tol" data-d="1">+</button></span></div>
       <div class="pref" id="estep-row"><span>Energy range</span><span class="stepper"><button data-s="estep" data-d="-1">−</button><span id="estep-v"></span><button data-s="estep" data-d="1">+</button></span></div>
-      <div class="pref"><span>Larger text</span><button class="switch" id="big-text" title="Make everything in Segue a bit bigger"></button></div>
+      <div class="pref"><span>Larger text</span><button class="switch" id="big-text" title="Make everything a bit bigger"></button></div>
       <div class="pref native-only"><span>See-through</span><span class="range"><input type="range" id="see" min="40" max="100" step="5" value="100" title="Let Serato show through Segue"><b id="see-v">100%</b></span></div>
       <div class="pref native-only see-keep" id="see-keep" hidden><span>Goes back to solid in <b id="see-n"></b>s unless you keep it. Ctrl+Alt+S makes Segue solid any time.</span><button id="see-ok">Keep</button></div>
-      <div class="pref"><span>Fold while mixing</span><button class="switch" id="auto-fold" title="Fold down to the bar when you leave Segue alone for a while, and open again when you load a new track"></button></div>
+      <div class="pref own-row"><span>Fold while mixing</span><button class="switch" id="auto-fold" title="Fold down to the bar when you leave Segue alone for a while, and open again when you load a new track"></button></div>
       <div class="pref" id="follow-row" hidden><span>Open with Serato</span><button class="switch" id="follow" title="Open Segue when Serato opens, and close it when Serato closes"></button></div>
       <div class="pref native-only"><span>Strip in Serato's bottom bar<br><span class="muted-t">Ctrl+Alt+Space swaps between the corner and the bar</span></span><button class="switch-link" onclick="api('strip', true)">Show</button></div>
       <div class="pref native-only"><span>Strip covers Autoplay<br><span class="muted-t">Uses the whole bar, right to the left edge</span></span><button class="switch" id="strip-full" title="Let the strip cover Serato's Autoplay button and use all of the bottom bar"></button></div>
       <div class="pref"><span>Controller buttons</span><button class="switch-link" id="ctl-show">Set up</button></div>
       <div class="pref"><span><span class="own-name">How Segue works</span><span class="suite-name">How Live works</span></span><button class="switch-link" id="guide-show">Show</button></div>
-      <div class="pref" id="upd-row"><span>Updates</span><span id="upd-status" class="muted-t"></span></div>
+      <div class="pref own-row" id="upd-row"><span>Updates</span><span id="upd-status" class="muted-t"></span></div>
       <div class="pref keyrow" id="upd-key" style="display:none">
         <input id="upd-input" type="password" placeholder="Paste update key" autocomplete="off" spellcheck="false">
         <button id="upd-save">Save</button>
@@ -902,6 +922,10 @@ const toast = (() => {
 })();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const q = new URLSearchParams(location.search);
+// Inside DJ Suite this is simply its Live and Sets tabs, so messages name DJ Suite
+const APP = q.get("embed") && window.parent !== window ? "DJ Suite" : "Segue";
+const STOPPED = APP === "Segue" ? `<div class="empty"><b>Segue stopped working in the background</b>Close it and open it again.</div>`
+  : `<div class="empty"><b>One moment…</b>This tab comes back by itself.</div>`;
 if (q.get("panel")) document.documentElement.classList.add("panel");
 // Inside the DJ Suite (its Live and Sets tabs): no window of its own, and Find / Load go
 // through Segue's server, which does exactly what the floating panel does.
@@ -1154,7 +1178,7 @@ async function tickOnce() {
   try { d = await (await fetch("/api/state?" + p)).json(); }
   catch (e) {
     $("#live").className = "live"; $("#live").title = "Segue stopped";
-    $("#foot").textContent = "Segue stopped working in the background. Close it and open it again.";
+    $("#foot").textContent = APP === "Segue" ? "Segue stopped working in the background. Close it and open it again." : "Reconnecting…";
     setHtml($("#peek"), `<span class="ellip">Segue stopped. Reopen it.</span>`);
     return;
   }
@@ -1168,6 +1192,7 @@ async function tickOnce() {
 
 
   const t = d.playing;
+  document.documentElement.classList.toggle("no-track", !t);
   unfoldOnNewTrack(t);
   // Whatever is on a deck has been played, including a track loaded on the other deck in the same moment.
   const onDecks = [t, ...Object.values(d.decks || {})].filter(x => x && starred(x));
@@ -1176,7 +1201,7 @@ async function tickOnce() {
       <div class="eyebrow">Last loaded${t.deck ? ` · Deck ${esc(t.deck)}` : ""}</div>
       <div class="tl"><div class="t ellip" title="${esc(full(t))}">${esc(T(t))}</div>${src(t)}</div><div class="a ellip">${esc(A(t))}</div>
       <div class="stats"><span class="bpm-big">${bpm(t.bpm)}<small>BPM</small></span>${t.energy ? `<span>${dots(t.energy)}</span>` : ""}${t.genre ? `<span class="ellip">${esc(t.genre)}</span>` : ""}</div></div>`
-    : `${keyBadge(null, true)}<div class="meta"><div class="eyebrow">Last loaded</div><div class="t">Waiting for Serato</div><div class="a">Load a track onto a deck and suggestions appear here.</div></div>`);
+    : `${keyBadge(null, true)}<div class="meta"><div class="eyebrow">Last loaded</div><div class="t">Waiting for Serato</div><div class="a">Load a track onto a deck to see what mixes well next.</div></div>`);
 
   const sig = JSON.stringify([t?.title, prefs]);
   const animate = sig !== lastKey; lastKey = sig;
@@ -1195,8 +1220,8 @@ async function tickOnce() {
       <div class="side"><div class="bpm">${bpm(s.bpm)}</div><div class="why">${dots(s.energy)}</div></div>
       ${mash ? "" : `<button class="star${starred(s) ? " on" : ""}" data-star="${i}" title="${starred(s) ? "Take off Up next" : "Keep for later in Up next"}">★</button>`}
       <div class="match" title="${Math.round(s.score * 100)}% match"><b>${Math.round(s.score * 100)}</b><i style="--p:${Math.round(s.score * 100)}"></i></div>
-    </div>`).join("") || `<div class="empty">${!t ? "<b>Nothing yet</b>Suggestions show up when a track plays." : d.playing_unanalysed && !mash ? "<b>Serato hasn't analysed this one yet</b>It has no key or BPM, so there's nothing to match it to. Suggestions come back with the next analysed track." : !mash ? `<b>No matches</b>The filters are strict for this track.<br><button class="btn" id="loosen">Show more tracks</button>`
-      : d.roles && !d.roles.vocal && !d.roles.instrumental ? "<b>No acapellas or instrumentals found</b>Segue spots them by name, like “Song (Acapella)” or “Song (Instrumental)”. Once your library has some, they show up here."
+    </div>`).join("") || `<div class="empty">${!t ? "Suggestions show up here." : d.playing_unanalysed && !mash ? "<b>Serato hasn't analysed this one yet</b>It has no key or BPM, so there's nothing to match it to. Suggestions come back with the next analysed track." : !mash ? `<b>No matches</b>The filters are strict for this track.<br><button class="btn" id="loosen">Show more tracks</button>`
+      : d.roles && !d.roles.vocal && !d.roles.instrumental ? "<b>No acapellas or instrumentals found</b>They're spotted by name, like “Song (Acapella)” or “Song (Instrumental)”."
       : "<b>No mashups for this one</b>Nothing in your library is close enough in key and tempo to play on top of it."}</div>`);
   renderStrip(t, items, animate);
   if (animate) for (const l of [$("#list"), $("#s-list")]) { l.classList.remove("xfade"); void l.offsetWidth; l.classList.add("xfade"); }
@@ -1286,7 +1311,7 @@ document.querySelectorAll("[data-len]").forEach(b => b.onclick = () => {
 async function loadCrates() {
   let d;
   try { d = await (await fetch("/api/crates")).json(); }
-  catch (e) { $("#setview").innerHTML = `<div class="empty"><b>Segue stopped working in the background</b>Close it and open it again.</div>`; return; }
+  catch (e) { $("#setview").innerHTML = STOPPED; return; }
   const crates = d.crates || [], streams = d.streams || [];
   if (!crates.length && !streams.length) {
     $("#crate").innerHTML = `<option value="">No crates found</option>`;
@@ -1299,7 +1324,7 @@ async function loadCrates() {
     (streams.length ? `<optgroup label="Streams you've played">${streams.map(opt).join("")}</optgroup>` : "") +
     (crates.length ? `<optgroup label="Crates">${crates.map(opt).join("")}</optgroup>` : "");
   if (prefs.crate) buildSet();
-  else $("#setview").innerHTML = `<div class="empty" style="margin-top:12px"><b>Pick what to play</b>A crate, or the SoundCloud tracks you've played in Serato. Segue picks and orders them so they flow, with an energy arc. Nothing in Serato changes unless you save it as a new crate.</div>`;
+  else $("#setview").innerHTML = `<div class="empty" style="margin-top:12px"><b>Pick what to play</b>A crate, or the SoundCloud tracks you've played in Serato. ${APP} picks and orders them so they flow, with an energy arc. Nothing in Serato changes unless you save it as a new crate.</div>`;
 }
 
 async function buildSet() {
@@ -1312,7 +1337,7 @@ async function buildSet() {
   $("#setview").innerHTML = `<div class="empty" style="margin-top:12px"><div class="spin"></div>Building your set…</div>`;
   let d;
   try { d = await (await fetch("/api/setprep?" + p)).json(); }
-  catch (e) { if (seq === buildSeq) $("#setview").innerHTML = `<div class="empty"><b>Segue stopped working in the background</b>Close it and open it again.</div>`; return; }
+  catch (e) { if (seq === buildSeq) $("#setview").innerHTML = STOPPED; return; }
   if (seq !== buildSeq) return;  // a newer build was started meanwhile
   setData = d;
   renderSet();
@@ -1414,7 +1439,7 @@ async function loadStats() {
   if (!view.innerHTML) view.innerHTML = `<div class="empty" style="margin-top:12px"><div class="spin"></div>Reading your sets…</div>`;
   let d;
   try { d = await (await fetch("/api/stats?period=" + prefs.period)).json(); }
-  catch (e) { view.innerHTML = `<div class="empty"><b>Segue stopped working in the background</b>Close it and open it again.</div>`; return; }
+  catch (e) { view.innerHTML = STOPPED; return; }
   if (seq === statsSeq) renderStats(d);
 }
 setInterval(loadStats, 60000);  // picks up a set you're playing right now
@@ -1599,7 +1624,7 @@ async function loadSets(force = true) {
   const seq = ++setsSeq;
   let d;
   try { d = await (await fetch(openSet ? "/api/set?id=" + encodeURIComponent(openSet) : "/api/sets")).json(); }
-  catch (e) { $("#setsview").innerHTML = `<div class="empty"><b>Segue stopped working in the background</b>Close it and open it again.</div>`; return; }
+  catch (e) { $("#setsview").innerHTML = STOPPED; return; }
   if (seq !== setsSeq || prefs.mode !== "sets") return;
   if (openSet && d.error) { openSet = null; return loadSets(); }
   const sig = JSON.stringify([openSet, d]);
@@ -1616,20 +1641,20 @@ function renderSetsList(d) {
     ${list.length ? `<div class="list sets-list">${list.map(s => `<div class="row" data-open="${esc(s.id)}" style="animation:none">
         <div class="meta"><div class="t ellip">${esc(s.name)}</div><div class="a ellip">${plural(s.count, "track")}${s.played ? ` · ${s.played} played` : ""}</div></div>
         ${s.active ? `<span class="badge">Playing</span>` : ""}<span class="count">›</span></div>`).join("")}</div>`
-      : `<div class="empty"><b>No sets yet</b>Press <b style="display:inline">Plan a set</b> to build one. Sets you save show up here.</div>`}
+      : `<div class="empty"><b>No sets yet</b>Sets you plan show up here.</div>`}
     <div class="sets-actions">
       <button class="btn" id="open-builder" title="Opens the set builder in your browser">Plan a set</button>
-      <button class="btn ghost" id="phone-open" title="Open the set builder on your phone over your Wi-Fi">${phoneShown ? "Hide phone" : "Use on your phone"}</button>
     </div>
-    <details class="other-ways"${otherWaysOpen ? " open" : ""}><summary>Other ways</summary>
+    <details class="other-ways"${otherWaysOpen ? " open" : ""}><summary>Phone and files</summary>
       <div class="sets-actions">
+        <button class="btn ghost" id="phone-open" title="Open the set builder on your phone over your Wi-Fi">${phoneShown ? "Hide phone" : "Plan on your phone"}</button>
         <button class="btn ghost" id="open-file">Open a set file</button>
         <button class="btn ghost" id="tracks-file" title="For the set builder on another computer">Get tracks file</button>
       </div>
+      <div id="phonecard"></div>
+      <p class="note" style="margin-top:8px">Set files in your Downloads folder show up by themselves.</p>
     </details>
-    <div id="phonecard"></div>
-    <p class="note${Date.now() < setsNote.until && setsNote.ok ? " ok" : ""}" id="sets-note" style="margin-top:8px">${Date.now() < setsNote.until ? esc(setsNote.text) : ""}</p>
-    <div class="foot">Set files saved to your Downloads folder show up here by themselves.</div>`;
+    <p class="note${Date.now() < setsNote.until && setsNote.ok ? " ok" : ""}" id="sets-note" style="margin-top:8px">${Date.now() < setsNote.until ? esc(setsNote.text) : ""}</p>`;
   document.querySelectorAll("[data-open]").forEach(r => r.onclick = () => { openSet = r.dataset.open; loadSets(); });
   $(".other-ways").ontoggle = e => { otherWaysOpen = e.target.open; };
   $("#open-builder").onclick = () => {
@@ -1643,7 +1668,7 @@ function renderSetsList(d) {
     } catch (e) { sayInSets("Couldn't save the tracks file."); }
   };
   $("#open-file").onclick = () => $("#set-file").click();
-  $("#phone-open").onclick = () => { phoneShown = !phoneShown; $("#phone-open").textContent = phoneShown ? "Hide phone" : "Use on your phone"; renderPhone(); };
+  $("#phone-open").onclick = () => { phoneShown = !phoneShown; $("#phone-open").textContent = phoneShown ? "Hide phone" : "Plan on your phone"; renderPhone(); };
   renderPhone(true);
 }
 
@@ -1664,7 +1689,7 @@ async function renderPhone(cached) {
   const p = phoneState;
   if (!p.on || !p.running || !p.url) {
     box.innerHTML = `<div class="phonecard">
-      <div><b>Build sets on your phone</b><br>Segue shares the set builder on your Wi-Fi. Scan a code once with your phone and it stays paired: same tracks, covers and waveforms, and sets save straight into Segue.</div>
+      <div><b>Build sets on your phone</b><br>Scan a code once and your phone stays paired. Sets you save on it land here.</div>
       ${p.error ? `<div style="color:var(--bad)">${esc(p.error)}</div>` : p.on && !p.url ? `<div style="color:var(--bad)">This computer isn't on a network right now.</div>` : ""}
       <div><button class="btn" id="phone-on">Turn on</button></div></div>`;
     $("#phone-on").onclick = async () => { phoneState = await post("/api/phone/on"); renderPhone(true); };
@@ -1676,9 +1701,9 @@ async function renderPhone(cached) {
     <div><b>Scan with your phone's camera</b>, then add the page to your home screen so it opens like an app.</div>
     ${qr ? `<div class="qr">${qr}</div>` : ""}
     <div class="link">${esc(p.url)}</div>
-    <ul><li>Your phone needs to be on the same Wi-Fi as this computer, with Segue open.</li>
-      <li>The first time, Windows asks whether to let Segue use the network. Make sure <b>Private networks</b> is ticked and press <b>Allow access</b>, or your phone can't reach Segue.</li>
-      <li>Away from home, use the set builder on claude.ai with a tracks file instead.</li></ul>
+    <ul><li>Your phone needs to be on the same Wi-Fi as this computer, with ${APP} open.</li>
+      <li>If Windows asks about the network, tick <b>Private networks</b> and press <b>Allow access</b>.</li>
+      <li>Away from home, use the set builder on claude.ai with a tracks file.</li></ul>
     <div class="sets-actions" style="margin-top:0"><button class="btn ghost" id="phone-off">Turn off</button>
       <button class="btn ghost" id="phone-new" title="Phones paired before will need to scan again">New code</button></div></div>`;
   $("#phone-off").onclick = async () => { phoneState = await post("/api/phone/off"); renderPhone(true); };
@@ -1692,7 +1717,7 @@ $("#set-file").onchange = async () => {
     const r = await post("/api/sets/save", { set: JSON.parse(await f.text()) });
     if (r.error) return sayInSets(r.error);
     openSet = r.id; setsShown = ""; loadSets();
-  } catch (e) { sayInSets("That isn't a Segue set file."); }
+  } catch (e) { sayInSets("That isn't a set file."); }
 };
 
 // Segue presses Serato's own keys to put the set in its Prepare panel, one track every few
@@ -1702,7 +1727,7 @@ const PREPARE = {
   no_serato: "Open Serato first, then try again.",
   no_focus: "Couldn't switch to Serato. Click Serato once, then try again.",
   old_serato: "This needs Serato DJ Pro 4 or newer.",
-  unreadable: "Segue can't read Prepare in this version of Serato, so it stopped.",
+  unreadable: "This version of Serato keeps Prepare somewhere else, so nothing was added.",
   not_windows: "This works on the computer Serato runs on, with Windows.",
   nothing_left: "You've played every track in this set.",
 };
@@ -1722,10 +1747,12 @@ async function prepareSet(id) {
     if (p.error) return sayInSets(p.error);
     preparing = true;
     loadSets();
+    let lost = 0;
     while (p.running) {
-      sayInSets(`Adding ${p.at || 1} of ${p.total} to Prepare. Leave Serato in front; click anywhere else to stop.`, true);
+      sayInSets(`Adding ${p.at || 1} of ${p.total}. Leave Serato in front; click anywhere else to stop.`, true);
       await new Promise(r => setTimeout(r, 500));
-      p = await (await fetch("/api/prepare")).json();
+      try { p = await (await fetch("/api/prepare")).json(); lost = 0; }
+      catch (e) { if (++lost > 5) throw e; }  // one missed answer: it's still adding
     }
     sayInSets(...prepareDone(p));
   } catch (e) { sayInSets("Couldn't add the set to Prepare."); }
@@ -1733,42 +1760,43 @@ async function prepareSet(id) {
   loadSets();
 }
 
+let setMenu = false;  // the list redraws every few seconds, so remember whether the menu is open
+document.addEventListener("mousedown", e => { if (setMenu && !e.target.closest(".set-more")) { setMenu = false; if ($("#set-menu")) $("#set-menu").hidden = true; } });
 function renderPlaylist(s) {
   const n = s.tracks.length, played = s.done.length, nx = s.up_next == null ? null : s.tracks[s.up_next];
   const done = new Set(s.done);
+  const prep = played < n ? `<button class="btn${preparing ? "" : " ghost"}" id="prepare-set" title="Puts ${played ? "the tracks you haven't played" : "every track"} in Serato's Prepare panel, in this order">${preparing ? "Stop adding" : "Add to Prepare"}</button>` : "";
   const head = !s.active
-    ? `<div class="upnext done"><div class="meta"><div class="t">${plural(n, "track")}${played ? ` · ${played} played` : ""}</div><div class="a">Press Play and Segue follows along as you load each one.</div></div><button class="btn" id="play-set">Play</button></div>`
+    ? `<div class="upnext done"><div class="meta"><div class="t">${plural(n, "track")}${played ? ` · ${played} played` : ""}</div><div class="a">Tracks tick off as you load them.</div></div>${prep}<button class="btn" id="play-set">Play</button></div>`
     : nx ? `<div class="upnext" style="--hue:${keyHue(nx)}">${keyBadge(nx, true)}<div class="meta"><div class="eyebrow">Up next · ${s.up_next + 1} of ${n}</div>
         <div class="tl"><div class="t ellip">${esc(T(nx))}</div></div><div class="a ellip">${esc(A(nx))}</div>
         <div class="stats"><span class="bpm-big">${bpm(nx.bpm)}<small>BPM</small></span>${nx.energy ? `<span>${dots(nx.energy)}</span>` : ""}</div></div>
-        ${window.pywebview ? `<button class="btn" id="find-next">Find</button>` : ""}</div>`
+        ${prep}${window.pywebview ? `<button class="btn" id="find-next" title="Find it in Serato">Find</button>` : ""}</div>`
     : `<div class="upnext done"><div class="meta"><div class="t">That's the whole set</div><div class="a">All ${n} tracks played.</div></div></div>`;
+  const said = Date.now() < setsNote.until;
   $("#setsview").innerHTML = `
-    <div class="set-head"><button class="back" id="sets-back">‹ Sets</button><h2>${esc(s.name)}</h2></div>
+    <div class="set-head"><button class="back" id="sets-back">‹ Sets</button><h2>${esc(s.name)}</h2>
+      <div class="set-more"><button class="back" id="set-more" title="More" aria-label="More">⋯</button><div class="more-menu" id="set-menu"${setMenu ? "" : " hidden"}>
+        ${s.active ? `<button id="stop-set"><b>Stop following</b></button>` : ""}
+        ${played ? `<button id="restart-set"><b>Start over</b></button>` : ""}
+        <button id="delete-set"><b>Delete set</b></button></div></div></div>
     ${head}
+    <p class="note${said && setsNote.ok ? " ok" : ""}" id="sets-note">${said ? esc(setsNote.text) : ""}</p>
     <div class="progress" style="--p:${n ? Math.round(played * 100 / n) : 0}"></div>
-    <div class="section"><span>Running order</span><span>${played}/${n} played</span></div>
     <div class="list playlist">${s.tracks.map((t, i) => `<div class="row${done.has(i) ? " played" : ""}${i === s.up_next && s.active ? " next" : ""}" data-i="${i}"${copyAttr(t)} style="--hue:${keyHue(t)};animation:none"
         title="${window.pywebview ? "Click to find it in Serato" : ""}"><span class="num">${i + 1}</span>${keyBadge(t)}
         <div class="meta"><div class="tl"><div class="t ellip">${esc(T(t))}</div></div><div class="a ellip">${esc(A(t))}</div></div>
         <div class="side"><div class="bpm">${bpm(t.bpm)}</div><div class="why">${dots(t.energy)}</div></div>
-        <button class="tick${done.has(i) ? " on" : ""}" data-tick="${i}" title="${done.has(i) ? "Mark as not played" : "Mark as played"}">✓</button></div>`).join("")}</div>
-    <div class="sets-actions">
-      ${s.active ? `<button class="btn ghost" id="stop-set">Stop following</button>` : ""}
-      ${played ? `<button class="btn ghost" id="restart-set">Start over</button>` : ""}
-      ${played < n ? `<button class="btn ghost" id="prepare-set" title="Puts ${played ? "the tracks you haven't played" : "every track"} in Serato's Prepare panel, in this order">${preparing ? "Stop adding" : "Add to Prepare"}</button>` : ""}
-      <button class="btn ghost" id="delete-set">Delete</button>
-    </div>
-    <p class="note${Date.now() < setsNote.until && setsNote.ok ? " ok" : ""}" id="sets-note" style="margin-top:8px">${Date.now() < setsNote.until ? esc(setsNote.text) : ""}</p>
-    <div class="foot">${s.active ? "Tracks tick off as you load them onto a deck. Click one to find it in Serato." : "Tracks you've played before you press Play don't count."}</div>`;
-  const act = async (path, body) => { await post(path, { id: s.id, ...body }); loadSets(); };
-  $("#sets-back").onclick = () => { openSet = null; loadSets(); };
+        <button class="tick${done.has(i) ? " on" : ""}" data-tick="${i}" title="${done.has(i) ? "Mark as not played" : "Mark as played"}">✓</button></div>`).join("")}</div>`;
+  $("#set-more").onclick = () => { setMenu = !setMenu; $("#set-menu").hidden = !setMenu; };
+  const act = async (path, body) => { setMenu = false; await post(path, { id: s.id, ...body }); loadSets(); };
+  $("#sets-back").onclick = () => { openSet = null; setMenu = false; loadSets(); };
   if ($("#play-set")) $("#play-set").onclick = () => act("/api/sets/start");
   if ($("#stop-set")) $("#stop-set").onclick = () => act("/api/sets/stop");
   if ($("#restart-set")) $("#restart-set").onclick = () => act("/api/sets/restart");
   if ($("#prepare-set")) $("#prepare-set").onclick = () => prepareSet(s.id);
   if ($("#find-next")) $("#find-next").onclick = () => findTrack(nx, sayInSets);
-  $("#delete-set").onclick = async () => { if (!confirm(`Delete “${s.name}” from Segue?`)) return; await post("/api/sets/delete", { id: s.id }); openSet = null; loadSets(); };
+  $("#delete-set").onclick = async () => { setMenu = false; $("#set-menu").hidden = true; if (!confirm(`Delete “${s.name}” ?`)) return; await post("/api/sets/delete", { id: s.id }); openSet = null; loadSets(); };
   document.querySelectorAll(".playlist .row").forEach(r => r.onclick = e => {
     const i = +r.dataset.i;
     if (e.target.closest("[data-tick]")) return act("/api/sets/mark", { index: i, done: !done.has(i) });
@@ -1804,7 +1832,7 @@ async function loadRecap() {
   if (!view.innerHTML) view.innerHTML = `<div class="empty" style="margin-top:12px"><div class="spin"></div>Reading your sets…</div>`;
   let d;
   try { d = await (await fetch("/api/recap?id=" + encodeURIComponent(openGig))).json(); }
-  catch (e) { view.innerHTML = `<div class="empty"><b>Segue stopped working in the background</b>Close it and open it again.</div>`; return; }
+  catch (e) { view.innerHTML = STOPPED; return; }
   if (seq !== recapSeq || prefs.mode !== "recap") return;
   recapData = d;
   if (!d.recap && openGig) { openGig = ""; return loadRecap(); }
@@ -1907,7 +1935,7 @@ async function drawCard(r) {
     g.beginPath(); g.strokeStyle = `hsl(${(i * 30 + 60) % 360} 70% 58%)`; g.lineWidth = 9;
     g.arc(110, 130, 26, (i - 3.5) * Math.PI / 6, (i - 2.5) * Math.PI / 6 + 0.02); g.stroke();
   }
-  g.fillStyle = TXT; g.font = `700 40px ${N}`; g.textBaseline = "middle"; g.fillText("Segue", 158, 132);
+  g.fillStyle = TXT; g.font = `700 40px ${N}`; g.textBaseline = "middle"; g.fillText(APP, 158, 132);
   g.textBaseline = "alphabetic";
   g.fillStyle = ACC; g.font = `700 30px ${F}`; g.fillText("GIG RECAP", 80, 290);
   g.fillStyle = TXT; g.font = `700 84px ${F}`; g.fillText(fit(r.name, W - 160), 80, 390);
@@ -1949,7 +1977,7 @@ async function drawCard(r) {
     y += 46;
   });
   if (show < list.length) { g.fillStyle = DIM; g.font = `500 30px ${F}`; g.fillText(`+ ${list.length - show} more`, 140, y); }
-  g.fillStyle = "#777"; g.font = `500 26px ${F}`; g.fillText("Made with Segue", 80, H - 80);
+  g.fillStyle = "#777"; g.font = `500 26px ${F}`; g.fillText("Made with " + APP, 80, H - 80);
   return c.toDataURL("image/png");
 }
 

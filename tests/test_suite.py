@@ -634,6 +634,21 @@ def test_a_crashed_tool_restarts_by_itself_a_few_times_then_waits(tmp_path, monk
         assert s.check_crashes() == (["fxbox"] if i < djsuite.RESTARTS else [])
     assert started == ["fxbox"] * djsuite.RESTARTS
     assert "stopped restarting" in s.note["fxbox"]
+    monkeypatch.undo()
+    assert s.tool("fxbox")["gave_up"]
+    # The page starts stopped parts by itself, but not one DJ Suite gave up on: only Try again does
+    real = []
+    monkeypatch.setattr(s, "start", lambda name: real.append(name) or {"state": "starting"})
+    srv, base = suite_server(s)
+    try:
+        for body in ({"tool": "fxbox", "auto": True}, {"tool": "fxbox"}):
+            req = urllib.request.Request(base + "/api/start", data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"})
+            urllib.request.urlopen(req, timeout=5).read()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert real == ["fxbox"]
 
 
 def test_a_tool_that_quits_on_purpose_or_while_closing_is_not_restarted(tmp_path, monkeypatch):

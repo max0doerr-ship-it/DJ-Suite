@@ -84,6 +84,7 @@ class Prepare:
         self._lock = threading.Lock()
         self._cancel = threading.Event()
         self._status: dict[str, Any] = {"running": False}
+        self._arrows = False  # the last search needed the arrow keys to reach the right track
 
     def view(self) -> dict[str, Any]:
         with self._lock:
@@ -127,7 +128,7 @@ class Prepare:
         # What's there now, however it ended, rather than what should be.
         try:
             there = in_prepare(db)
-            missed = [t.get("title") or "" for t in tracks if not any(is_track(t, p) for p in there)]
+            missed = [t.get("title") or "a track with no name" for t in tracks if not any(is_track(t, p) for p in there)]
             self._set(added=len(tracks) - len(missed), missed=missed)
         except sqlite3.Error:
             pass
@@ -156,11 +157,7 @@ class Prepare:
             for i, t in enumerate(tracks):
                 self._set(at=i + 1)
                 if not any(is_track(t, p) for p in there) and self._select(t, db, keys, press):
-                    press(TAB)
-                    # Tab only moves the keyboard. Look again anyway: results can still come in.
-                    if self._right_one(t, db):
-                        press(CTRL, ord("P"))
-                        self._wait(lambda: any(is_track(t, p) for p in in_prepare(db)), ADD_WAIT)
+                    self._add(t, db, press)
                 there = in_prepare(db)
                 self._set(added=sum(any(is_track(x, p) for p in there) for x in tracks))
         except _Stop as stop:
@@ -169,6 +166,22 @@ class Prepare:
             if before is not None:
                 keys.set_clipboard(before)
         return "ok"
+
+    def _add(self, t: dict, db: Path, press) -> bool:
+        """Press Ctrl+P on the selected track, and wait until it's in Prepare. The keyboard has to
+        be in the results: after a search it's in the search box, so Tab first. The arrow keys may
+        have moved it there already, and Tab would then move it on, so without Tab as well."""
+        landed = lambda: any(is_track(t, p) for p in in_prepare(db))  # noqa: E731
+        for tab in ((False, True) if self._arrows else (True,)):
+            if tab:
+                press(TAB)
+            # Look again before each Ctrl+P: results can still come in.
+            if not self._right_one(t, db):
+                return False
+            press(CTRL, ord("P"))
+            if self._wait(landed, ADD_WAIT):
+                return True
+        return False
 
     def _right_one(self, t: dict, db: Path) -> bool:
         """Exactly this track is selected. Ctrl+P adds everything that's selected, so more than
@@ -179,6 +192,7 @@ class Prepare:
     def _select(self, t: dict, db: Path, keys: Keys, press) -> bool:
         """Search for the track and select it in the results."""
         text = search_text(t.get("title"), t.get("artist"))
+        self._arrows = False
         if not text:
             return False
         keys.set_clipboard(text)
@@ -189,6 +203,7 @@ class Prepare:
             return True
         if not selected(db, text):
             return False  # no results
+        self._arrows = True
         for chord in TO_FIRST_RESULT:
             press(*chord)
         for _ in range(LOOK_DOWN):

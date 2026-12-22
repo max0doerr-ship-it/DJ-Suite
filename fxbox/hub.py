@@ -17,6 +17,7 @@ Your choices are saved in settings.json next to this file.
 The LPD8 is picked up automatically, even if you plug it in later.
 """
 
+import ctypes
 import json
 import logging
 import os
@@ -34,7 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.33"
+VERSION = "4.35"
 STATUS_WAIT = 1.0     # seconds the page's status question may wait for a change (4.33)
 STATUS_LOOK = 0.1     # seconds between two looks while it waits
 
@@ -427,6 +428,9 @@ class Hub:
         fx.VERTICAL = bool(self.settings.get("vertical"))
         self.controls = self._new_controls()
         self.link = None
+        self.link_seen = None        # apps on Link at the last look
+        self.over_link = False       # tapped / typed a BPM while Link was on: they mean it
+        self._fresh_tempo()
         self.brain = None            # Serato mode: pads -> MIDI to Serato
         self.serato_out = None       # the open MIDI output to Serato
         self.serato_seen = None      # loopMIDI port found by the watchdog (for the hub)
@@ -467,11 +471,7 @@ class Hub:
                     with self.lock:
                         self._close()
                         self.running = False
-                peers = self.link.peers() if self.link else 0
-                if peers != getattr(self, "_peers_seen", None):
-                    self._peers_seen = peers
-                    log.info("Link: %s", f"locked to Serato ({peers} app(s) linked)" if peers
-                             else "not linked (drums use the typed / tapped BPM)")
+                self._link_check()
                 with self.lock:
                     dead = self.want_running and not self._alive()
                     if not dead:
@@ -485,6 +485,38 @@ class Hub:
                     self.start()
             except Exception:
                 log.error("watchdog: %s", traceback.format_exc())
+
+    def peers(self):
+        """How many apps (Serato) are on Link with fxbox now."""
+        return self.link.peers() if self.link else 0
+
+    def _fresh_tempo(self):
+        """4.35: a tapped or typed BPM is for now, not forever. It used to be
+        saved, so one TAP kept fxbox off Serato's beat from then on, at every
+        start. Each start follows Link again; without Link the last BPM is
+        still what the drums use."""
+        if self.settings.get("tempo") == "manual":
+            self.settings["tempo"] = "auto"
+            log.info("tempo: following Link again (was your own BPM, %s)",
+                     self.settings.get("manual_bpm"))
+
+    def _link_check(self):
+        """Link came or went. When it comes, it takes over from a BPM tapped
+        or typed while there was no Link; one set while Link was on stays."""
+        peers = self.peers()
+        if peers == self.link_seen:
+            return
+        self.link_seen = peers
+        if peers and self.settings.get("tempo") == "manual" and not self.over_link:
+            self.settings["tempo"] = "auto"
+            self._apply_sync()
+            save_settings(self.settings)
+        if not peers:
+            log.info("Link: not linked (drums use the typed / tapped BPM)")
+        elif self.settings.get("tempo") == "manual":
+            log.info("Link: %d app(s) linked, but the drums use your own BPM (AUTO follows Link)", peers)
+        else:
+            log.info("Link: following it (%d app(s) linked)", peers)
 
     def updating(self):
         return bool(self.upd and self.upd["step"] in ("download", "check", "restart"))
@@ -599,7 +631,7 @@ class Hub:
                 self._cable_fail = str(e)
         port, names, err = self.find_serato_port()
         if err:
-            self.error = f"Can't read MIDI devices: {err}. " + REPAIR
+            self.error = f"Can't read MIDI devices: {str(err).rstrip('.')}. " + REPAIR
             return False
         if port is None:
             self.error = ("No MIDI cable to Serato yet. Press Install MIDI cable in Serato "
@@ -810,6 +842,7 @@ class Hub:
     def tap(self):
         """TAP in the hub: switches to manual tempo, the tap lands on a beat."""
         self.controls.push("tap")
+        self.over_link = self.peers() > 0
         self.settings["tempo"] = "manual"
         time.sleep(0.06)                       # let the brain take the tap
         if self.brain is not None:
@@ -916,8 +949,7 @@ class Hub:
         Empty list = all good."""
         out = []
         if not self.want_running and not self.updating():
-            out.append({"level": "error", "text": "fxbox is stopped, so the pads don't reach Serato. "
-                        "Press Start, or just hit a pad and it starts by itself."})
+            out.append({"level": "error", "text": "Stopped: the pads don't reach Serato. Press Start or hit a pad."})
         if self.cable_installing:
             out.append({"level": "info", "text": "Installing the MIDI cable… click Yes if "
                         "Windows asks for permission (about a minute)."})
@@ -934,24 +966,27 @@ class Hub:
                 out.append({"level": "warn", "text": self.midi.error})
         elif not self.midi.ports:
             out.append({"level": "warn",
-                        "text": "LPD8 not found – plug it in (it connects by itself)"})
+                        "text": "LPD8 not found: plug it in"})
         if not self.settings.get("serato_mapped"):
             out.append({"level": "info",
-                        "text": "First time? Press Install next to Serato preset in Setup."})
-        if self.settings.get("tempo") != "manual":
+                        "text": "First time? Follow the Setup card."})
+        if self.settings.get("tempo") == "manual":
+            if self.settings["link"] and self.peers() > 0:
+                out.append({"level": "warn",
+                            "text": "Link is on, but the drums follow your own BPM, not Serato's beat. "
+                                    "Press AUTO under Tempo to follow Serato."})
+        else:
             if not self.settings["link"] or self.link is None:
                 out.append({"level": "warn",
-                            "text": "Serato Link unavailable – use TAP or type the BPM "
-                                    "(BUILD and ECHO OUT use it)"})
+                            "text": "Serato Link isn't available: tap or type the BPM"})
             elif self.link.peers() == 0:
                 out.append({"level": "warn",
-                            "text": "Not linked to Serato, so the drums won't land on Serato's beat. "
-                                    "In Serato click Link (top left), then press LINK on the playing "
-                                    "deck. Or press TAP on the beat a few times."})
+                            "text": "Drums aren't on Serato's beat. In Serato click Link (top left), then "
+                                    "LINK on the playing deck. Or press TAP on the beat."})
         b = self.brain
         if b is not None and b.last_error and time.time() - b.last_error[0] < 10:
-            out.append({"level": "error", "text": "Something went wrong inside fxbox, it keeps "
-                        "going by itself. If pads act strange, press Error log and tell Claude."})
+            out.append({"level": "error", "text": "Something went wrong, but it keeps going. "
+                        "If pads act strange, press Error log and tell Claude."})
         if self.update_failed:
             out.append({"level": "warn", "text": self.update_failed})
         if self.update_available:
@@ -1053,6 +1088,8 @@ class Hub:
                 continue
             if self.settings.get(k) != v:
                 self.settings[k] = v
+                if k == "tempo":
+                    self.over_link = v == "manual" and self.peers() > 0
                 if k in ("sync_nudge", "tempo", "manual_bpm"):
                     self._apply_sync()
                 if k == "midi_name":
@@ -1883,6 +1920,37 @@ def fine_timer():
             log.info("timer: 1 ms (drum hits land on time)")
     except Exception as e:
         log.info("timer: couldn't set 1 ms timing: %s", e)
+    keep_fine_timer()
+
+
+class PowerThrottling(ctypes.Structure):
+    """Windows' PROCESS_POWER_THROTTLING_STATE."""
+    _fields_ = [("Version", ctypes.c_uint32), ("ControlMask", ctypes.c_uint32),
+                ("StateMask", ctypes.c_uint32)]
+
+
+def keep_fine_timer(kernel32=None):
+    """Windows 11 may ignore the 1 ms request, and slow a program down, while
+    its window can't be seen. In the DJ Suite fxbox never has a window of its
+    own, and at a gig Serato is in front. Tell Windows to always honour it."""
+    try:
+        k32 = kernel32 or ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = ctypes.c_void_p
+        k32.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p,
+                                              ctypes.c_ulong]
+        # 0x1 = slow down to save power, 0x4 = ignore the timer request: we
+        # decide both (ControlMask) and switch both off (StateMask 0). One at
+        # a time, because Windows 10 doesn't know the second.
+        done = []
+        for mask in (0x1, 0x4):
+            st = PowerThrottling(1, mask, 0)
+            done.append(bool(k32.SetProcessInformation(k32.GetCurrentProcess(), 4,   # ProcessPowerThrottling
+                                                       ctypes.byref(st), ctypes.sizeof(st))))
+        log.info("timer: kept while hidden: %s", "yes" if done[1] else "not on this Windows")
+        return done
+    except Exception as e:
+        log.info("timer: couldn't keep 1 ms timing while hidden: %s", e)
+        return None
 
 
 def already_running(port):
