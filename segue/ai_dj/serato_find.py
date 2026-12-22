@@ -15,7 +15,7 @@ import platform
 import re
 import threading
 import time
-from functools import wraps
+import functools
 
 # Bits of a title that only make the search miss: "(Original Mix)", "[Free Download]", ...
 _NOISE = re.compile(r"([\(\[]|\*+)[^\)\]*]*(original mix|free d(ownload|l)|out now|premiere|buy)[^\)\]*]*([\)\]]|\*+)"
@@ -132,7 +132,7 @@ WAIT_TURN = 5.0  # seconds to wait for the one before: any later and you've move
 
 
 def _one_at_a_time(fn):
-    @wraps(fn)
+    @functools.wraps(fn)
     def run(*a, **k):
         if not serato_keys.acquire(timeout=WAIT_TURN):
             return "failed"  # Add to Prepare is busy, say
