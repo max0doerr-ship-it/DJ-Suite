@@ -722,6 +722,17 @@ class Brain:
             self._hit(drum)
         self._glide(now)
 
+    def _end_effects(self, now):
+        """The stem pads are on: a roll-out, drum or BUILD the effect pads
+        left behind is over. Left half finished it kept fxbox awake all the
+        time, and the drums at the faded volume."""
+        self.started.clear()
+        self.drum_last.clear()
+        for drum in self.rollout:
+            self._level(drum, self.knob_value(drum + " VOLUME"))
+        self.rollout.clear()
+        self._glide(now)
+
     def want_stems(self, flips=()):
         """Stem pads (LPD8 program 2): each stem follows its pad's light."""
         for i, out in flips:
@@ -773,6 +784,7 @@ class Brain:
                 on, ccs = self.want_stems(flips)
                 on |= self._loop_on(now)
                 self.bpm, self.beat = self.clock.bpm_beat(now)
+                self._end_effects(now)
             else:
                 on, ccs = self.want(now)
                 self.want_stems(flips)        # program 2 pads still switch stems

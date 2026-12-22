@@ -1442,6 +1442,60 @@ def test_drum_hits_land_on_time_with_the_real_loop():
     assert b.alive()
 
 
+def _to_stems(c, b):
+    """What the hub does when the first stem pad (LPD8 program 2) is hit."""
+    c.pad_names = list(se.STEM_PADS)
+    c.owners.clear()
+    c.held.clear()
+    b.layout = "stems"
+
+
+def test_stems_screen_ends_the_drums_and_builds():
+    """Going to the stem pads while a drum rolled out or a BUILD ran left
+    that half finished: fxbox ticked up to thousands of times a second
+    (never asleep) until the effect pads were used again, the drums stayed
+    at the faded volume, and a drum still held came back by itself."""
+    # let go, and still rolling out
+    c, b, out = brain(se.PADS)
+    c.knob(se.KNOB_NAMES.index("KICK VOLUME"), 1.0)
+    b.clock.anchor = 0.0                               # 120 BPM, times below are seconds
+    t = 100.0
+    kick = se.PADS.index("KICK 1/8")
+    c.pad(kick, True, "lpd8"); c.stamps["KICK 1/8"] = t
+    b.tick(t)
+    c.pad(kick, False, "lpd8")
+    for i in range(80):                                # 0.8 s: well into the fade
+        b.tick(t + 0.01 * i)
+    assert b.rollout and b.cc[(0, "KICK LVL")] < 100
+    _to_stems(c, b)
+    out.clear()
+    for i in range(80, 200):
+        b.tick(t + 0.01 * i)
+    assert not [m for m in out if m[2] == 51 and m[0] == "note_on"]     # still no drums there
+    assert b.next_wait() == se.IDLE_WAIT and not b.busy()
+    assert b.cc[(0, "KICK LVL")] == 127                # the next kick is at the knob's volume
+
+    # a BUILD running
+    c, b, out = brain()
+    c.pad(se.CLASSIC_PADS.index("BUILD"), True, "lpd8"); b.tick()
+    _to_stems(c, b)
+    b.tick()
+    assert not b.state and b.next_wait() == se.IDLE_WAIT
+
+    # a drum still held: no kicks of its own when the effect pads come back
+    c, b, out = brain(se.PADS)
+    b.clock.anchor = 0.0
+    c.pad(kick, True, "lpd8"); c.stamps["KICK 1/8"] = t
+    b.tick(t)
+    _to_stems(c, b)
+    b.tick(t + 1)
+    c.pad_names, b.layout = list(se.PADS), "fx"
+    out.clear()
+    for i in range(200):
+        b.tick(t + 10 + 0.01 * i)
+    assert not [m for m in out if m[2] == 51 and m[0] == "note_on"], out
+
+
 def test_brain_loop_survives_and_reports():
     """4.31: an error while working out how long to sleep can't end the
     brain's thread, and a thread that did end shows as not alive (the hub's
