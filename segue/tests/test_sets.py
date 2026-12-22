@@ -42,6 +42,11 @@ class TestValidate(unittest.TestCase):
         self.assertEqual(s["name"], "A set")
         self.assertEqual(s["tracks"], [{"title": "T", "bpm": 120}])
 
+    def test_odd_values_in_a_track(self):
+        s = sets.validate({"segue_set": 1, "tracks": [
+            {"title": 1999, "artist": 5, "key": 3, "bpm": float("nan"), "energy": float("inf"), "length": 10 ** 400}]})
+        self.assertEqual(s["tracks"], [{"title": "1999", "artist": "5", "key": "3"}])
+
 
 class TestStore(unittest.TestCase):
     def setUp(self):
@@ -88,6 +93,22 @@ class TestStore(unittest.TestCase):
         self.assertEqual((s["done"], s["up_next"]), ([0, 1, 2], None))
         self.store.reset("abc")
         self.assertEqual(self.store.follow("abc", [])["done"], [])
+
+    def test_goes_on_when_progress_cannot_be_saved(self):
+        """A full disk, or a virus scan holding the file: Live asks for this all the time and must get an answer."""
+        self.store.save(a_set("A", "B"))
+        self.store.start("abc", [])
+        with unittest.mock.patch("ai_dj.sets.os.replace", side_effect=OSError(28, "No space left on device")):
+            s = self.store.follow("abc", [{"title": "A", "artist": "DJ"}])
+        self.assertEqual((s["done"], s["up_next"]), ([0], 1))
+
+    def test_damaged_progress(self):
+        self.store.save(a_set("A", "B"))
+        for p in ({"done": None}, {"done": 5}, {"done": ["x", 1.5, 0]}, {"done": [0], "baseline": [["x"]]}):
+            (self.store.folder / sets.PROGRESS_FILE).write_text(json.dumps({"abc": {**p, "active": True}}))
+            self.assertEqual(len(self.store.list()), 1)
+            self.assertIn(self.store.follow("abc", [])["up_next"], (0, 1))
+            self.store.mark("abc", 1, True)
 
     def test_not_followed_until_started(self):
         self.store.save(a_set("One", "Two"))

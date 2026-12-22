@@ -39,6 +39,7 @@ MAX_SET = 300
 MAX_FILE = 2_000_000  # bytes; a set file is a few KB, so anything bigger isn't one
 
 _TRACK_FIELDS = ("title", "artist", "bpm", "key", "camelot", "energy", "genre", "stream", "path", "length")
+_NUMBERS = ("bpm", "energy", "length")
 
 
 def now_iso() -> str:
@@ -147,6 +148,10 @@ def _clean_track(t: Any) -> dict[str, Any] | None:
     out = {}
     for k in _TRACK_FIELDS:
         v = t.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            if not abs(v) < 1e12:
+                continue  # NaN or Infinity: the panel can't read an answer with one in it
+            v = v if k in _NUMBERS else str(v)  # a title that is just a number, say 1999
         if isinstance(v, (str, int, float)) and not isinstance(v, bool):
             out[k] = v if not isinstance(v, str) else v[:300]
     if not str(out.get("title", "")).strip():
@@ -288,9 +293,16 @@ class SetStore:
     def _progress(self) -> dict[str, dict]:
         try:
             data = json.loads((self.folder / PROGRESS_FILE).read_text(encoding="utf-8"))
-            return {k: v for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}
         except (OSError, ValueError):
             return {}
+        if not isinstance(data, dict):
+            return {}
+        # Only what follow() can use: Live asks for it all the time, so an odd value in here
+        # would keep Live from answering until the file was gone.
+        kept = {"done": int, "baseline": str}
+        return {k: {**v, **{f: [x for x in v[f] if type(x) is kind] if isinstance(v[f], list) else []
+                            for f, kind in kept.items() if f in v}}
+                for k, v in data.items() if isinstance(v, dict)}
 
     def _write_progress(self, data: dict) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -354,7 +366,10 @@ class SetStore:
                 done |= newly
                 p["done"] = sorted(done)
                 data[s["id"]] = p
-                self._write_progress(data)
+                try:
+                    self._write_progress(data)
+                except OSError:  # disk full or file in use: Live goes on, the next look tries again
+                    pass
         n = len(s["tracks"])
         last = max(done) if done else -1
         up_next = next((i for i in range(last + 1, n) if i not in done), None)
