@@ -10,7 +10,7 @@ error's own words can hold a track's name or a folder, so they're only kept when
 Python's standard messages (SAFE_MESSAGES). Everything else in the logs stays on the computer.
 
 Reports go to Sentry, over its plain HTTP interface. SENTRY_DSN is the address to send to. It isn't
-a secret: it can only add reports, not read any. While it's empty all of this is off, and DJ Suite
+a secret: it can only add reports, not read any. If it's empty all of this is off, and DJ Suite
 asks nothing and keeps nothing. Standard library only, like djsuite.py.
 """
 
@@ -33,7 +33,8 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit
 
-SENTRY_DSN = ""  # https://<public key>@<host>/<project id>
+# https://<public key>@<host>/<project id>
+SENTRY_DSN = "https://78dd79294fda8fd6e5c1f83827731864@o4512646120275968.ingest.us.sentry.io/4512646135087104"
 
 FIRST_SEND = 60.0  # seconds after DJ Suite opens: never slow the start down
 SEND_EVERY = 60.0  # seconds between two looks for a report to send
