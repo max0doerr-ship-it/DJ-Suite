@@ -89,6 +89,15 @@ class TestStore(unittest.TestCase):
         self.store.reset("abc")
         self.assertEqual(self.store.follow("abc", [])["done"], [])
 
+    def test_a_track_loaded_before_play_counts_when_loaded_again(self):
+        """It was never ticked off, so the set never finished."""
+        self.store.save(a_set("One", "Two"))
+        one, two = {"title": "One", "artist": "DJ"}, {"title": "Two", "artist": "DJ"}
+        self.store.start("abc", [two, two])
+        self.assertEqual(self.store.follow("abc", [two, two, one])["done"], [0])
+        s = self.store.follow("abc", [two, two, one, two])
+        self.assertEqual((s["done"], s["up_next"]), ([0, 1], None))
+
     def test_not_followed_until_started(self):
         self.store.save(a_set("One", "Two"))
         s = self.store.follow("abc", [{"title": "One", "artist": "DJ"}])

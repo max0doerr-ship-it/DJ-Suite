@@ -25,6 +25,7 @@ import os
 import re
 import secrets
 import threading
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -306,7 +307,7 @@ class SetStore:
         for p in data.values():
             p["active"] = False
         p = data.setdefault(_safe_id(set_id), {"done": []})
-        p.update(active=True, baseline=sorted({name_key(t) for t in loaded}))
+        p.update(active=True, baseline=sorted(name_key(t) for t in loaded))
         self._write_progress(data)
 
     @_locked
@@ -364,8 +365,14 @@ class SetStore:
         p = data.get(s["id"], {"done": []})
         done = set(p.get("done", []))
         if p.get("active"):
-            baseline = set(p.get("baseline", []))
-            fresh = [t for t in loaded if name_key(t) not in baseline]
+            before = Counter(p.get("baseline", []))
+            fresh = []
+            for t in loaded:
+                k = name_key(t)
+                if before[k]:
+                    before[k] -= 1  # loaded before Play; loading it again after Play does count
+                else:
+                    fresh.append(t)
             newly = {i for i, t in enumerate(s["tracks"]) if i not in done and any(same_track(t, l) for l in fresh)}
             if newly:
                 done |= newly
