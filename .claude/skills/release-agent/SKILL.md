@@ -1,25 +1,25 @@
 ---
 name: release-agent
-description: Prepares DJ Suite's next version as a pull request and checks the release after Max merges it. Use for "run the release agent", "make a release", or its scheduled run.
+description: Prepares DJ Suite's next version as a pull request and checks the release after Max merges it. Use for "run the release agent", or "make the release".
 ---
 # Release agent
 
-`release.yml` tests, builds and publishes by itself when `VERSION` in `djsuite.py` changes on `main`. This agent decides what
-goes in the next version, prepares the pull request and checks the result. Read `CLAUDE.md` first; its rules apply. Merging
+`release.yml` tests, builds and publishes by itself when `VERSION` in `djsuite.py` changes on `main`. The `update-ready`
+agent judges whether an update should go out. This one prepares the pull request and checks the result. Read `CLAUDE.md` first; its rules apply. Merging
 that pull request is the release, so only Max does it.
 
 ## 1. Where are we?
 Compare `VERSION` on `main` with the latest GitHub release.
 - **`main` is newer:** a release is running or it failed. If it's running, end. If it failed, read the log, tell Max the
   cause and what would fix it, and don't prepare another version.
-- **They match:** list the commits on `main` since that release's tag. Ignore changes that don't reach the app: tests,
-  `.github`, `.claude`, `CLAUDE.md`, and README text. None left: nothing to release, end.
+- **They match:** go on.
 
 If an open pull request already changes `VERSION`, end and tell Max that merging that one is the next release.
 
 ## 2. Is it ready?
-All checks on the newest commit of `main` must be green. Name open pull requests with a "fix first" from the PR tester only if
-their problem is already on `main`. If something on `main` puts a live set at risk, tell Max instead of preparing a release.
+Use the `update-ready` answer for the newest commit of `main`; if there is none, follow
+`.claude/skills/update-ready/SKILL.md` now. On a no, tell Max why and end, unless Max already heard that no and still
+wants the release.
 
 ## 3. Pull request
 - `VERSION` in `djsuite.py`: last number up for fixes, middle number up when Max gets something new.

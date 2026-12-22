@@ -13,6 +13,7 @@ It reports. It never changes the pull request's code, approves it or merges it.
 Take open pull requests that aren't drafts and that the agent limits allow, or the one Max named. Skip one when a comment
 by `max0doerr-ship-it` holds `<!-- pr-tester: <sha> -->` with its current head commit: that version is already tested. If
 its checks are still running, or `main` moved, that alone is no reason to test again. None left: end.
+If Max merges one while you test it, finish on `main` and tell Max what you found instead of commenting.
 
 ## 2. GitHub's checks
 Read the check runs of the head commit. For a failure, read the log and find the cause. Say whether the pull request

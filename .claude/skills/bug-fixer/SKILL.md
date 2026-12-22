@@ -14,8 +14,9 @@ it is waiting for Max. This keeps Max's review pile at one.
 ## 2. Pick the bug
 Take the first of these that has something:
 1. A failing `Tests` or `Release` run on the newest commit of `main`.
-2. The oldest open issue by `max0doerr-ship-it` that describes a bug and has no pull request.
-3. A hunt in one part. The part changes from run to run:
+2. A problem the PR tester found that is on `main` now.
+3. The oldest open issue by `max0doerr-ship-it` that describes a bug and has no pull request.
+4. A hunt in one part. The part changes from run to run:
    ```bash
    parts=(suite segue fxbox queset); echo "${parts[$(( $(date +%s) / 172800 % 4 ))]}"
    ```

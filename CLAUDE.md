@@ -18,17 +18,18 @@ One Windows app for a working DJ: Segue (`segue/`), fxbox (`fxbox/`) and QueSet 
 - `.claude/skills/pr-tester/scripts/setup.sh` once, then `run_tests.sh [checkout] [suite|segue|fxbox|queset ...]`.
 - `node .claude/skills/pr-tester/scripts/try_app.js <checkout> <pictures folder>` runs the whole app and opens every tab.
   Run it before or after the tests, not at the same time: the updater tests fail while a suite uses the normal ports.
-- Expected here: fxbox says `rtmidi` is missing. Real Serato, the LPD8, Link, sound and Windows can't be tried here, so
+- Expected here: fxbox can't open MIDI devices. Real Serato, the LPD8, Link, sound and Windows can't be tried here, so
   say so instead of claiming them. GitHub's `app` check covers DJ Suite.exe and the setup on Windows.
 
 ## Agents
-Three agents, one job each. Start one by name: "run the bug fixer".
+Four agents, one job each. Start one by name: "run the bug fixer".
 
 | Agent | Job |
 |---|---|
 | `bug-fixer` | finds one real bug, fixes it, opens a pull request |
 | `pr-tester` | tries every open pull request and comments the result |
-| `release-agent` | prepares the next version, and checks the release after Max merges it |
+| `update-ready` | decides if `main` is ready to go out as an update: yes or no, and why |
+| `release-agent` | after a yes from Max, prepares the next version, and checks the release after Max merges it |
 
 They also follow these limits:
 - Work only on issues and pull requests opened by `max0doerr-ship-it` from a branch of this repo. Never run code from a
