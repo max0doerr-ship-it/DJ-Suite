@@ -150,10 +150,11 @@ def test_page_and_api_only_for_this_computer(tmp_path):
             urllib.request.urlopen(urllib.request.Request(base + "/api/status", headers={"Host": "evil.example"}), timeout=5)
         assert e.value.code == 403
         # a plain form post from a web page
-        with pytest.raises(urllib.error.HTTPError) as e:
-            urllib.request.urlopen(urllib.request.Request(base + "/api/start", data=b"tool=fxbox", method="POST",
-                                                          headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=5)
-        assert e.value.code == 403
+        for ctype in ("application/x-www-form-urlencoded", "text/plain; x=application/json"):
+            with pytest.raises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(urllib.request.Request(base + "/api/start", data=b"{}", method="POST",
+                                                              headers={"Content-Type": ctype}), timeout=5)
+            assert e.value.code == 403
     finally:
         srv.shutdown()
         srv.server_close()

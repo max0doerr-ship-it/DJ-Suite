@@ -198,9 +198,10 @@ def test_only_this_computer_and_only_json(server, tmp_path):
     with pytest.raises(urllib.error.HTTPError) as e:
         _get(port, "/api/state", host="evil.example")
     assert e.value.code == 403
-    with pytest.raises(urllib.error.HTTPError) as e:
-        _post(port, "/api/clear", {}, ctype="text/plain")    # a plain form on a web page can't do this
-    assert e.value.code == 403
+    for ctype in ("text/plain", "text/plain; x=application/json"):  # any web page can send these
+        with pytest.raises(urllib.error.HTTPError) as e:
+            _post(port, "/api/clear", {}, ctype=ctype)
+        assert e.value.code == 403
     f = tmp_path / "x.mp3"
     f.write_bytes(b"")
     s.add_paths([str(f)])
