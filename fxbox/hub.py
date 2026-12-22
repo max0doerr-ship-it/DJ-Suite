@@ -507,12 +507,18 @@ class Hub:
         if peers == self.link_seen:
             return
         self.link_seen = peers
+        if not peers and self.settings.get("tempo") != "manual" and self.brain is not None:
+            # the drums carry on at the tempo Link had
+            bpm = self.brain.clock.bpm_beat(time.perf_counter())[0]
+            if SETTING_OK["manual_bpm"](bpm) and bpm != self.settings.get("manual_bpm"):
+                self.settings["manual_bpm"] = bpm
+                save_settings(self.settings)
         if peers and self.settings.get("tempo") == "manual" and not self.over_link:
             self.settings["tempo"] = "auto"
             self._apply_sync()
             save_settings(self.settings)
         if not peers:
-            log.info("Link: not linked (drums use the typed / tapped BPM)")
+            log.info("Link: not linked (drums use %s BPM)", self.settings.get("manual_bpm"))
         elif self.settings.get("tempo") == "manual":
             log.info("Link: %d app(s) linked, but the drums use your own BPM (AUTO follows Link)", peers)
         else:
