@@ -1626,6 +1626,78 @@ def test_status_waits_for_a_change():
         srv.shutdown(); srv.server_close()
 
 
+def test_start_again_while_a_pad_is_held():
+    """Start (or a new Serato port) while ECHO was held: the old brain ticked
+    once more on the new port, so Serato's echo was tapped twice (off), and
+    letting go switched it on for good."""
+    c, old, out = brain()
+    old.tick()
+    c.pad(0, True, "lpd8")                           # ECHO
+    old.tick()
+    old.stop.set()                                   # what Start does with the old one
+    old.all_off()
+    new = se.Brain(c, out.append, old.clock)
+    out.clear()
+    new.tick()
+    old.tick()                                       # it was still asleep
+    taps = [m for m in out if m == ("note_on", 13, 0, 127)]
+    assert len(taps) == 1, out
+    c.pad(0, False, "lpd8")
+    new.tick()
+    assert len([m for m in out if m == ("note_on", 13, 0, 127)]) == 2, out    # on, off
+
+
+def test_echo_out_is_not_a_new_track():
+    """Letting go of ECHO OUT brings all four stems back and Serato lights
+    them all, just like for a new song: fxbox took it for one and forgot the
+    key shift, so PANIC and Stop left the song out of key."""
+    hub, h = _fake_hub()
+    c, b, out = brain()
+    h.brain = b
+    lights = [bytes([0x9D, n, 127]) for n in range(30, 34)]
+    k = se.KNOB_NAMES.index("KEY")
+    b.tick()
+    c.knob(k, 0.75); b.tick()
+    assert b.key_now[0] == 3
+    c.pad(4, True, "lpd8")                           # ECHO OUT
+    b.tick(time.perf_counter() + 1)
+    assert sum(key.startswith("STEM") for _, key in b.state) == 4
+    c.pad(4, False, "lpd8")
+    b.tick()
+    for data in lights:
+        h._from_serato(data)
+    assert b.key_now[0] == 3
+    c.panic(); out.clear(); b.tick()
+    assert len([m for m in out if m == ("note_on", 13, 60, 127)]) == 3 and b.key_now[0] == 0
+    c.knob(k, 0.9); b.tick()
+    for data in lights:                              # really a new song: its own key
+        h._from_serato(data)
+    assert b.key_now[0] == 0
+
+
+def test_switching_pads_never_waits_for_the_disk():
+    """The pad hit that switches effects / stems also saved settings.json: with
+    the file held (antivirus, OneDrive, read-only) that hit came a second late."""
+    hub, h = _fake_hub()
+    saved, go = threading.Event(), threading.Event()
+    old = hub.save_settings
+
+    def held(s):
+        go.wait(10)
+        saved.set()
+    hub.save_settings = held
+    try:
+        t = threading.Thread(target=h.set_layout, args=("stems",), daemon=True)
+        t.start(); t.join(5)
+        assert not t.is_alive(), "the pad waits for the disk"
+        assert h.controls.pad_names == se.STEM_PADS
+        go.set()
+        assert saved.wait(5)                         # and it is still saved
+    finally:
+        go.set(); t.join(5)
+        hub.save_settings = old
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 # the slow ones: they render seconds of audio through the demo engine
 SLOW = {"test_beat_finder", "test_every_pad", "test_knobs_extremes", "test_render"}
