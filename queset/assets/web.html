@@ -43,7 +43,6 @@
   .btn.lookf { background: rgba(255, 138, 61, .1); border-color: rgba(255, 138, 61, .4); color: var(--look); }
   .btn.lookf.on { background: var(--look); color: #1a0d00; }
   .btn[disabled] { opacity: .45; cursor: default; transform: none; filter: none; }
-  .sep { width: 1px; height: 22px; background: var(--line-2); margin: 0 2px; }
   .grow { flex: 1; }
   .search { width: 190px; border: 1px solid var(--line-2); background: var(--panel); border-radius: 10px; padding: 7px 11px; outline: none; }
   .search:focus { border-color: var(--accent); }
@@ -57,6 +56,10 @@
   .serato { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); white-space: nowrap; }
   .serato .d { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
   .serato.on { color: var(--warn); } .serato.on .d { background: var(--warn); }
+  /* nothing added yet: just the way in */
+  body.none .bar > :not(.grow):not(#opts), body.none .detail, body.none .listhead { display: none; }
+  body.none .layout { grid-template-columns: 1fr; }
+  #legend summary { cursor: pointer; color: var(--text-2); font-weight: 600; margin-bottom: 12px; }
   body.embed .serato { display: none; }  /* the suite shows Serato in its own bar */
 
   .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(320px, 40%) 1fr; gap: 12px; padding: 0 16px 16px; }
@@ -77,7 +80,7 @@
   .row.look .s { color: var(--look); } .row.err .s { color: #FF6961; } .row.done .s { color: var(--ok); } .row.edited .s, .row.wait .s { color: var(--warn); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
   .dot.ready { background: var(--accent); } .dot.look { background: var(--look); } .dot.err { background: var(--bad); }
-  .dot.done { background: var(--ok); } .dot.edited { background: var(--warn); } .dot.wait { background: var(--warn); animation: pulse 1s ease-in-out infinite alternate; }
+  .dot.done { background: var(--ok); } .dot.edited { background: var(--warn); } .dot.wait { background: var(--warn); animation: pulse 1s ease-in-out 6 alternate; }
   @keyframes pulse { to { opacity: .35; } }
   .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--text-3); text-align: center; padding: 24px; }
   .empty .big { width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center; background: var(--accent-lo); color: var(--accent-hi); }
@@ -157,7 +160,6 @@
   <symbol id="i-write" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2.5 4L16 12H5"/></g></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></symbol>
-  <symbol id="i-open" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></g></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4h12l-2 4 2 4H5"/></g></symbol>
 </svg>
 
@@ -166,16 +168,14 @@
 <div class="bar">
   <button class="btn main" id="add"><svg class="ico"><use href="#i-folder"/></svg>Add<svg class="ico"><use href="#i-down"/></svg></button>
   <button class="btn" id="analyze"><svg class="ico"><use href="#i-wave"/></svg><span class="label">Analyze all</span></button>
-  <span class="sep"></span>
   <button class="btn" id="write-all"><svg class="ico"><use href="#i-write"/></svg><span class="label">Write all</span></button>
-  <button class="btn" id="write-sel"><span class="label">Write selected</span></button>
+  <button class="btn" id="write-sel" hidden><span class="label">Write selected</span></button>
   <button class="btn" id="wait-cancel" hidden>Stop waiting for Serato</button>
-  <button class="btn ghost" id="undo" title="Put back the hotcues the tracks had before the last write"><svg class="ico"><use href="#i-undo"/></svg>Undo last write</button>
+  <button class="btn ghost" id="undo" title="Put back the hotcues the tracks had before the last write" hidden><svg class="ico"><use href="#i-undo"/></svg>Undo last write</button>
   <span class="grow"></span>
   <button class="btn lookf" id="lookf" hidden><svg class="ico"><use href="#i-flag"/></svg><span class="label"></span></button>
   <input class="search" id="search" type="search" placeholder="Search tracks" aria-label="Search tracks">
-  <button class="btn ghost" id="opts" title="Cue names, colors and how many pads"><svg class="ico"><use href="#i-gear"/></svg></button>
-  <button class="btn ghost" id="window" title="Open the QueSet window: watched folders, Compare with my cues, updates"><svg class="ico"><use href="#i-open"/></svg></button>
+  <button class="btn ghost" id="opts" title="Settings"><svg class="ico"><use href="#i-gear"/></svg></button>
 </div>
 <div class="statusbar">
   <div class="status" id="status" role="status"></div>
@@ -191,16 +191,16 @@
       <div class="empty" id="empty" hidden>
         <div class="big"><svg class="ico"><use href="#i-write"/></svg></div>
         <h3>Add tracks to cue</h3>
-        <div>QueSet finds the phrases and writes named, colored hotcues Serato reads.<br>Nothing is written until you click Write.</div>
-        <div class="row2"><button class="btn main" id="empty-folder"><svg class="ico"><use href="#i-folder"/></svg>Add folder</button><button class="btn" id="empty-files">Add files</button><button class="btn" id="empty-again" hidden></button></div>
+        <div>Hotcues on every phrase, ready for Serato.<br>Nothing changes until you press Write.</div>
+        <div class="row2"><button class="btn main" id="empty-folder"><svg class="ico"><use href="#i-folder"/></svg>Add a folder</button><button class="btn" id="empty-files">Files</button><button class="btn" id="empty-sc">SoundCloud</button><button class="btn" id="empty-again" hidden></button></div>
       </div>
     </div>
   </div>
   <div class="card detail" id="detail">
-    <div class="dhead"><div><h2 id="d-title">Cue types</h2><div class="sub" id="d-sub">Click one track to see its pads and waveform.</div></div></div>
+    <div class="dhead"><div><h2 id="d-title"></h2><div class="sub" id="d-sub"></div></div></div>
     <div class="notes" id="d-notes"></div>
-    <div class="wavebox" id="wavebox"><canvas id="wave" tabindex="0" aria-label="Waveform with cues"></canvas><div class="msg" id="wave-msg">Click a track to see its waveform and where the cues go.</div></div>
-    <div class="whint" id="whint" hidden>Drag a flag to move it (snaps to bars, Shift = beats) · click the waveform or a pad to listen · right-click for more · double-click adds a cue · wheel zooms · Ctrl+Z undoes</div>
+    <div class="wavebox" id="wavebox"><canvas id="wave" tabindex="0" aria-label="Waveform with cues"></canvas><div class="msg" id="wave-msg"></div></div>
+    <div class="whint" id="whint" title="Flags snap to bars, or to beats with Shift. Double-click adds a cue, the wheel zooms, Ctrl+Z undoes." hidden>Drag a flag to move it · click to listen · right-click for more</div>
     <div class="pads" id="pads" hidden></div>
     <div class="acts" id="acts"></div>
     <div id="legend"></div>
@@ -213,6 +213,9 @@ const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const EMBED = params.get("embed") === "1";
 if (EMBED) document.body.classList.add("embed");
+// Inside DJ Suite this is simply its Cues tab: messages name the app you're looking at
+const APP = EMBED ? "DJ Suite" : "QueSet";
+const named = t => EMBED ? String(t || "").replace(/\bQueSet\b/g, APP) : String(t || "");
 const KIND_ORDER = ["intro", "build", "predrop", "drop", "breakdown", "groove", "outro", "phrase"];
 
 let st = null, rev = null, rows = [], rowEls = new Map(), sel = new Set(), anchor = null, lookOnly = false;
@@ -226,12 +229,13 @@ async function api(path, body) {
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     return await r.json();
   } catch (e) {
-    return { ok: false, message: "QueSet didn't answer. Try again in a moment." };
+    return { ok: false, message: "Cues didn't answer. Try again in a moment." };
   }
 }
 let toastTimer;
 function toast(text, bad) {
   if (!text) return;
+  text = named(text);
   let t = $(".toast");
   if (!t) { t = document.createElement("div"); document.body.append(t); }
   t.className = "toast" + (bad ? " err" : ""); t.textContent = text;
@@ -263,7 +267,7 @@ async function poll() {
     paint(s);
     if (s.busy && !document.hidden) next = 450;
   } catch (e) {
-    $("#status").textContent = "QueSet isn't answering. It reconnects by itself.";
+    $("#status").textContent = "Cues stopped answering. It comes back by itself.";
     $("#status").className = "status err";
     next = 2500;
   } finally { inFlight = false; }
@@ -282,12 +286,12 @@ function paint(s) {
   st = s;
   $("#ver").textContent = "v" + s.version;
   const status = $("#status");
-  status.textContent = s.status; status.className = "status " + s.status_kind;
+  status.textContent = s.counts.total || s.busy || s.status_kind === "err" || s.status_kind === "warn" ? named(s.status) : "";  // an empty list says it all itself status.className = "status " + s.status_kind;
   const [n, of] = s.progress || [0, 0];
   $("#progress").hidden = !s.busy || !of;
   $("#progress i").style.width = of ? (100 * n / of) + "%" : "0";
   const c = s.counts;
-  $("#counts").textContent = c.total ? `${c.analyzed} of ${c.total} analyzed` + (c.failed ? ` · ${c.failed} failed` : "") : "";
+  $("#counts").textContent = [s.busy && c.total ? `${c.analyzed} of ${c.total} analyzed` : "", c.failed ? `${c.failed} failed` : ""].filter(Boolean).join(" · ");
   $("#serato").className = "serato" + (s.serato ? " on" : "");
   $("#serato span:last-child").textContent = s.serato ? "Serato open" : "Serato closed";
   if (s.rows) { rows = s.rows; rev = s.rev; renderList(); }
@@ -304,15 +308,21 @@ function paint(s) {
 function buttons() {
   const s = st, c = s ? s.counts : { total: 0, look: 0, waiting: 0 }, busy = s && s.busy;
   const a = $("#analyze");
-  a.className = "btn" + (busy ? " stop" : "");
+  // One main button at a time: the next thing to do
+  const left = c.total - (c.analyzed || 0) - (c.failed || 0);
+  document.body.classList.toggle("none", !c.total && !busy);
+  $("#add").className = "btn";
+  a.className = "btn" + (busy ? " stop" : left > 0 ? " main" : "");
+  a.hidden = !busy && left <= 0;
+  $("#write-all").className = "btn" + (!busy && left <= 0 ? " main" : "");
   a.querySelector(".label").textContent = busy ? "Stop" : "Analyze all";
   a.disabled = !busy && !c.total;
   $("#write-all").disabled = busy || !c.total;
   $("#write-all .label").textContent = c.total ? `Write all (${c.total})` : "Write all";
   const k = sel.size;
-  $("#write-sel").disabled = busy || !k;
-  $("#write-sel .label").textContent = k > 1 ? `Write selected (${k})` : k === 1 ? "Write this track" : "Write selected";
-  $("#undo").disabled = busy || !(s && s.undo);
+  $("#write-sel").disabled = busy; $("#write-sel").hidden = k < 2;  // one track has its own button next to its cues
+  $("#write-sel .label").textContent = `Write selected (${k})`;
+  $("#undo").disabled = busy; $("#undo").hidden = !(s && s.undo);
   $("#wait-cancel").hidden = !c.waiting;
   if (lookOnly && !c.look) { lookOnly = false; renderList(); }
   const lf = $("#lookf");
@@ -418,10 +428,10 @@ async function act(path, body) { const r = await api(path, body); said(r); poll(
 function showDetail() {
   detailFor = ""; detailRowSig = "";
   if (!cur) {
-    $("#d-title").textContent = sel.size > 1 ? `${sel.size} tracks selected` : "Cue types";
-    $("#d-sub").textContent = "Click one track to see its pads and waveform.";
+    $("#d-title").textContent = sel.size > 1 ? `${sel.size} tracks selected` : "Pick a track";
+    $("#d-sub").textContent = "";
     $("#d-notes").innerHTML = "";
-    wave.show(null, "Click a track to see its waveform and where the cues go.");
+    wave.show(null, "Its waveform and cues show up here.");
     $("#pads").hidden = true; $("#whint").hidden = true; $("#acts").innerHTML = "";
     legend();
     return;
@@ -441,19 +451,19 @@ async function loadDetail(key) {
   if (!d.ok) { $("#d-sub").textContent = d.message || ""; return; }
   detailFor = key;
   $("#d-title").textContent = d.title;
-  $("#d-sub").textContent = d.sub;
+  $("#d-sub").textContent = named(d.sub);
   const notes = [];
   if (d.write_error) notes.push(["err", "✕  The last write failed: " + d.write_error + "."]);
   if (d.error) notes.push(["err", d.error]);
   if (d.reasons && d.reasons.length) notes.push(["look", "⚑  Needs a look: " + d.reasons.join(" ")]);
   if (d.warning) notes.push(["warn", "⚠  " + d.warning]);
-  $("#d-notes").innerHTML = notes.map(([c, t]) => `<div class="${c}">${esc(t)}</div>`).join("");
+  $("#d-notes").innerHTML = notes.map(([c, t]) => `<div class="${c}">${esc(named(t))}</div>`).join("");
   const acts = [];
   if (d.result) {
     wave.show(d.result, "", key);
     $("#whint").hidden = false;
     pads(d.result.cues, true, d.soundcloud);
-    if (d.edited) acts.push(`<button class="btn" id="a-reset">Reset to QueSet's cues</button>`);
+    if (d.edited) acts.push(`<button class="btn" id="a-reset">Undo my changes</button>`);
     else if (d.reasons && d.reasons.length) acts.push(`<button class="btn" id="a-fine">Looks fine</button>`);
     acts.push(`<button class="btn main" id="a-write"><svg class="ico"><use href="#i-write"/></svg>Write this track</button>`);
   } else {
@@ -489,9 +499,8 @@ async function legend() {
   if (!opts) opts = await api("/api/options");
   if (cur) return;
   const t = opts.cue_types;
-  $("#legend").innerHTML = '<div class="legend">' + KIND_ORDER.filter(k => t[k]).map(k =>
-    `<i style="background:${screen(t[k].color)}"></i><b>${esc(t[k].name)}</b><span>${esc(t[k].help)}</span>`).join("") + "</div>" +
-    '<p class="muted" style="margin:14px 0 0">SoundCloud tracks: Add ▸ SoundCloud playlists. QueSet uses the waveform and beat grid Serato saved, so play or analyze them in Serato once first.</p>';
+  $("#legend").innerHTML = '<details><summary>What the cues mean</summary><div class="legend">' + KIND_ORDER.filter(k => t[k]).map(k =>
+    `<i style="background:${screen(t[k].color)}"></i><b>${esc(t[k].name)}</b><span>${esc(t[k].help)}</span>`).join("") + "</div></details>";
 }
 
 // ------------------------------------------------------------------ listening (a few seconds from a cue, like hitting the pad)
@@ -956,6 +965,7 @@ async function soundcloud() {
 $("#add").onclick = addMenu;
 $("#empty-folder").onclick = () => pick("folder");
 $("#empty-files").onclick = () => pick("files");
+$("#empty-sc").onclick = soundcloud;
 $("#empty-again").onclick = () => act("/api/add", { folders: [st.recent[0]] });
 
 // ------------------------------------------------------------------ analyzing and writing
@@ -963,7 +973,7 @@ $("#analyze").onclick = () => act(st && st.busy ? "/api/stop" : "/api/analyze", 
 $("#write-all").onclick = async () => {
   const total = rows.length, done = rows.filter(r => r.dot === "done").length;
   if (done && done < total) {
-    const v = await dialog(`<h3>Write all</h3><p>${done} of the ${total} tracks already have QueSet cues.</p><p>Hotcues are replaced (loops are kept); Undo last write puts them back.</p>` +
+    const v = await dialog(`<h3>Write all</h3><p>${done} of the ${total} tracks already have cues from ${APP}.</p><p>Hotcues are replaced (loops are kept); Undo last write puts them back.</p>` +
       `<div class="btns"><button class="btn" data-v="">Cancel</button><button class="btn" data-v="all">Write all ${total} again</button><button class="btn main" data-v="new">Only the ${total - done} not written yet</button></div>`);
     if (v) writeCues(null, v === "new", true);
   } else writeCues(null);
@@ -985,7 +995,7 @@ async function writeCues(keys, onlyNew, confirmed) {
   let r = await api("/api/write", body);
   if (r.serato) {
     const sc = r.soundcloud;
-    const v = await dialog(`<h3>Serato DJ Pro is open</h3><p>QueSet can wait and write the cues the moment you close Serato. Keep this open; you can carry on in Serato until then.</p>` +
+    const v = await dialog(`<h3>Serato DJ Pro is open</h3><p>${APP} can write the cues the moment you close Serato. Leave it open until then.</p>` +
       (sc ? "<p>SoundCloud tracks have to wait: Serato keeps their cues in memory and would save over the new ones when it closes.</p>"
           : "<p>Or write now: Serato reads the new cues when it loads a track. Don't write to a track that's loaded on a deck, Serato can save over it when you eject it.</p>") +
       `<div class="btns"><button class="btn" data-v="">Cancel</button>${sc ? "" : '<button class="btn" data-v="now">Write now</button>'}<button class="btn main" data-v="wait">Write when Serato closes</button></div>`);
@@ -996,7 +1006,14 @@ async function writeCues(keys, onlyNew, confirmed) {
 }
 
 // ------------------------------------------------------------------ settings
-$("#opts").onclick = async () => {
+$("#opts").onclick = () => {
+  const b = $("#opts").getBoundingClientRect();
+  menu(b.right - 230, b.bottom + 4, [
+    { label: "Cue names, colors and pads…", run: cueOptions },
+    { label: "Watch folders, compare cues…", title: "Opens in its own window", run: () => act("/api/window", {}) },
+  ]);
+};
+async function cueOptions() {
   opts = await api("/api/options");
   const o = opts, colors = Object.entries(o.colors);
   const sel = (id, vals, v) => `<select id="${id}">${vals.map(([t, x]) => `<option value="${x}" ${String(x) === String(v) ? "selected" : ""}>${t}</option>`).join("")}</select>`;
@@ -1009,7 +1026,6 @@ $("#opts").onclick = async () => {
     <label>Saved loops: intro ${sel("o-il", loopVals, o.intro_loop_bars)} outro ${sel("o-ol", loopVals, o.outro_loop_bars)}</label>
     <label><input type="checkbox" id="o-grid" ${o.use_serato_grid ? "checked" : ""}> Use Serato's beat grid when the track has one</label>
     <div class="grid"><span class="h">Cue</span><span class="h">Name</span><span class="h">Color</span>${rowsHtml}</div>
-    <p class="muted" style="margin-top:14px">Watched folders, Compare with my cues and updates are in the QueSet window (the open-window button at the top right).</p>
     <div class="btns"><button class="btn" data-v="">Cancel</button><button class="btn main" id="o-save">Save</button></div>`, (s, done) => {
     s.querySelector("#o-save").onclick = () => {
       const types = {};
@@ -1020,8 +1036,7 @@ $("#opts").onclick = async () => {
     };
   });
   if (v) { const r = await act("/api/options", v); opts = await api("/api/options"); if (!cur) legend(); }
-};
-$("#window").onclick = () => act("/api/window", {});
+}
 
 // ------------------------------------------------------------------ go
 showDetail();

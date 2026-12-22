@@ -3,6 +3,12 @@
 Each section becomes that version's release notes on GitHub, and the app shows it once after
 updating. Write in plain words, one line per change, newest version first.
 
+## 1.7.1
+
+- **Settings are back inside DJ Suite:** the gear next to **More** opens them (it had gone missing in DJ Suite 0.5.1).
+- **Simpler tabs:** **Add to Prepare** and its progress sit at the top of a set, next to **Play**. Deleting and starting over are behind **⋯**. In DJ Suite, Live shows about a quarter more tracks at once.
+- **Add to Prepare is steadier:** it also works when the arrow keys have already moved Serato to the results, and one missed answer no longer looks like a failure.
+
 ## 1.7.0
 
 - **Add to Prepare:** open a set in the **Sets** tab and press **Add to Prepare**. Segue puts its tracks into Serato's Prepare panel in order, SoundCloud tracks included, and tells you if any couldn't be found. It takes a few seconds per track and needs Serato in front, so do it before the gig; click anywhere else to stop. Tracks already in Prepare or already played are left out. Needs Serato DJ Pro 4 or newer.

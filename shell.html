@@ -34,21 +34,17 @@
   .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
   .brand .mark { width: 28px; height: 28px; flex: none; display: block; }
   .brand .name { font-weight: 700; font-size: 14px; letter-spacing: .2px; }
-  .brand .ver { color: var(--text-3); font-weight: 600; font-size: 10px; letter-spacing: .4px; padding: 2px 6px;
-    border: 1px solid var(--line-2); border-radius: 6px; }
 
   .tabs { position: relative; display: flex; gap: 2px; background: rgba(0, 0, 0, .45); padding: 4px; border-radius: 12px;
     border: 1px solid var(--line); }
   .tab { --c: var(--live); position: relative; z-index: 1; border: 0; background: none; color: var(--text-2); font-weight: 650;
-    padding: 7px 14px 7px 11px; border-radius: 9px; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: color .2s; }
+    padding: 7px 15px 7px 12px; border-radius: 9px; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: color .2s; }
   .tab[data-tab="sets"] { --c: var(--sets); } .tab[data-tab="fx"] { --c: var(--fx); } .tab[data-tab="cues"] { --c: var(--cues); }
   .tab .ico { width: 16px; height: 16px; color: var(--text-3); transition: color .2s, filter .2s; }
   .tab:hover { color: var(--text); }
   .tab:hover .ico { color: var(--c); }
   .tab[aria-selected="true"] { color: #fff; }
   .tab[aria-selected="true"] .ico { color: var(--c); }
-  .tab kbd { font-family: inherit; font-size: 10px; line-height: 1; color: var(--text-3); border: 1px solid var(--line-2);
-    border-radius: 4px; padding: 2px 4px; margin-left: 2px; }
   .ink { position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: 9px;
     background: linear-gradient(180deg, color-mix(in srgb, var(--tab) 18%, #26262C), color-mix(in srgb, var(--tab) 8%, #1E1E23));
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tab) 35%, transparent);
@@ -56,6 +52,7 @@
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); flex: none; }
   .tab .dot { position: absolute; top: 5px; left: 22px; width: 6px; height: 6px; box-shadow: 0 0 0 2px #0F0F12; }
   .dot.running { background: var(--ok); }
+  .tab .dot.running { display: none; }  /* a tab only carries a dot when something is up with it */
   .dot.starting { background: var(--warn); animation: pulse 1s ease-in-out infinite alternate; }
   .dot.stopped, .dot.missing, .dot.blocked { background: var(--bad); }
   @keyframes pulse { to { opacity: .35; } }
@@ -63,23 +60,14 @@
   .chip { display: flex; align-items: center; gap: 7px; color: var(--text-2); font-size: 12px; font-weight: 600; padding: 5px 11px 5px 9px;
     background: rgba(255, 255, 255, .03); border: 1px solid var(--line-2); border-radius: 999px; white-space: nowrap; transition: border-color .3s, color .3s; }
   .chip.on { color: var(--text); border-color: rgba(48, 209, 88, .45); background: rgba(48, 209, 88, .08); }
-  .chip .ico { width: 14px; height: 14px; }
-  .toggle { display: flex; align-items: center; gap: 9px; color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-  .toggle input { position: absolute; opacity: 0; pointer-events: none; }
-  .toggle .track { width: 32px; height: 19px; border-radius: 10px; background: #34343A; position: relative; transition: background .2s, box-shadow .2s; flex: none; }
-  .toggle .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%;
-    background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); transition: transform .22s var(--spring); }
-  .toggle input:checked + .track { background: var(--tab); }
-  .toggle input:checked + .track::after { transform: translateX(13px); }
-  .toggle input:focus-visible + .track { outline: 2px solid var(--tab); outline-offset: 2px; }
-  @media (max-width: 900px) { .toggle .words, .tab kbd, .brand .ver { display: none; } }
   @media (max-width: 660px) { .brand .name { display: none; } .tab { padding: 7px 10px 7px 9px; } .chip span:last-child { display: none; } }
 
   /* ---- the Serato warning: a strip under the bar, never on top of the tools' buttons */
   .warnbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 9px 16px; font-size: 12px;
     background: linear-gradient(90deg, #3A2C00, #241C00); color: #FFE58A; border-bottom: 1px solid #5A4800; }
   .warnbar[hidden] { display: none; }
-  .warnbar b { color: #FFF1B8; }
+  .warnbar .grow { flex: 1; min-width: 0; }
+  .warnbar .btn { padding: 4px 12px; font-size: 12px; border-radius: 8px; }
   .warnbar .ico { width: 16px; height: 16px; flex: none; color: var(--warn); }
 
   /* ---- a new DJ Suite: a quiet strip under the bar, hidden while Serato is open */
@@ -177,7 +165,6 @@
   <symbol id="i-sets" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h8"/><circle cx="4" cy="6" r="1.3" fill="currentColor"/><circle cx="4" cy="12" r="1.3" fill="currentColor"/><circle cx="4" cy="18" r="1.3" fill="currentColor"/></g></symbol>
   <symbol id="i-fx" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><path d="M12 12 16.5 7.5"/><path d="M12 1.5v1.8M22.5 12h-1.8M1.5 12h1.8M4.6 4.6l1.3 1.3M19.4 4.6l-1.3 1.3"/></g></symbol>
   <symbol id="i-cues" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2.5 4L16 12H5"/></g></symbol>
-  <symbol id="i-deck" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 3a9 9 0 0 1 9 9" stroke-linecap="round" opacity=".5"/></g></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></g></symbol>
@@ -186,18 +173,18 @@
   <symbol id="i-plug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></g></symbol>
 </svg>
 <div class="top">
-  <div class="brand" id="brand" title="DJ Suite"><img class="mark" src="/logo.png" alt=""><span class="name">DJ Suite</span><span class="ver" id="ver"></span></div>
+  <div class="brand" id="brand" title="DJ Suite"><img class="mark" src="/logo.png" alt=""><span class="name">DJ Suite</span></div>
   <div class="tabs" id="tabs" role="tablist" aria-label="Tools">
     <span class="ink" id="ink"></span>
-    <button class="tab" role="tab" data-tab="live" title="What mixes well next (Ctrl+1)"><svg class="ico"><use href="#i-live"/></svg><span class="dot" data-dot="segue"></span>Live<kbd>1</kbd></button>
-    <button class="tab" role="tab" data-tab="sets" title="Play a set you made (Ctrl+2)"><svg class="ico"><use href="#i-sets"/></svg><span class="dot" data-dot="segue"></span>Sets<kbd>2</kbd></button>
-    <button class="tab" role="tab" data-tab="fx" title="Effects and stems from the LPD8 (Ctrl+3)"><svg class="ico"><use href="#i-fx"/></svg><span class="dot" data-dot="fxbox"></span>FX<kbd>3</kbd></button>
-    <button class="tab" role="tab" data-tab="cues" title="Phrase hotcues for your tracks (Ctrl+4)"><svg class="ico"><use href="#i-cues"/></svg><span class="dot" data-dot="queset"></span>Cues<kbd>4</kbd></button>
+    <button class="tab" role="tab" data-tab="live" title="What mixes well next (Ctrl+1)"><svg class="ico"><use href="#i-live"/></svg><span class="dot" data-dot="segue"></span>Live</button>
+    <button class="tab" role="tab" data-tab="sets" title="Play a set you made (Ctrl+2)"><svg class="ico"><use href="#i-sets"/></svg><span class="dot" data-dot="segue"></span>Sets</button>
+    <button class="tab" role="tab" data-tab="fx" title="Effects and stems from the LPD8 (Ctrl+3)"><svg class="ico"><use href="#i-fx"/></svg><span class="dot" data-dot="fxbox"></span>FX</button>
+    <button class="tab" role="tab" data-tab="cues" title="Phrase hotcues for your tracks (Ctrl+4)"><svg class="ico"><use href="#i-cues"/></svg><span class="dot" data-dot="queset"></span>Cues</button>
   </div>
   <div class="spacer"></div>
-  <div class="chip" id="serato-chip" title="Serato DJ Pro"><svg class="ico"><use href="#i-deck"/></svg><span class="dot" id="serato-dot"></span><span id="serato-text">Serato</span></div>
+  <div class="chip" id="serato-chip" title="Serato DJ Pro"><span class="dot" id="serato-dot"></span><span id="serato-text">Serato</span></div>
 </div>
-<div class="warnbar" id="warn" role="status" hidden><svg class="ico"><use href="#i-warn"/></svg><span id="warn-text"></span></div>
+<div class="warnbar" id="warn" role="status" hidden><svg class="ico"><use href="#i-warn"/></svg><span class="grow" id="warn-text"></span><button class="btn" id="warn-ok" title="Hide this if your pads already work" hidden>Pads work</button></div>
 <div class="updbar" id="upd" role="status" hidden><svg class="ico"><use href="#i-down"/></svg>
   <span class="grow" id="upd-text"></span>
   <span class="bar" id="upd-bar" hidden><i></i></span>
@@ -250,7 +237,7 @@
 
 <div class="offline" id="offline" hidden><div class="card" role="alert">
   <div class="head"><span class="logo"><svg class="ico"><use href="#i-plug"/></svg></span><div><h2 id="off-h">DJ Suite stopped</h2><div class="sub" id="off-sub">Everything you're playing keeps going</div></div></div>
-  <p id="off-p">Your FX, Live and Cues keep running; nothing you're playing is affected. Open <b>DJ Suite</b> again: it picks them up where they are. This window reconnects by itself when it's back.</p>
+  <p id="off-p">Open <b>DJ Suite</b> again and it picks up where it was.</p>
 </div></div>
 
 <script>
@@ -376,10 +363,10 @@ function paintTool(name, t) {
   setFlag(cover, "hidden", false);
   // A part that isn't running starts by itself (DJ Suite also restarts one that stops); a part
   // DJ Suite gave up on after it stopped several times waits for Try again
-  const gaveUp = /stopped restarting/.test(t.note || "");
+  const gaveUp = !!t.gave_up;
   if (t.state === "stopped" && !gaveUp && Date.now() - asked[name] > 20000) {
     asked[name] = Date.now();
-    post("/api/start", { tool: name }).then(r => { if (r && r.state) paintTool(name, r); });
+    post("/api/start", { tool: name, auto: true }).then(r => { if (r && r.state) paintTool(name, r); });
   }
   const trouble = t.state === "missing" || t.state === "blocked" || gaveUp;
   setText($(`#${name}-h`), trouble ? `${NAMES[name]} can't open right now` : `Getting ${NAMES[name]} ready`);
@@ -402,20 +389,27 @@ function unload(name, frame) {
 }
 
 // ---- the status
+let fxMissed = false;
+$("#warn-ok").onclick = () => { fxMissed = false; setFlag($("#warn"), "hidden", true); };
 function paint(s) {
   st = s;
-  setText($("#ver"), s.version ? "v" + s.version : "");
+  $("#brand").title = "DJ Suite " + (s.version || "");
   for (const k of TOOLS) paintTool(k, s[k]);
   setClass($("#serato-dot"), "dot " + (s.serato ? "running" : ""));
   setText($("#serato-text"), s.serato ? "Serato open" : "Serato closed");
   setClass($("#serato-chip"), "chip" + (s.serato ? " on" : ""));
   // Serato only looks for MIDI ports when it starts, so fxbox has to be running first.
-  const w = $("#warn"), warn = s.serato && s.fxbox.state !== "running";
-  setFlag(w, "hidden", !warn);
-  if (warn) $("#warn-text").innerHTML = "<b>FX is getting ready while Serato is open.</b>&nbsp;Serato only sees DJ Suite's pads and effects if DJ Suite opens first: restart Serato once FX is ready.";
+  // So once FX wasn't up while Serato was, the strip stays until Serato restarts (or Max hides it).
+  const up = s.fxbox.state === "running";
+  if (!s.serato) fxMissed = false;
+  else if (!up) fxMissed = true;
+  setFlag($("#warn"), "hidden", !fxMissed);
+  setText($("#warn-text"), up ? "FX is ready. Restart Serato so it finds your pads." : "FX is getting ready. Wait to restart Serato until it's done.");
+  setFlag($("#warn-ok"), "hidden", !up);
 }
 // ---- updates: Max decides when; the suite installs only while no tool is running
 let firstVersion = "", updating = false;
+let updSaid = { text: "", until: 0 };  // why Update couldn't go ahead: stays long enough to read
 function paintUpdate(s) {
   const u = s.update || {}, bar = $("#upd"), go = $("#upd-go");
   let later = "";
@@ -431,9 +425,10 @@ function paintUpdate(s) {
   else if (u.state === "failed") { text = esc(u.message || "The update didn't download."); btn = "Try again"; }
   else if (u.state === "installing") { text = `Installing ${v}. DJ Suite opens again by itself.`; }
   else if (u.state === "ready" && u.blocked) {
-    text = `${v} is downloaded. ${esc(u.blocked)} It installs once that's done, or the next time you open DJ Suite.`;
+    text = `${v} is ready. ${esc(u.blocked)} It installs next time you open DJ Suite.`;
     btn = "Install now"; canGo = false;
-  } else if (u.state === "ready") { text = `${v} is downloaded and ready. Installing closes DJ Suite for about a minute; it opens again by itself.`; btn = "Install now"; }
+  } else if (u.state === "ready") { text = `${v} is ready. DJ Suite closes for about a minute, then opens again.`; btn = "Install now"; }
+  if (Date.now() < updSaid.until) text = esc(updSaid.text);
   if ($("#upd-text").innerHTML !== text) $("#upd-text").innerHTML = text;
   setFlag($("#upd-bar"), "hidden", u.state !== "downloading");
   $("#upd-bar i").style.width = (u.progress || 0) + "%";
@@ -451,9 +446,10 @@ $("#upd-go").onclick = async () => {
   go.disabled = true;
   const r = await post(u.state === "ready" ? "/api/update/install" : "/api/update/download", {});
   if (r.ok && u.state === "ready") updating = true;
-  if (!r.ok && r.message) { $("#upd-text").textContent = r.message; }
-  if (r.update && st) { st.update = r.update; paintUpdate(st); }
+  updSaid = { text: r.message || "", until: !r.ok && r.message ? Date.now() + 10000 : 0 };
+  if (r.update && st) st.update = r.update;
   go.disabled = false;
+  if (st) paintUpdate(st);
 };
 $("#upd-later").onclick = () => {
   try { localStorage.setItem("suite-update-later", (st && st.update && st.update.latest) || ""); } catch (e) { /* fine */ }
@@ -485,7 +481,7 @@ async function poll() {
     if (++misses >= 2) {
       if (updating) {  // closed on purpose, to update: no tool was running
         setText($("#off-h"), "Updating DJ Suite"); setText($("#off-sub"), "Back in about a minute");
-        setText($("#off-p"), "No tool was running, so nothing you play is affected. This window reconnects by itself when the new version is up.");
+        setText($("#off-p"), "This window reconnects by itself.");
       }
       setFlag($("#offline"), "hidden", false); setText($("#serato-text"), "Suite stopped"); next = POLL_OFFLINE;
     }

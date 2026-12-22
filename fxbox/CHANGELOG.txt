@@ -3,6 +3,17 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.34  (21 Dec 2026)  -  Simpler page, and a pad fix
+-----------------------------------------------------------
+  - FIXED: Ctrl+1 to Ctrl+4 (switching tabs in DJ Suite) also played pads
+    1 to 4, or took a stem out. Keys with Ctrl, Alt or Windows never
+    touch a pad now.
+  - One message at the top, the most important one. "+2 more" shows
+    the rest.
+  - Setup only lists what is left to do. "Show all" shows everything.
+  - Shortcuts fold away, and "Pads at top" moved into Customize.
+
+
 VERSION 4.33  (17 Dec 2026)  -  Lighter on the laptop
 -----------------------------------------------------
   - The page asked fxbox for news 7 times a second. Now it asks once and

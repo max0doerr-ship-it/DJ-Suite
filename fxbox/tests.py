@@ -1018,6 +1018,15 @@ def test_only_fxbox_can_quit_fxbox():
         assert '"/api/quit", {method: "POST", body: \'{"app": "fxbox"}\'}' in f.read()
 
 
+def test_tab_shortcuts_never_play_a_pad():
+    """4.34: Ctrl+1..4 switch DJ Suite's tabs; the page's 1-8 test keys took
+    them as pads too, so switching tabs played a drum or cut a stem."""
+    with open(os.path.join(HERE, "hub.html"), encoding="utf-8") as f:
+        page = f.read()
+    handler = page[page.index('const i = "12345678".indexOf(e.key);'):][:400]
+    assert "!e.ctrlKey" in handler and "!e.altKey" in handler and "!e.metaKey" in handler
+
+
 def test_quit_endpoint_ignores_other_apps():
     """4.29: the running hub answers a stray quit with 403 and keeps going,
     and says who it is on /api/whoami."""

@@ -34,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.33"
+VERSION = "4.34"
 STATUS_WAIT = 1.0     # seconds the page's status question may wait for a change (4.33)
 STATUS_LOOK = 0.1     # seconds between two looks while it waits
 
@@ -599,7 +599,7 @@ class Hub:
                 self._cable_fail = str(e)
         port, names, err = self.find_serato_port()
         if err:
-            self.error = f"Can't read MIDI devices: {err}. " + REPAIR
+            self.error = f"Can't read MIDI devices: {str(err).rstrip('.')}. " + REPAIR
             return False
         if port is None:
             self.error = ("No MIDI cable to Serato yet. Press Install MIDI cable in Serato "
@@ -916,8 +916,7 @@ class Hub:
         Empty list = all good."""
         out = []
         if not self.want_running and not self.updating():
-            out.append({"level": "error", "text": "fxbox is stopped, so the pads don't reach Serato. "
-                        "Press Start, or just hit a pad and it starts by itself."})
+            out.append({"level": "error", "text": "Stopped: the pads don't reach Serato. Press Start or hit a pad."})
         if self.cable_installing:
             out.append({"level": "info", "text": "Installing the MIDI cable… click Yes if "
                         "Windows asks for permission (about a minute)."})
@@ -934,24 +933,22 @@ class Hub:
                 out.append({"level": "warn", "text": self.midi.error})
         elif not self.midi.ports:
             out.append({"level": "warn",
-                        "text": "LPD8 not found – plug it in (it connects by itself)"})
+                        "text": "LPD8 not found: plug it in"})
         if not self.settings.get("serato_mapped"):
             out.append({"level": "info",
-                        "text": "First time? Press Install next to Serato preset in Setup."})
+                        "text": "First time? Follow the Setup card."})
         if self.settings.get("tempo") != "manual":
             if not self.settings["link"] or self.link is None:
                 out.append({"level": "warn",
-                            "text": "Serato Link unavailable – use TAP or type the BPM "
-                                    "(BUILD and ECHO OUT use it)"})
+                            "text": "Serato Link isn't available: tap or type the BPM"})
             elif self.link.peers() == 0:
                 out.append({"level": "warn",
-                            "text": "Not linked to Serato, so the drums won't land on Serato's beat. "
-                                    "In Serato click Link (top left), then press LINK on the playing "
-                                    "deck. Or press TAP on the beat a few times."})
+                            "text": "Drums aren't on Serato's beat. In Serato click Link (top left), then "
+                                    "LINK on the playing deck. Or press TAP on the beat."})
         b = self.brain
         if b is not None and b.last_error and time.time() - b.last_error[0] < 10:
-            out.append({"level": "error", "text": "Something went wrong inside fxbox, it keeps "
-                        "going by itself. If pads act strange, press Error log and tell Claude."})
+            out.append({"level": "error", "text": "Something went wrong, but it keeps going. "
+                        "If pads act strange, press Error log and tell Claude."})
         if self.update_failed:
             out.append({"level": "warn", "text": self.update_failed})
         if self.update_available:
