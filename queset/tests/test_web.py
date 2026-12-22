@@ -83,6 +83,20 @@ def test_add_analyze_write_and_undo(track_dir, tmp_path):
 
 
 @needs_ffmpeg
+def test_a_write_that_broke_does_not_say_it_worked(tmp_path, monkeypatch):
+    """The reason was replaced by a green "Wrote cues to 0 track(s)" right away."""
+    s = web.Session()
+
+    def full(*a):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(s, "_work", full)
+    with s.lock:
+        s._start(True, [])
+    _wait(s)
+    text, kind = s.message
+    assert kind == "err" and "No space left" in text
+
+
 def test_edits_are_checked_and_kept(track_dir, tmp_path):
     d = _copy(track_dir, tmp_path)
     s = web.Session()
