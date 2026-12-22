@@ -3,6 +3,7 @@ import os
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -62,6 +63,16 @@ class TestStore(unittest.TestCase):
         self.store.save(a_set("One", "Two", updated="2026-10-11T21:00:00Z"))
         self.store.save(a_set("Old", updated="2026-10-01T00:00:00Z"))
         self.assertEqual(self.store.get("abc")["tracks"][0]["title"], "One")
+
+    def test_a_download_in_use_is_picked_up_later(self):
+        """A virus scan or the browser can still hold the file at the first look."""
+        dl = self.dir / "Downloads"
+        dl.mkdir(exist_ok=True)
+        (dl / "Friday.segue-set.json").write_text(json.dumps(a_set("One")), encoding="utf-8")
+        with unittest.mock.patch.object(Path, "read_text", side_effect=PermissionError):
+            self.assertEqual(self.store.pick_up_downloads(), [])
+        self.assertEqual(self.store.pick_up_downloads(), ["abc"])
+        self.assertEqual(self.store.pick_up_downloads(), [])
 
     def test_picks_up_set_files_from_downloads(self):
         dl = self.dir / "Downloads"
