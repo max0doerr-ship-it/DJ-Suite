@@ -95,9 +95,9 @@ HARMLESS = ("ConnectionAbortedError", "ConnectionResetError", "BrokenPipeError")
 
 def crashes() -> list[str]:
     """Errors DJ Suite's parts wrote to their logs while the robot used them."""
-    from dj import INSTALLED, ROAMING
+    from dj import BUILDS, ROAMING
     out = []
-    for folder in (ROAMING / "DJ Suite", ROAMING / "QueSet", INSTALLED / "fxbox", INSTALLED / "segue"):
+    for folder in (ROAMING / "QueSet", *(f for b in BUILDS for f in (b.data, b.folder / "fxbox", b.folder / "segue"))):
         for f in folder.rglob("*.log") if folder.exists() else []:
             text = f.read_text(encoding="utf-8", errors="replace")
             for m in re.finditer(r"Traceback \(most recent call last\):\n(?:[ \t].*\n|\n(?=[ \t]))*(.*)", text):
@@ -118,18 +118,18 @@ def main() -> int:
     if os.name != "nt" or os.environ.get("GITHUB_ACTIONS") != "true":
         print("The robot DJ deletes Serato's library and DJ Suite's data between scenarios: it only runs on GitHub's machines.")
         return 2
-    from dj import CLEAN, DJ, INSTALLED, install, mirror
-    from scenarios import ALL, NEEDS
+    from dj import CLEAN, DJ, Build, install, mirror
+    from scenarios import ALL, fits
     wrong = set(a.scenario) - set(ALL)
     if wrong:
         ap.error(f"no scenario {', '.join(wrong)}; there are {', '.join(ALL)}")
 
     report = Report(a.report)
-    dj = DJ(report)
+    dj = DJ(report, Build.of(a.setup))
     install(a.setup)
-    mirror(INSTALLED, CLEAN)
+    mirror(dj.build.folder, CLEAN)
     for name, play in ALL.items():
-        if (a.scenario and name not in a.scenario) or (name in NEEDS and not getattr(a, NEEDS[name])):
+        if (a.scenario and name not in a.scenario) or not fits(name, dj.tested, a):
             continue
         report.begin(name, (play.__doc__ or "").strip())
         start = time.monotonic()

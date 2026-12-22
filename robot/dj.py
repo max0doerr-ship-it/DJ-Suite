@@ -19,12 +19,34 @@ ROOT = HERE.parent
 sys.path[:0] = [str(ROOT / "segue"), str(ROOT / "fxbox"), str(HERE)]
 
 LOCAL, ROAMING = Path(os.environ["LOCALAPPDATA"]), Path(os.environ["APPDATA"])
-INSTALLED = LOCAL / "Programs" / "DJ Suite"
 LIBRARY = LOCAL / "Serato" / "Library"
 WORK = Path(os.environ.get("RUNNER_TEMP") or os.environ["TEMP"]) / "robot"
 CONTROL = WORK / "serato"
 CLEAN = WORK / "clean install"
 PORTS = (8765, 8766, 8767, 8770)
+# Crash reports and feedback from the robot go nowhere, instead of to DJ Suite's real Sentry project
+os.environ.setdefault("DJSUITE_CRASH_DSN", "http://test@127.0.0.1:9/1")
+
+
+class Build:
+    """One of the DJ Suites that can be on a computer next to each other: DJ Suite Dev, DJ Suite Beta
+    (without FX), or the plain DJ Suite of 0.5.4 and before."""
+
+    def __init__(self, name: str):
+        self.name = name  # its window's title too
+        self.folder = LOCAL / "Programs" / name
+        self.data = ROAMING / name
+        self.has_fx = name != "DJ Suite Beta"
+
+    @classmethod
+    def of(cls, setup: Path) -> "Build":
+        """The one this setup installs, by its file name."""
+        m = re.match(r"DJ-Suite-(Dev|Beta)-Setup", setup.name)
+        return cls(f"DJ Suite {m[1]}") if m else PLAIN
+
+
+PLAIN = Build("DJ Suite")
+BUILDS = (PLAIN, Build("DJ Suite Dev"), Build("DJ Suite Beta"))
 
 
 class Failed(Exception):
@@ -66,12 +88,13 @@ def mirror(source: Path, to: Path) -> None:
         raise RuntimeError(f"robocopy {source} -> {to}: {code}")
 
 
-def install(setup: Path) -> None:
+def install(setup: Path, close: bool = True) -> None:
     code = subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], timeout=300).returncode
     if code:
         raise Failed(f"{setup.name} stopped with code {code}")
     time.sleep(2)
-    kill("DJ Suite.exe")  # the setup may open it; the robot opens it itself
+    if close:
+        kill("DJ Suite.exe")  # the setup may open it; the robot opens it itself
 
 
 class Serato:
@@ -243,11 +266,17 @@ class Window:
 class DJ:
     """The DJ, with DJ Suite, Serato and an LPD8 in front of them."""
 
-    def __init__(self, report):
-        self.report = report
-        self.app = Window("^DJ Suite$", "WindowsForms.*")
+    def __init__(self, report, build: Build):
+        self.report, self.tested = report, build
+        self.use(build)
         self.serato = Serato()
         self.lpd8 = LPD8()
+
+    def use(self, build: Build) -> None:
+        """Which DJ Suite the DJ opens from now on."""
+        self.build = build
+        self.app = Window(f"^{build.name}$", "WindowsForms.*")
+        self.question = Window(f"^{build.name}$", Window.POPUP)  # its message boxes
 
     # ---- before and after each scenario
     def fresh_computer(self) -> None:
@@ -257,11 +286,13 @@ class DJ:
         kill("DJ Suite.exe")
         kill("Serato DJ Pro.exe")
         kill("msedge.exe")
-        for d in (CONTROL, LIBRARY, default_legacy_dir(), ROAMING / "DJ Suite", ROAMING / "QueSet"):
+        others = [b.folder for b in BUILDS if b.name != self.tested.name]
+        for d in (CONTROL, LIBRARY, default_legacy_dir(), *(b.data for b in BUILDS), ROAMING / "QueSet", *others):
             shutil.rmtree(d, ignore_errors=True)
         for f in self.downloads().glob("*segue-set*"):
             f.unlink()
-        mirror(CLEAN, INSTALLED)
+        self.use(self.tested)
+        mirror(CLEAN, self.build.folder)
 
     @staticmethod
     def downloads() -> Path:
@@ -272,7 +303,7 @@ class DJ:
 
     # ---- opening and closing
     def open(self, seconds: float = 60) -> None:
-        subprocess.Popen([str(INSTALLED / "DJ Suite.exe")])
+        subprocess.Popen([str(self.build.folder / "DJ Suite.exe")])
         if not wait_for(self.app.exists, seconds):
             raise Failed(f"DJ Suite's window didn't open within {seconds:g} s")
         self.app.front()

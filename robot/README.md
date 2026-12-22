@@ -10,11 +10,14 @@ unzip it and open `index.html`.
 
 | File | What it is |
 |---|---|
-| `scenarios.py` | what the DJ does and should see: first night, a gig, planning a set, pads, cues, things going wrong, updating from the last release and from 0.4.1, going back to the last release |
+| `scenarios.py` | what the DJ does and should see: first night, a gig, planning a set, pads, cues, FX and other things going wrong, updating from the last release and from 0.4.1, going back to the last release |
 | `dj.py` | the DJ's hands and eyes: windows, clicks, a virtual LPD8, touching Serato |
 | `fake_serato.py` | a stand-in Serato: same window name, keys, database, Link beat and MIDI port |
 | `run.py` | runs the scenarios, each on a fresh DJ Suite, and writes the report |
 | `prepare.ps1` | gets a GitHub Windows machine ready (loopMIDI's driver, a full-size screen, Edge) |
+
+The setup's file name says which DJ Suite it is: DJ Suite Dev, DJ Suite Beta (no FX, so its FX scenarios are left out)
+or the plain one of 0.5.4 and before. Dev and Beta are installed next to a plain one, and it has to keep working.
 
 It only runs on GitHub's machines. It clears Serato's library and DJ Suite's data between scenarios, so `run.py`
 refuses to start anywhere else. Don't take that check out.
