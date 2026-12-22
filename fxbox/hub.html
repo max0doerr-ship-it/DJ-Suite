@@ -730,7 +730,7 @@ function renderConn(s) {          // LPD8 / Serato / Link at a glance: green goo
        live ? `Sending to Serato through the "${s.serato_port}" MIDI port` :
        s.want_running ? "No MIDI cable to Serato right now: see the message at the top" : "Stopped: press Start or hit a pad");
   const manual = s.settings.tempo === "manual", linked = s.settings.link && s.link_peers > 0;
-  if (!manual && linked) pill("cLink", "ok", "linked", "Locked to Serato's beat through Link");
+  if (!manual && linked) pill("cLink", "ok", "linked", "Following Serato through Link. Beats still off? Press LINK on the deck that's playing.");
   else if (manual) pill("cLink", "mid", "off · your BPM", "Not linked: using your tapped / typed BPM. Press AUTO and click Link in Serato to lock to Serato.");
   else pill("cLink", "bad", "not linked", !s.link_available ? `Link can't start on this computer (${window.parent !== window ? "reinstall DJ Suite" : "run install.bat"}). Tap or type the BPM meanwhile.`
                                                           : "Click Link at the top left of Serato (Setup > DJ Preferences: Sync on). Or tap / type the BPM.");

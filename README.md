@@ -46,9 +46,9 @@ DJ Suite is its own project, and this repo (`DJ-Suite`) is the one home for all 
 
 | Folder | What | Version | Runs on its own with |
 |---|---|---|---|
-| (top) | the suite: `djsuite.py`, `shell.html`, its updater `suite_update.py`; `DJ Suite.exe` (built from `djsuite_exe.py` by `installer/dj-suite.spec`) | 0.5.2 | `python djsuite.py` |
+| (top) | the suite: `djsuite.py`, `shell.html`, its updater `suite_update.py`; `DJ Suite.exe` (built from `djsuite_exe.py` by `installer/dj-suite.spec`) | 0.5.3 | `python djsuite.py` |
 | `segue/` | Segue (live mix suggestions, set builder) | 1.7.1 | `python -m ai_dj` in `segue` |
-| `fxbox/` | fxbox (Serato FX and stems from the LPD8) | 4.34 | `fxbox hub.bat` in `fxbox` |
+| `fxbox/` | fxbox (Serato FX and stems from the LPD8) | 4.35 | `fxbox hub.bat` in `fxbox` |
 | `queset/` | QueSet (phrase hotcues) | bug check 3 | `queset\run_queset.bat`, or `queset\dist\QueSet\QueSet.exe` once built |
 
 DJ Suite.exe runs these folders' code as it is: it acts as Python for the tools (`DJ Suite.exe -m ai_dj`,
