@@ -985,6 +985,24 @@ def test_dj_suite_exe_runs_a_script_like_python(tmp_path, monkeypatch):
     assert out.read_text() == "7 __main__"  # its own folder is importable, and it runs as __main__
 
 
+@pytest.mark.parametrize("name", ["fxbox", "segue"])
+def test_a_part_that_cant_start_leaves_its_error_in_the_log_the_window_names(tmp_path, monkeypatch, name):
+    """The window says "Details: ...": the error has to be in that file."""
+    monkeypatch.setattr(djsuite, "FROZEN", True)
+    monkeypatch.setattr(djsuite, "APP_DIR", tmp_path / "appdata" / "DJ Suite")
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    (tmp_path / "ai_dj").mkdir()
+    # Like Segue, which moves its output to a log of its own first
+    broken = "import sys\nsys.stdout = sys.stderr = open('own.log', 'w')\n" if name == "segue" else ""
+    for f in ("hub.py", "ai_dj/__main__.py"):
+        (tmp_path / f).write_text(broken + "raise RuntimeError('no such luck')\n")
+    exe = [sys.executable, str(Path(djsuite.__file__).parent / "djsuite_exe.py")]  # stands in for DJ Suite.exe
+    p = djsuite.spawn([*exe, *(["hub.py"] if name == "fxbox" else ["-m", "ai_dj"])], tmp_path)
+    assert p.wait(30) == 1
+    log = Path(djsuite.where_errors(name).removeprefix("Details: "))
+    assert "no such luck" in log.read_text(encoding="utf-8")
+
+
 def test_every_library_the_tools_import_is_packed_into_the_exe():
     """installer/exe_imports.py lists what fxbox, Segue and QueSet import; it must follow their code."""
     import subprocess
