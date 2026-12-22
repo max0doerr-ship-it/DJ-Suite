@@ -685,10 +685,18 @@ class Suite:
         if serato_open(running_programs()):
             return {"ok": False, "message": "Close Serato first: DJ Suite updates with fxbox closed, "
                                             "and Serato needs fxbox while it's open.", "update": u.status()}
+        up = [n for n in ("fxbox", "segue", "queset") if port_open(self.ports[n]) or self._alive(n)]
         held = self.close_tools(stop_if_held=True)
         if held:
             return {"ok": False, "message": held, "update": u.status()}
-        r = u.install(pythonw())
+        r = {}
+        try:
+            r = u.install(pythonw())
+        finally:
+            if not r.get("ok"):  # it isn't closing after all: bring back what it closed
+                self.closing = False
+                for name in up:
+                    self.start(name)
         if r.get("ok"):
             # Only the suite closes, so the setup can replace its files. No tool is running
             # (install refuses otherwise). The answer goes out first.
@@ -1089,8 +1097,9 @@ def make_handler(suite: Suite):
             tool = body.get("tool")
             if p == "/api/start" and tool in ("segue", "fxbox", "queset"):
                 # The page starts a stopped part by itself (auto), but never one the watcher is about
-                # to restart or gave up on: that would get round its limit of restarts in a row
-                if body.get("auto") and (tool in suite.crashed or tool in suite.gave_up):
+                # to restart or gave up on: that would get round its limit of restarts in a row. Nor
+                # while an update closes the parts: the setup stops if it finds one running
+                if body.get("auto") and (suite.closing or tool in suite.crashed or tool in suite.gave_up):
                     return self._send(200, suite.tool(tool))
                 return self._send(200, suite.start(tool))
             if p == "/api/queset/open":
