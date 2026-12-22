@@ -78,6 +78,12 @@ updates itself.
 Settings (picked folders, the autostart switch) and a log are in `%APPDATA%\DJ Suite`; each tool's errors
 inside DJ Suite.exe are in `%APPDATA%\DJ Suite\logs`.
 
+**Crash reports.** With an address in `SENTRY_DSN` (`crash_reports.py`), DJ Suite asks once if it may send a report when
+something crashes; the logo's menu changes the answer. A report has the kind of error, the places in DJ Suite's own
+code, the versions of DJ Suite and Windows, whether Serato was open, and a random number for the tester. Never a track's
+name, a folder, an error's free text or a log. Reports wait in `%APPDATA%\DJ Suite\crash-reports` and go out in the
+background while Serato is closed, the same crash once a day. While the address is empty, all of this is off.
+
 **Tests** (all run on every pull request, Windows and Linux):
 
 - suite: `python -m pytest tests` (SUITE tests, the updater included)

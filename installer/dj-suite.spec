@@ -12,7 +12,7 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 HERE = os.path.dirname(os.path.abspath(SPEC))
 ROOT = os.path.dirname(HERE)
 
-datas, binaries, hidden = [], [], ["exe_imports", "djsuite", "suite_update"]
+datas, binaries, hidden = [], [], ["exe_imports", "djsuite", "suite_update", "crash_reports"]
 # Libraries that load parts of themselves by name or carry DLLs and data files
 for pkg in ("av", "tkinterdnd2", "sounddevice", "_sounddevice_data", "aalink", "webview", "mutagen"):
     try:
