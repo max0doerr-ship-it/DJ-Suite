@@ -38,6 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+import crash_reports
 import edition
 import suite_update
 
@@ -518,6 +519,7 @@ class Suite:
         self.crashed: set[str] = set()  # tools that crashed after running, for the watcher to restart
         self.qwin: subprocess.Popen | None = None  # QueSet's own window, opened by DJ Suite.exe
         self.updater: suite_update.Updater | None = None
+        self.reporter: crash_reports.Reporter | None = None  # set by main(): crash reports, if the tester agrees
         self.pings = 0  # how often the window asked for the status
         self.quit = threading.Event()  # set when the suite should close (to install an update)
         self.kinds: dict[str, str] = {}  # how a tool was started ("setup": QueSet's first-run launcher)
@@ -637,6 +639,8 @@ class Suite:
                 # the reason (inside DJ Suite none of them has a Quit of its own any more)
                 self.crashed.add(name)
                 log(f"{name} stopped (code {p.returncode})")
+                if self.reporter:
+                    self.reporter.part_stopped(name, p.returncode)
             return True
         if self.kinds.pop(name, None) == "setup" and p.returncode == 0:
             # QueSet's launcher is done setting up and has started QueSet: its page opens soon
@@ -646,6 +650,8 @@ class Suite:
         self.note[name] = f"{PARTS[name]} closed right after starting. {where_errors(name)}"
         if not self.closing:
             self.crashed.add(name)  # tried again by the watcher, a few times at most
+            if self.reporter:
+                self.reporter.part_stopped(name, p.returncode)
         log(f"{name} exited right after starting (code {p.returncode})")
         return True
 
@@ -668,6 +674,7 @@ class Suite:
             "serato": serato_open(names),
             "autostart": self.settings.get("autostart", True),
             "update": self._update_status(names),
+            "crash_reports": self.reporter.status() if self.reporter else {"available": False, "on": False, "ask": False},
         }
 
     def _update_status(self, names: set[str]) -> dict:
@@ -836,6 +843,8 @@ class Suite:
                 return self.tool(name)  # already on its way
             try:
                 self._found.pop(name, None)  # look again: it may have been moved or installed
+                if self.reporter:
+                    self.reporter.part_starts(name)
                 folder = self.folder(name)
                 if name == "queset":
                     how = queset_page_cmd()
@@ -1080,6 +1089,8 @@ def make_handler(suite: Suite):
                 self.close_connection = True  # the window went away mid-answer
             except Exception as exc:
                 log(f"{self.command} {self.path}: {type(exc).__name__}: {exc}")
+                if suite.reporter:
+                    suite.reporter.suite_error(exc)
                 self.close_connection = True
                 try:
                     self._send(500, {"ok": False, "error": "internal",
@@ -1150,6 +1161,8 @@ def make_handler(suite: Suite):
                 return self._send(200, suite.pick(tool))
             if p == "/api/autostart":
                 return self._send(200, suite.set_autostart(bool(body.get("on"))))
+            if p == "/api/crash-reports" and suite.reporter and isinstance(body.get("on"), bool):
+                return self._send(200, suite.reporter.choose(body["on"]))
             if p in ("/api/update/check", "/api/update/download", "/api/update/install"):
                 return self._send(200, suite.update_action(p.rsplit("/", 1)[1]))
             return self._send(404, {"error": "not found"})
@@ -1455,6 +1468,9 @@ def main(argv: list[str] | None = None) -> int:
         if r.get("ok"):
             return 0
         log(f"update waits: {r.get('message')}")
+    rep = suite.reporter = crash_reports.Reporter(
+        HERE, VERSION, BUILD, APP_DIR, suite.settings, lambda d: save_settings(d, suite.settings_file),
+        lambda: serato_open(suite.programs()), log=log)
     try:
         srv = _Server(("127.0.0.1", a.port), make_handler(suite))
     except OSError as exc:
@@ -1471,6 +1487,9 @@ def main(argv: list[str] | None = None) -> int:
     if not a.no_autostart:
         threading.Thread(target=suite.autostart, daemon=True).start()
     checking = threading.Event()
+    report_errors(rep)
+    reports = threading.Thread(target=rep.run_forever, args=(checking,), daemon=True, name="crash-reports")
+    reports.start()
     threading.Thread(target=upd.run_forever, args=(checking,), daemon=True, name="update-check").start()
     threading.Thread(target=suite.watch, args=(checking,), daemon=True, name="watch-tools").start()
 
@@ -1486,6 +1505,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         # The window couldn't open (WebView2 broken, say): fall back to Edge's app mode
         log(f"DJ Suite's window failed ({type(exc).__name__}: {exc}): using Edge's app mode")
+        rep.suite_error(exc)
         try:
             browser_window_loop(suite, url, a)
         except KeyboardInterrupt:
@@ -1499,7 +1519,18 @@ def main(argv: list[str] | None = None) -> int:
             suite.over = True
         suite.close_tools()
     srv.shutdown()
+    reports.join(3)  # a crash noted just now is written down first (sending waits for the next time)
     return 0
+
+
+def report_errors(rep: crash_reports.Reporter) -> None:
+    """An error nothing caught, on any thread: into DJ Suite's log, and noted for a crash report."""
+    def note(kind, exc, *_):
+        if exc is not None and not issubclass(kind, (KeyboardInterrupt, SystemExit)):
+            log(f"uncaught {kind.__name__}: {exc}")
+            rep.suite_error(exc)
+
+    threading.excepthook = lambda a: note(a.exc_type, a.exc_value)
 
 
 def browser_window_loop(suite: Suite, url: str, a: argparse.Namespace) -> None:

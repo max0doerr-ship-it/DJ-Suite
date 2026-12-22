@@ -23,7 +23,7 @@ if BETA:
     subprocess.run([sys.executable, os.path.join(HERE, "exe_deps.py"), "--beta",
                     os.path.join(imports_dir, "exe_imports.py")], check=True)
 
-datas, binaries, hidden = [], [], ["exe_imports", "djsuite", "suite_update", "edition"]
+datas, binaries, hidden = [], [], ["exe_imports", "djsuite", "suite_update", "edition", "crash_reports"]
 # Libraries that load parts of themselves by name or carry DLLs and data files
 for pkg in ("av", "tkinterdnd2", "sounddevice", "_sounddevice_data", "aalink", "webview", "mutagen"):
     if BETA and pkg in FX_ONLY:

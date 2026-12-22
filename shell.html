@@ -86,6 +86,16 @@
   .updbar .bar { width: 120px; height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; flex: none; }
   .updbar .bar i { display: block; height: 100%; width: 0; background: var(--live); transition: width .3s; }
 
+  /* ---- the logo's menu */
+  .menu { position: fixed; top: 50px; left: 12px; z-index: 10; width: 300px; padding: 14px 16px; border-radius: 12px; font-size: 12px;
+    color: var(--text-2); background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 20px 50px -10px rgba(0, 0, 0, .8); }
+  .menu[hidden] { display: none; }
+  .menu label { display: flex; align-items: center; gap: 9px; margin: 10px 0 6px; color: var(--text); font-weight: 650; cursor: pointer; }
+  .menu input { width: 15px; height: 15px; margin: 0; accent-color: var(--live); }
+  button.brand { background: none; border: 0; padding: 4px 6px; margin: 0 -6px; border-radius: 9px; }
+  button.brand:not(:disabled) { cursor: pointer; }
+  button.brand:not(:disabled):hover { background: rgba(255, 255, 255, .05); }
+
   /* ---- the tools */
   .stage { position: relative; flex: 1; min-height: 0; }
   .view { position: absolute; inset: 0; display: none; }
@@ -176,7 +186,7 @@
   <symbol id="i-plug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></g></symbol>
 </svg>
 <div class="top">
-  <div class="brand" id="brand" title="DJ Suite"><img class="mark" src="/logo.png" alt=""><span class="name">DJ Suite</span><span class="edition" id="edition"></span></div>
+  <button class="brand" id="brand" title="DJ Suite" aria-haspopup="true" aria-expanded="false" disabled><img class="mark" src="/logo.png" alt=""><span class="name">DJ Suite</span><span class="edition" id="edition"></span></button>
   <div class="tabs" id="tabs" role="tablist" aria-label="Tools">
     <span class="ink" id="ink"></span>
     <button class="tab" role="tab" data-tab="live" title="What mixes well next (Ctrl+1)"><svg class="ico"><use href="#i-live"/></svg><span class="dot" data-dot="segue"></span>Live</button>
@@ -194,6 +204,16 @@
   <a id="upd-page" href="#" target="_blank" rel="noopener" hidden>What's new</a>
   <button class="btn main" id="upd-go" hidden></button>
   <button class="btn" id="upd-later" title="Hide until the next version">Later</button>
+</div>
+<div class="updbar" id="rep" role="status" hidden><svg class="ico"><use href="#i-warn"/></svg>
+  <span class="grow"><b>Send a report when DJ Suite crashes?</b> It helps us fix it. No track names, no files, nothing from Serato.</span>
+  <button class="btn main" id="rep-yes">Send reports</button>
+  <button class="btn" id="rep-no">No thanks</button>
+</div>
+<div class="menu" id="menu" hidden>
+  <div id="menu-version"></div>
+  <label><input type="checkbox" id="rep-on">Send crash reports</label>
+  <div>What broke and where in DJ Suite's code, your DJ Suite and Windows versions, if Serato was open, and a random number instead of your name. Sent only while Serato is closed.</div>
 </div>
 
 <div class="stage">
@@ -473,6 +493,35 @@ $("#upd-later").onclick = () => {
   setFlag($("#upd"), "hidden", true);
 };
 
+// ---- crash reports: only after a yes, which the logo's menu can take back
+let repAnswered = false;
+function paintReports(s) {
+  const r = s.crash_reports || {};
+  if (!r.ask) repAnswered = false;
+  // one strip at a time, and never a question during a set
+  setFlag($("#rep"), "hidden", !r.ask || repAnswered || s.serato || !$("#upd").hidden);
+  setFlag($("#brand"), "disabled", !r.available);
+  setText($("#menu-version"), APP + " " + (s.version || ""));
+  if (document.activeElement !== $("#rep-on")) setFlag($("#rep-on"), "checked", !!r.on);
+}
+async function chooseReports(on) {
+  const r = await post("/api/crash-reports", { on });
+  if (st && "on" in r) { st.crash_reports = r; repAnswered = true; }
+  $("#rep-on").checked = "on" in r ? r.on : !on;
+  if (st) paintReports(st);
+}
+$("#rep-yes").onclick = () => chooseReports(true);
+$("#rep-no").onclick = () => chooseReports(false);
+$("#rep-on").onchange = e => chooseReports(e.target.checked);
+function menu(open) {
+  setFlag($("#menu"), "hidden", !open);
+  $("#brand").setAttribute("aria-expanded", open);
+}
+$("#brand").onclick = () => menu($("#menu").hidden);
+document.addEventListener("click", e => { if (!e.target.closest("#menu, #brand")) menu(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
+window.addEventListener("blur", () => menu(false));  // a click inside a tab's own page
+
 let pollTimer, misses = 0, inFlight = false;
 async function poll() {
   clearTimeout(pollTimer);
@@ -490,6 +539,7 @@ async function poll() {
     firstVersion = firstVersion || s.version || "";
     paint(s);
     paintUpdate(s);
+    paintReports(s);
     updating = updating && s.update && s.update.state === "installing";
     misses = 0;
     setFlag($("#offline"), "hidden", true);
