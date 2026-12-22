@@ -1,32 +1,39 @@
 name: Loopback probe
+# Test branch only: the loopback test tool against Windows 11's real MIDI service and a stand-in Serato
 on:
   push:
     branches: [claude/project-thread-5bqaqh]
 jobs:
-  probe:
-    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+  try:
+    runs-on: windows-11-arm
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - shell: pwsh
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", architecture: x64 }
+      - run: python -m pip install -q numpy scipy sounddevice mido python-rtmidi aalink
+      - name: 1. Windows as it comes
+        shell: pwsh
+        run: |
+          python -X utf8 loopback-test\loopback_test.py --check --quiet; "exit $LASTEXITCODE"; $global:LASTEXITCODE=0
+      - name: 2. After Microsoft's tools
+        shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          $ErrorActionPreference='Continue'
-          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' | Select ProductName,DisplayVersion,CurrentBuild,UBR | fl
-          Get-Service midisrv -ErrorAction SilentlyContinue | fl *
-          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Drivers32' | fl midi*
-          Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows MIDI Services' -Recurse -ErrorAction SilentlyContinue | Out-String
-          Get-ChildItem C:\Windows\System32\Midi2*,C:\Windows\System32\wdmaud2* -ErrorAction SilentlyContinue | % { "$($_.Name) $($_.VersionInfo.FileVersion)" }
-          Start-Service midisrv -ErrorAction SilentlyContinue; Get-Service midisrv
-          $src = @"
-          using System; using System.Runtime.InteropServices;
-          public class W { [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct C { public ushort a,b; public uint v; [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string n; public ushort t,x,y,z; public uint s; }
-          [DllImport("winmm.dll")] public static extern int midiOutGetNumDevs(); [DllImport("winmm.dll")] public static extern int midiInGetNumDevs();
-          [DllImport("winmm.dll",CharSet=CharSet.Unicode)] public static extern int midiOutGetDevCapsW(IntPtr i,ref C c,int z); }
-          "@
-          Add-Type $src
-          "in: $([W]::midiInGetNumDevs()) out: $([W]::midiOutGetNumDevs())"
-          for($i=0;$i -lt [W]::midiOutGetNumDevs();$i++){$c=New-Object W+C;[void][W]::midiOutGetDevCapsW([IntPtr]$i,[ref]$c,52+0*4);"OUT $i '$($c.n)'"}
-          winget --version; winget search midi --source winget 2>&1 | Select-String -Pattern Microsoft
-          gh api "repos/microsoft/MIDI/releases?per_page=8" --jq '.[]|.tag_name+" pre="+(.prerelease|tostring)+" "+.published_at+" :: "+([.assets[]|.name]|join(" ; "))'
+          gh release download inbox-preview-17 -R microsoft/MIDI -p "*Tools*arm64.exe" -D t
+          $f=(gi t\*.exe).FullName; "$((gi $f).Length/1MB) MB"; Get-AuthenticodeSignature $f | fl Status,SignerCertificate
+          $p=Start-Process $f -ArgumentList '/install','/quiet','/norestart','/log',"$PWD\t\log.txt" -Wait -PassThru; "installer exit $($p.ExitCode)"
+          $env:Path=[Environment]::GetEnvironmentVariable('Path','Machine')+';'+$env:Path
+          Get-ChildItem "$env:ProgramFiles\Windows MIDI Services" -Recurse -Filter *.exe | % FullName
+          python -X utf8 loopback-test\loopback_test.py --check --quiet; "exit $LASTEXITCODE"
+          midi loopback create --help
+          midi loopback create --name-a "DJ Suite Loopback (A)" --name-b "DJ Suite Loopback (B)"; "exit $LASTEXITCODE"
+          midi loopback list
+          python -X utf8 loopback-test\loopback_test.py --check --quiet; "exit $LASTEXITCODE"; $global:LASTEXITCODE=0
+      - name: 3. fxbox and a stand-in Serato
+        shell: pwsh
+        run: |
+          $p=Start-Process python -ArgumentList '-X','utf8','loopback-test\loopback_test.py','--quiet','--fxbox',"$PWD\fxbox" -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt -WindowStyle Hidden
+          python -X utf8 loopback-test\ci_fake_serato.py 8775; $c=$LASTEXITCODE
+          Start-Sleep 4; gc o.txt,e.txt; gc loopback-test\work\messages.txt -TotalCount 30 -ErrorAction SilentlyContinue; gc loopback-test\work\report.txt; gc loopback-test\work\fxbox\fxbox.log -Tail 20 -ErrorAction SilentlyContinue
+          git status --short; exit $c
