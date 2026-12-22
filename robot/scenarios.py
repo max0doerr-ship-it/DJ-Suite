@@ -223,6 +223,7 @@ def pads(dj: DJ, _):
         lpd8.down(5, lpd8.STEMS)
         if not wait_for(lambda: not s.stem(1, "vocals"), 5):
             raise Failed("Serato still plays the vocals")
+        dj.app.sees("Tap a pad to take a stem out", seconds=5)  # the pad brings up the Stems screen
         dj.app.click("Effects", "Button")  # the screen that says it in words
         dj.app.sees("Vocals OUT", seconds=5)
     with dj.step("Load a new song on deck 1: its vocals stay out"):
