@@ -1,0 +1,32 @@
+name: Loopback probe
+on:
+  push:
+    branches: [claude/project-thread-5bqaqh]
+jobs:
+  probe:
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          $ErrorActionPreference='Continue'
+          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' | Select ProductName,DisplayVersion,CurrentBuild,UBR | fl
+          Get-Service midisrv -ErrorAction SilentlyContinue | fl *
+          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Drivers32' | fl midi*
+          Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows MIDI Services' -Recurse -ErrorAction SilentlyContinue | Out-String
+          Get-ChildItem C:\Windows\System32\Midi2*,C:\Windows\System32\wdmaud2* -ErrorAction SilentlyContinue | % { "$($_.Name) $($_.VersionInfo.FileVersion)" }
+          Start-Service midisrv -ErrorAction SilentlyContinue; Get-Service midisrv
+          $src = @"
+          using System; using System.Runtime.InteropServices;
+          public class W { [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct C { public ushort a,b; public uint v; [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string n; public ushort t,x,y,z; public uint s; }
+          [DllImport("winmm.dll")] public static extern int midiOutGetNumDevs(); [DllImport("winmm.dll")] public static extern int midiInGetNumDevs();
+          [DllImport("winmm.dll",CharSet=CharSet.Unicode)] public static extern int midiOutGetDevCapsW(IntPtr i,ref C c,int z); }
+          "@
+          Add-Type $src
+          "in: $([W]::midiInGetNumDevs()) out: $([W]::midiOutGetNumDevs())"
+          for($i=0;$i -lt [W]::midiOutGetNumDevs();$i++){$c=New-Object W+C;[void][W]::midiOutGetDevCapsW([IntPtr]$i,[ref]$c,52+0*4);"OUT $i '$($c.n)'"}
+          winget --version; winget search midi --source winget 2>&1 | Select-String -Pattern Microsoft
+          gh api "repos/microsoft/MIDI/releases?per_page=8" --jq '.[]|.tag_name+" pre="+(.prerelease|tostring)+" "+.published_at+" :: "+([.assets[]|.name]|join(" ; "))'
