@@ -1,9 +1,9 @@
 name: Release Dev
 
-# Publishes DJ Suite Dev, Max's own build with everything in it, whenever main has a version (VERSION
+# Publishes Setwing Dev, Max's own build with everything in it, whenever main has a version (VERSION
 # in djsuite.py) that hasn't been released yet: as a GitHub pre-release tagged dev-v<version>, which only
-# DJ Suite Dev's Update button looks for. Testers get nothing from this: release-beta.yml does that.
-# The tools inside it never update themselves from their old repos; DJ Suite updates them together.
+# Setwing Dev's Update button looks for. Testers get nothing from this: release-beta.yml does that.
+# The tools inside it never update themselves from their old repos; Setwing updates them together.
 on:
   push:
     branches: [main]
@@ -34,7 +34,7 @@ jobs:
           if gh release view "dev-v$v" >/dev/null 2>&1 || gh release view "v$v" >/dev/null 2>&1; then
             echo "new=false" >> "$GITHUB_OUTPUT"; echo "$v is already released"
           else
-            echo "new=true" >> "$GITHUB_OUTPUT"; echo "Releasing DJ Suite Dev $v"
+            echo "new=true" >> "$GITHUB_OUTPUT"; echo "Releasing Setwing Dev $v"
           fi
       - name: Test every part
         if: steps.version.outputs.new == 'true'
@@ -45,22 +45,22 @@ jobs:
           (cd segue && python -m unittest discover -s tests -t .)
           (cd fxbox && python tests.py)
           (cd queset && python -m pytest -q tests)
-      - name: Build DJ Suite.exe and put DJ Suite together
+      - name: Build Setwing.exe and put Setwing together
         if: steps.version.outputs.new == 'true'
         shell: pwsh
         run: |
           installer\build.ps1 -Edition Dev -Out out
-          installer\test-exe.ps1 -App "out\DJ Suite"
-          Compress-Archive -Path "out/DJ Suite" -DestinationPath DJ-Suite-Dev-windows.zip
-      - name: Build the one-click setup (DJ-Suite-Dev-Setup.exe, the same DJ Suite folder)
+          installer\test-exe.ps1 -App "out\Setwing"
+          Compress-Archive -Path "out/Setwing" -DestinationPath Setwing-Dev-windows.zip
+      - name: Build the one-click setup (Setwing-Dev-Setup.exe, the same Setwing folder)
         if: steps.version.outputs.new == 'true'
         shell: pwsh
         run: |
           $iscc = installer\get-iscc.ps1
           $v = "${{ steps.version.outputs.version }}"
-          & $iscc /DEdition=Dev "/DAppVersion=$v" "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
+          & $iscc /DEdition=Dev "/DAppVersion=$v" "/DStage=$PWD\out\Setwing" installer\dj-suite.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          installer\test-installer.ps1 -Setup dist\DJ-Suite-Dev-Setup.exe
+          installer\test-installer.ps1 -Setup dist\Setwing-Dev-Setup.exe
       - name: Publish the pre-release
         if: steps.version.outputs.new == 'true'
         shell: bash
@@ -68,6 +68,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${{ steps.version.outputs.version }}"
-          gh release create "dev-v$v" dist/DJ-Suite-Dev-Setup.exe DJ-Suite-Dev-windows.zip --target "$GITHUB_SHA" \
-            --prerelease --latest=false --title "DJ Suite Dev $v (development build)" \
-            --notes "The development build of DJ Suite, not meant for testers: it can break at any time. Looking for DJ Suite? Get the latest DJ Suite Beta instead: https://github.com/$GITHUB_REPOSITORY/releases/latest"
+          cp dist/Setwing-Dev-Setup.exe dist/DJ-Suite-Dev-Setup.exe  # the name DJ Suite Dev 0.6.0 looks for to update itself
+          gh release create "dev-v$v" dist/Setwing-Dev-Setup.exe dist/DJ-Suite-Dev-Setup.exe Setwing-Dev-windows.zip --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Setwing Dev $v (development build)" \
+            --notes "The development build of Setwing, not meant for testers: it can break at any time. Looking for Setwing? Get the latest Setwing Beta instead: https://github.com/$GITHUB_REPOSITORY/releases/latest"

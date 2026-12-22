@@ -1,15 +1,15 @@
-"""DJ Suite's own updater: one download that updates the suite, Segue, fxbox and QueSet together.
+"""Setwing's own updater: one download that updates the suite, Segue, fxbox and QueSet together.
 
 Live safety comes first. Nothing here ever stops a tool:
 
 * Checking is one small question to GitHub, at start and every few hours.
 * Nothing is downloaded until Max presses Update in the suite's window.
 * The new version is installed only while fxbox, Segue and QueSet are all closed (and Serato
-  too). If any of them is running, the download waits, and installs the next time DJ Suite opens
-  with nothing running (after a restart, say). DJ Suite never closes a tool to make room.
+  too). If any of them is running, the download waits, and installs the next time Setwing opens
+  with nothing running (after a restart, say). Setwing never closes a tool to make room.
 
-Installing runs this build's setup (DJ-Suite-Dev-Setup.exe or DJ-Suite-Beta-Setup.exe) from the release silently over this copy (same folder), which
-then opens DJ Suite again. The download is checked against the size and SHA-256 that GitHub
+Installing runs this build's setup (Setwing-Dev-Setup.exe or Setwing-Beta-Setup.exe) from the release silently over this copy (same folder), which
+then opens Setwing again. The download is checked against the size and SHA-256 that GitHub
 publishes for it before it is ever run.
 
 Standard library only, like djsuite.py.
@@ -35,10 +35,12 @@ REPO = "setwingg/DJ-Suite"
 API = "https://api.github.com"
 # Each build only ever looks at its own setup, so a Dev build never reaches testers and a Beta never
 # replaces Dev. Dev's releases are GitHub pre-releases tagged dev-v0.6.0; Beta's are the normal ones,
-# v0.6.0. DJ Suite up to 0.5.4 looks for DJ-Suite-Setup.exe in the latest normal release: no release
+# v0.6.0. DJ Suite (the name before Setwing) up to 0.5.4 looks for DJ-Suite-Setup.exe in the latest normal
+# release: no release
 # has that name any more, so those copies stay as they are.
-SETUPS = {"dev": "DJ-Suite-Dev-Setup.exe", "beta": "DJ-Suite-Beta-Setup.exe"}
+SETUPS = {"dev": "Setwing-Dev-Setup.exe", "beta": "Setwing-Beta-Setup.exe"}
 DEV_TAG = "dev-v"
+DOWNLOADS = ("Setwing-*Setup-*", "DJ-Suite-*Setup-*")  # in the updates folder; the second from before the new name
 CHECK_EVERY = 6 * 3600  # seconds between two looks for a new version
 FIRST_CHECK = 20.0  # seconds after the suite opens: never slow the start down
 MAX_SETUP = 1_500_000_000  # bytes; anything bigger isn't ours
@@ -175,6 +177,9 @@ class Updater:
     def _file(self, version: str | None = None) -> Path:
         return self.dir / f"{Path(self.setup).stem}-{version or self.latest}.exe"
 
+    def _downloads(self) -> list[Path]:
+        return [f for pattern in DOWNLOADS for f in self.dir.glob(pattern)]
+
     def _expected_sha(self) -> str:
         d = str(self._asset.get("digest") or "")
         return d.split(":", 1)[1].lower() if d.lower().startswith("sha256:") else ""
@@ -205,7 +210,7 @@ class Updater:
             if not url.startswith(self.downloads_from):
                 raise ValueError("the download isn't on github.com")
             self.dir.mkdir(parents=True, exist_ok=True)
-            for old in self.dir.glob("DJ-Suite-*Setup-*"):  # older downloads and broken halves
+            for old in self._downloads():  # older downloads and broken halves
                 try:
                     old.unlink()
                 except OSError:
@@ -264,7 +269,7 @@ class Updater:
             return None
 
     def clear(self) -> None:
-        for f in list(self.dir.glob("DJ-Suite-*Setup-*")) + [self.dir / "pending.json"]:
+        for f in self._downloads() + [self.dir / "pending.json"]:
             try:
                 f.unlink()
             except OSError:
@@ -283,10 +288,10 @@ class Updater:
                 return {"ok": False, "message": "There's no downloaded update to install."}
             reason = self.busy(thorough)
             if reason:
-                return {"ok": False, "message": f"{reason} DJ Suite never closes your tools: it updates once "
+                return {"ok": False, "message": f"{reason} Setwing never closes your tools: it updates once "
                                                 "they're closed, or the next time you open it with nothing running."}
             if not self.writable():
-                return {"ok": False, "message": f"DJ Suite can't write to its folder ({self.here}), so it "
+                return {"ok": False, "message": f"Setwing can't write to its folder ({self.here}), so it "
                                                 "can't update itself here. Run {self.setup} from the release page."}
             ver, exe = pend
             cmd = [str(exe), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCLOSEAPPLICATIONS",
@@ -302,7 +307,7 @@ class Updater:
                 return {"ok": False, "message": f"Couldn't start the update: {exc}"}
             self.state, self.message = "installing", ""
             self.log(f"update: installing {ver} into {self.here}")
-            return {"ok": True, "message": f"Installing DJ Suite {ver}. It opens again by itself in a minute."}
+            return {"ok": True, "message": f"Installing Setwing {ver}. It opens again by itself in a minute."}
 
     # ------------------------------------------------------------ in the background
 

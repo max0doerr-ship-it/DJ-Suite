@@ -4,7 +4,7 @@
 
 wizard-<w>.png: the tall picture on the Welcome and Finished pages. wizard-small-<w>.png: the
 logo at the top right of the other pages. Several sizes each, so Setup stays sharp at any
-Windows display scaling (Inno Setup picks the closest). Colors are DJ Suite's shared design:
+Windows display scaling (Inno Setup picks the closest). Colors are Setwing's shared design:
 background #0B0B0E, tab accents Live #2E8BFF, Sets #B45CFF, FX #FF6A2B, Cues #2FD67B.
 Needs Pillow; uses the Inter font when it is installed (falls back to DejaVu Sans).
 """
@@ -16,8 +16,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Per build: its logo, name, line under it
-BUILDS = {"dev": ("logo-dev.png", "DJ Suite Dev", "LIVE  \u00b7  SETS  \u00b7  FX  \u00b7  CUES"),
-          "beta": ("logo.png", "DJ Suite Beta", "LIVE  \u00b7  SETS  \u00b7  CUES")}
+BUILDS = {"dev": ("logo-dev.png", "Setwing Dev", "LIVE  \u00b7  SETS  \u00b7  FX  \u00b7  CUES"),
+          "beta": ("logo.png", "Setwing Beta", "LIVE  \u00b7  SETS  \u00b7  CUES")}
 
 BG = (11, 11, 14)
 TEXT = (244, 244, 246)

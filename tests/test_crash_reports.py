@@ -13,11 +13,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import crash_reports  # noqa: E402
 import djsuite  # noqa: E402
 
-HERE = Path(r"C:\Users\Dana Smith\AppData\Local\Programs\DJ Suite")
+HERE = Path(r"C:\Users\Dana Smith\AppData\Local\Programs\Setwing")
 PRIVATE = ("Dana", "Smith", "Users", "Music", "Daft", "One More Time", "OneDrive")
 
 
-def trace(last, file=r"C:\Users\Dana Smith\AppData\Local\Programs\DJ Suite\segue\ai_dj\app.py"):
+def trace(last, file=r"C:\Users\Dana Smith\AppData\Local\Programs\Setwing\segue\ai_dj\app.py"):
     return ("2026-12-22 21:00:00 loaded Daft Punk - One More Time.mp3\n"
             "Traceback (most recent call last):\n"
             f'  File "{file}", line 12, in load\n'

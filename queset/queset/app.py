@@ -240,7 +240,7 @@ def dark_title_bar(win) -> None:
         pass
 
 
-# shared with DJ Suite's Cues tab (web.py): one track list, one way of writing
+# shared with Setwing's Cues tab (web.py): one track list, one way of writing
 from .core import Track, is_soundcloud_path, write_error_text, walk_tracks as _walk_tracks  # noqa: E402,F401
 from . import core  # noqa: E402
 

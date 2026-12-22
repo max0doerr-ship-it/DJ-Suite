@@ -1,6 +1,6 @@
-"""Lists every module the tools' code imports, for DJ Suite.exe (installer/exe_imports.py).
+"""Lists every module the tools' code imports, for Setwing.exe (installer/exe_imports.py).
 
-DJ Suite.exe runs fxbox, Segue and QueSet from their plain .py files in DJ Suite's folder (see
+Setwing.exe runs fxbox, Segue and QueSet from their plain .py files in Setwing's folder (see
 djsuite_exe.py), so PyInstaller never sees their code. It only packs what installer/exe_imports.py
 imports: this script writes that file from the tools' own imports (the standard library and the
 libraries they use), leaving the tools' own modules out so the files on disk are what runs.
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = Path(__file__).resolve().parent / "exe_imports.py"
-# The tools' code that DJ Suite.exe runs, and where each tool's own modules live
+# The tools' code that Setwing.exe runs, and where each tool's own modules live
 TOOLS = {
     "segue": ROOT / "segue",
     "fxbox": ROOT / "fxbox",
@@ -27,7 +27,7 @@ TOOLS = {
 SKIP_DIRS = {"tests", "tools", "docs", "dist", "build", "__pycache__", "samples", "assets"}
 # Imported by name at run time, so not seen in the code: mido picks its MIDI backend by name
 EXTRA = ["mido.backends.rtmidi", "mido.backends.backend"]
-# Only for development or other platforms: never needed inside DJ Suite.exe on Windows
+# Only for development or other platforms: never needed inside Setwing.exe on Windows
 NEVER = {"pytest", "setuptools", "pip", "PyInstaller", "objc", "AppKit", "Foundation", "Quartz",
          "gi", "fcntl", "termios", "pwd", "grp", "resource", "posix", "_posixsubprocess", "synth",
          "System"}  # System: .NET namespaces (pythonnet), there once `clr` is loaded
@@ -76,7 +76,7 @@ def imports(without: tuple[str, ...] = ()) -> list[str]:
 
 def render(mods: list[str]) -> str:
     lines = ['"""Written by installer/exe_deps.py: every module fxbox, Segue and QueSet import, so',
-             'PyInstaller packs them into DJ Suite.exe. Don\'t edit: run `python installer/exe_deps.py`."""',
+             'PyInstaller packs them into Setwing.exe. Don\'t edit: run `python installer/exe_deps.py`."""',
              "# flake8: noqa", "# fmt: off", ""]
     for m in mods:
         top, _, rest = m.rpartition(".")

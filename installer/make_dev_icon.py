@@ -1,4 +1,4 @@
-"""Draws DJ Suite Dev's logo and icon from logo.png (run once, the files are committed):
+"""Draws Setwing Dev's logo and icon from logo.png (run once, the files are committed):
 
     python installer/make_dev_icon.py
 

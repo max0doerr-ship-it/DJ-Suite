@@ -52,9 +52,9 @@ quietly drifting.
 `dist\QueSet\QueSet.exe`, which runs on any Windows PC without Python. The included GitHub Actions workflow
 builds the same .exe in the cloud if the code is in a GitHub repository.
 
-## In DJ Suite (the Cues tab)
+## In Setwing (the Cues tab)
 
-`QueSet --web` (or `python main.py --web`) runs QueSet as a page at http://127.0.0.1:8767/, which DJ Suite shows
+`QueSet --web` (or `python main.py --web`) runs QueSet as a page at http://127.0.0.1:8767/, which Setwing shows
 in its Cues tab. Without `--no-browser` it opens in your browser, so it also works on its own. The page does what the
 window does day to day: add folders, files and SoundCloud playlists, analyze, check the tracks that need a look, move,
 rename, retype, add and delete cues on the waveform (same keys: drag, ←/→, Shift for beats, Del, Ctrl+Z, wheel to

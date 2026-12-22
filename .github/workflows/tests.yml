@@ -1,6 +1,6 @@
 name: Tests
 
-# Every part of DJ Suite, on Windows (what Max runs) and Linux.
+# Every part of Setwing, on Windows (what Max runs) and Linux.
 on:
   push:
     branches: [main]
@@ -81,7 +81,7 @@ jobs:
       - if: runner.os == 'Windows'
         run: python -m pytest -q -rs tests
 
-  # DJ Suite.exe and the one-click setup, for real on Windows: the exe runs every tool inside
+  # Setwing.exe and the one-click setup, for real on Windows: the exe runs every tool inside
   # itself (QueSet's analysis too), restarts a crashed one, opens its own window and closes the
   # tools with it; the setup installs, refuses to touch a running tool, updates in place keeping
   # the tools' settings, and uninstalls.
@@ -97,34 +97,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build DJ Suite.exe and stage the DJ Suite folder
+      - name: Build Setwing.exe and stage the Setwing folder
         shell: pwsh
         run: installer\build.ps1 -Edition ${{ matrix.edition }} -Out out
-      - name: DJ Suite.exe runs the tools inside itself
+      - name: Setwing.exe runs the tools inside itself
         shell: pwsh
-        run: installer\test-exe.ps1 -App "out\DJ Suite"
+        run: installer\test-exe.ps1 -App "out\Setwing"
       - name: Build the setup
         shell: pwsh
         run: |
           $iscc = installer\get-iscc.ps1
           $v = [regex]::Match((Get-Content djsuite.py -Raw), '(?m)^VERSION = "([^"]+)"').Groups[1].Value
-          & $iscc /DEdition=${{ matrix.edition }} "/DAppVersion=$v" "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
+          & $iscc /DEdition=${{ matrix.edition }} "/DAppVersion=$v" "/DStage=$PWD\out\Setwing" installer\dj-suite.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Install, run, refuse while a tool runs, update in place, uninstall
         shell: pwsh
-        run: installer\test-installer.ps1 -Setup dist\DJ-Suite-${{ matrix.edition }}-Setup.exe
+        run: installer\test-installer.ps1 -Setup dist\Setwing-${{ matrix.edition }}-Setup.exe
       # to try a pull request on a real PC before it's released: on its Tests run, under Artifacts
       - uses: actions/upload-artifact@v4
         with:
-          name: DJ-Suite-${{ matrix.edition }}-Setup-test
-          path: dist/DJ-Suite-${{ matrix.edition }}-Setup.exe
+          name: Setwing-${{ matrix.edition }}-Setup-test
+          path: dist/Setwing-${{ matrix.edition }}-Setup.exe
           retention-days: 14
       - name: Pictures of the setup's pages
         if: success() || failure()
         shell: pwsh
         env:
           SETUP_SHOTS_TO_LOG: "1"
-        run: installer\screenshot-setup.ps1 -Setup dist\DJ-Suite-${{ matrix.edition }}-Setup.exe -Out setup-screenshots
+        run: installer\screenshot-setup.ps1 -Setup dist\Setwing-${{ matrix.edition }}-Setup.exe -Out setup-screenshots
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:

@@ -511,7 +511,7 @@ def make_handler(state: State):
             if body is None:
                 return
             if path == "/api/quit":  # a newer start of Segue is taking over, or Serato closed
-                # Inside DJ Suite, Segue is a part of the app: it stays open after Serato closes
+                # Inside Setwing, Segue is a part of the app: it stays open after Serato closes
                 if body.get("from_serato") and (updater.in_dj_suite() or close_with_serato(state)):
                     return self._send(b'{"held": true}', "application/json")
                 self._send(b"{}", "application/json")
@@ -525,7 +525,7 @@ def make_handler(state: State):
             if path == "/api/whats-new/seen":
                 changelog.mark_seen(__version__)
                 return self._send(b"{}", "application/json")
-            if path.startswith("/api/serato/"):  # the panel's Find / Load, for Segue inside the DJ Suite
+            if path.startswith("/api/serato/"):  # the panel's Find / Load, for Segue inside Setwing
                 return self._send(json.dumps({"result": serato_post(path, body)}).encode(), "application/json")
             if path.startswith("/api/controller/"):
                 return self._send(json.dumps(controller_post(state.controller, path, body)).encode(), "application/json")

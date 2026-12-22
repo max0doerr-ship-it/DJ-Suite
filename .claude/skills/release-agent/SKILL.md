@@ -1,11 +1,11 @@
 ---
 name: release-agent
-description: Prepares DJ Suite's next version as a pull request and checks the release after Max merges it. Use for "run the release agent", or "make the release".
+description: Prepares Setwing's next version as a pull request and checks the release after Max merges it. Use for "run the release agent", or "make the release".
 ---
 # Release agent
 
-`release.yml` tests, builds and publishes DJ Suite Dev by itself when `VERSION` in `djsuite.py` changes on `main`. Testers
-get it later: `release-beta.yml` builds DJ Suite Beta from a Dev release, and only Max starts it, after trying Dev. The `update-ready`
+`release.yml` tests, builds and publishes Setwing Dev by itself when `VERSION` in `djsuite.py` changes on `main`. Testers
+get it later: `release-beta.yml` builds Setwing Beta from a Dev release, and only Max starts it, after trying Dev. The `update-ready`
 agent judges whether an update should go out. This one prepares the pull request and checks the result. Read `CLAUDE.md` first; its rules apply. Merging
 that pull request is the release, so only Max does it.
 
@@ -28,9 +28,9 @@ wants the release.
   **Changes**: what Max will notice, in plain words, a few lines.
 - Nothing else. Run `run_tests.sh <checkout> suite`.
 
-Title: `DJ Suite <version>: <the main thing>`. In the description:
+Title: `Setwing <version>: <the main thing>`. In the description:
 - `<!-- agent: release-agent -->`
-- "**Merging publishes DJ Suite Dev <version>. Testers get nothing yet.**"
+- "**Merging publishes Setwing Dev <version>. Testers get nothing yet.**"
 - What's new and what's fixed, each with its pull request.
 - What hasn't been tried on a real setup (Serato, LPD8), so Max can try it before a gig.
 
@@ -39,9 +39,9 @@ Tell Max what's in it and the link, in two sentences.
 ## 4. After Max merges
 Follow the pull request if this session can. When the Release run is done, check that:
 - the release `dev-v<version>` is there, is a pre-release and not a draft, and the latest release is still the Beta;
-- it holds `DJ-Suite-Dev-Setup.exe` and `DJ-Suite-Dev-windows.zip`, each within a third of the size of the previous release's;
+- it holds `Setwing-Dev-Setup.exe` and `Setwing-Dev-windows.zip`, each within a third of the size of the previous release's;
 - each file has a `sha256` digest, because the Update button checks it.
 
-Tell Max in one line that DJ Suite Dev has the version, or what failed. When Max has tried it and wants testers to get it,
+Tell Max in one line that Setwing Dev has the version, or what failed. When Max has tried it and wants testers to get it,
 link the Release Beta workflow and name the version to type in. Afterwards check `v<version>` the same way (Beta file
 names, latest release, not a pre-release). Never delete, replace or re-run a release yourself.

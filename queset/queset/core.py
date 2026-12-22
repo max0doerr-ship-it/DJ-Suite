@@ -1,6 +1,6 @@
 """What QueSet's two faces share: a track in the list, finding tracks in folders, and writing one track's cues.
 
-The window (app.py, Tkinter) and the DJ Suite tab (web.py, a page in the suite) both use these, so a track gets the
+The window (app.py, Tkinter) and the Setwing tab (web.py, a page in the suite) both use these, so a track gets the
 same cues, the same "needs a look" flags and the same backups whichever one wrote it. Nothing here needs Tk.
 """
 

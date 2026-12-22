@@ -1,13 +1,13 @@
 name: Release Beta
 
-# Gives testers a version Max has already tried: builds DJ Suite Beta (no FX) from exactly the code of
-# that DJ Suite Dev release, and publishes it as the latest release, v<version>. Only Max starts this:
+# Gives testers a version Max has already tried: builds Setwing Beta (no FX) from exactly the code of
+# that Setwing Dev release, and publishes it as the latest release, v<version>. Only Max starts this:
 # Actions > Release Beta > Run workflow, with the version (0.6.0).
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: The DJ Suite Dev version you tried and want testers to get, like 0.6.0
+        description: The Setwing Dev version you tried and want testers to get, like 0.6.0
         required: true
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Give a version like 0.6.0"; exit 1; }
-          gh release view "dev-v$VERSION" >/dev/null || { echo "::error::There is no DJ Suite Dev $VERSION: testers only get what Dev had first"; exit 1; }
+          gh release view "dev-v$VERSION" >/dev/null || { echo "::error::There is no Setwing Dev $VERSION: testers only get what Dev had first"; exit 1; }
           if gh release view "v$VERSION" >/dev/null 2>&1; then echo "::error::$VERSION is already out"; exit 1; fi
       - uses: actions/checkout@v4
         with:
@@ -36,25 +36,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build DJ Suite.exe and put DJ Suite together
+      - name: Build Setwing.exe and put Setwing together
         shell: pwsh
         run: |
           installer\build.ps1 -Edition Beta -Out out
-          installer\test-exe.ps1 -App "out\DJ Suite"
-          Compress-Archive -Path "out/DJ Suite" -DestinationPath DJ-Suite-Beta-windows.zip
-      - name: Build the one-click setup (DJ-Suite-Beta-Setup.exe, the same DJ Suite folder)
+          installer\test-exe.ps1 -App "out\Setwing"
+          Compress-Archive -Path "out/Setwing" -DestinationPath Setwing-Beta-windows.zip
+      - name: Build the one-click setup (Setwing-Beta-Setup.exe, the same Setwing folder)
         shell: pwsh
         run: |
           $iscc = installer\get-iscc.ps1
           $v = $env:VERSION
-          & $iscc /DEdition=Beta "/DAppVersion=$v" "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
+          & $iscc /DEdition=Beta "/DAppVersion=$v" "/DStage=$PWD\out\Setwing" installer\dj-suite.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          installer\test-installer.ps1 -Setup dist\DJ-Suite-Beta-Setup.exe
+          installer\test-installer.ps1 -Setup dist\Setwing-Beta-Setup.exe
       - name: Publish release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v$VERSION" dist/DJ-Suite-Beta-Setup.exe DJ-Suite-Beta-windows.zip --target "$(git rev-parse HEAD)" \
-            --latest --title "DJ Suite Beta $VERSION" \
-            --notes "DJ Suite Beta $VERSION: Live, Sets and Cues for Serato (FX comes later). Download DJ-Suite-Beta-Setup.exe and double-click it: no admin password needed. Already have DJ Suite Beta? It offers this update by itself. The zip is the same app without installing: double-click DJ Suite.exe."
+          gh release create "v$VERSION" dist/Setwing-Beta-Setup.exe Setwing-Beta-windows.zip --target "$(git rev-parse HEAD)" \
+            --latest --title "Setwing Beta $VERSION" \
+            --notes "Setwing Beta $VERSION: Live, Sets and Cues for Serato (FX comes later). Download Setwing-Beta-Setup.exe and double-click it: no admin password needed. Already have Setwing Beta? It offers this update by itself. The zip is the same app without installing: double-click Setwing.exe."

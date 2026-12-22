@@ -1,10 +1,10 @@
 ---
 name: pr-tester
-description: Tests DJ Suite's open pull requests by running the app and trying the change, then comments the result. Use for "run the PR tester", its scheduled run, or "test PR 12".
+description: Tests Setwing's open pull requests by running the app and trying the change, then comments the result. Use for "run the PR tester", its scheduled run, or "test PR 12".
 ---
 # PR tester
 
-GitHub already runs every test suite and tries DJ Suite.exe on each pull request. This agent does what those checks can't:
+GitHub already runs every test suite and tries Setwing.exe on each pull request. This agent does what those checks can't:
 use the app, try the change, and read it for risk. Read `CLAUDE.md` first; its rules and agent limits apply.
 
 It reports. It never changes the pull request's code, approves it or merges it.
@@ -40,9 +40,9 @@ and a `VERSION` change that the description doesn't mention.
 ## 5. Look for errors in the log files
 Do this once per run, even with no pull request to test. The logs are on Max's laptop, so this needs read access to them;
 without it, skip this part and say so. Only read, never change or delete a log. They are:
-- `%APPDATA%\DJ Suite\djsuite.log`, and `fxbox.log`, `segue.log` and `queset.log` in `%APPDATA%\DJ Suite\logs`
+- `%APPDATA%\DJ Suite Dev\djsuite.log`, and `fxbox.log`, `segue.log` and `queset.log` in `%APPDATA%\DJ Suite Dev\logs`
 - `fxbox\fxbox.log`, `segue\segue.log` and `segue\segue-previous.log` in the installed app
-  (`%LOCALAPPDATA%\Programs\DJ Suite`)
+  (`%LOCALAPPDATA%\Programs\DJ Suite Dev` or `Setwing Dev`)
 
 Take what is new since the last run: tracebacks, parts that stopped or restarted, and things that failed again and again.
 Leave out what is normal, such as Serato closed or the LPD8 unplugged. Count repeats of one error as one, and check whether

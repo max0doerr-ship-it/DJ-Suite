@@ -411,7 +411,7 @@
     .tknobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
-  /* ---- DJ Suite design (shared with Segue, QueSet and the suite) ----
+  /* ---- Setwing design (shared with Segue, QueSet and the suite) ----
      One palette, one type scale and one set of corners across every tool, so the suite reads as
      one app. fxbox keeps orange as its own accent and amber for what's live. Only overrides. */
   :root { --bg: #0B0B0E; --card: #131317; --card2: #1C1C22; --edge: #222228; --edge2: #2E2E35; --field: #1C1C22;
@@ -423,7 +423,7 @@
   .btn:focus-visible, select:focus-visible, input:focus-visible, .mode button:focus-visible { outline-color: var(--accent); }
   .mode button.sel { background: #26262C; }
   ::selection { background: rgba(255,106,43,.35); }
-  /* inside DJ Suite: one app, so no fxbox brand of its own, and no Quit (closing DJ Suite closes it) */
+  /* inside Setwing: one app, so no fxbox brand of its own, and no Quit (closing Setwing closes it) */
   body.in-suite header .brand, body.in-suite #quit, body.in-suite #update, body.in-suite .own { display: none; }
   /* 4.34: one thing at a time */
   .modebar { gap: 16px; }
@@ -732,7 +732,7 @@ function renderConn(s) {          // LPD8 / Serato / Link at a glance: green goo
   const manual = s.settings.tempo === "manual", linked = s.settings.link && s.link_peers > 0;
   if (!manual && linked) pill("cLink", "ok", "linked", "Following Serato through Link. Beats still off? Press LINK on the deck that's playing.");
   else if (manual) pill("cLink", "mid", "off · your BPM", "Not linked: using your tapped / typed BPM. Press AUTO and click Link in Serato to lock to Serato.");
-  else pill("cLink", "bad", "not linked", !s.link_available ? `Link can't start on this computer (${window.parent !== window ? "reinstall DJ Suite" : "run install.bat"}). Tap or type the BPM meanwhile.`
+  else pill("cLink", "bad", "not linked", !s.link_available ? `Link can't start on this computer (${window.parent !== window ? "reinstall Setwing" : "run install.bat"}). Tap or type the BPM meanwhile.`
                                                           : "Click Link at the top left of Serato (Setup > DJ Preferences: Sync on). Or tap / type the BPM.");
 }
 function renderMode(s) {
@@ -804,7 +804,7 @@ function render() {
   let sync, sub;
   if (manual) { sync = "MANUAL"; sub = "your own BPM · AUTO follows Serato"; }
   else if (linked) { sync = "LINK"; sub = "locked to Serato's beat"; }
-  else if (!s.link_available) { sync = "NO LINK"; sub = window.parent !== window ? "Link library missing, reinstall DJ Suite" : "Link library missing, run install.bat"; }
+  else if (!s.link_available) { sync = "NO LINK"; sub = window.parent !== window ? "Link library missing, reinstall Setwing" : "Link library missing, run install.bat"; }
   else { sync = "NO LINK"; sub = "tap or type the BPM"; }
   setText($("sync"), sync); setText($("syncSub"), sub);
   $("sync").classList.toggle("good", !manual && linked);
@@ -862,11 +862,11 @@ function render() {
   } else if (lastPanic === null) lastPanic = s.panic_at || 0;
 }
 
-// 4.30: inside the DJ Suite, a hidden FX tab checks in only every 2 s, like a
+// 4.30: inside Setwing, a hidden FX tab checks in only every 2 s, like a
 // minimised window (an iframe can't see that it's hidden any other way).
 let onScreen = true, pollTimer = null, polling = false;
 const inSuite = window.parent !== window;
-// One app: inside DJ Suite its bar names the app, and closing fxbox is DJ Suite's job
+// One app: inside Setwing its bar names the app, and closing fxbox is Setwing's job
 if (inSuite) document.body.classList.add("in-suite");
 if (inSuite && "IntersectionObserver" in window) {
   new IntersectionObserver(es => {
@@ -1110,7 +1110,7 @@ addEventListener("keydown", e => { if (e.key === "Escape" && !$("cz").classList.
 const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range";
 addEventListener("keydown", e => {
   const i = "12345678".indexOf(e.key);
-  // not with Ctrl: Ctrl+1..4 switches DJ Suite's tabs, and must never play a pad
+  // not with Ctrl: Ctrl+1..4 switches Setwing's tabs, and must never play a pad
   if (i >= 0 && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !typing(e) && $("cz").classList.contains("hidden")) tPress(i, true);
 });
 addEventListener("keyup", e => { const i = "12345678".indexOf(e.key); if (i >= 0) tPress(i, false); });

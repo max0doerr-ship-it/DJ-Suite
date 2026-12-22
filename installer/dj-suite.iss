@@ -1,23 +1,23 @@
-; DJ Suite's one-click setup for Windows (Inno Setup 6).
+; Setwing's one-click setup for Windows (Inno Setup 6).
 ;
-; Two builds, two setups (see edition.py): DJ-Suite-Dev-Setup.exe and DJ-Suite-Beta-Setup.exe. Each
+; Two builds, two setups (see edition.py): Setwing-Dev-Setup.exe and Setwing-Beta-Setup.exe. Each
 ; has its own AppId, folder, shortcuts and icon, so they install side by side and neither ever
 ; touches the other, nor the plain "DJ Suite" from 0.5.4 and before.
 ;
-; Double-click it: it installs DJ Suite for this Windows user (no admin password)
-; into %LOCALAPPDATA%\Programs\DJ Suite Dev (or Beta) and adds DJ Suite to the Start menu and the Desktop. DJ
-; Suite is one app, DJ Suite.exe, with fxbox, Segue and QueSet inside it and the Python parts they
-; need built in: nothing else has to be installed. Running it again over an installed DJ Suite
-; updates it in place; DJ Suite's own Update button runs it silently that way.
+; Double-click it: it installs Setwing for this Windows user (no admin password)
+; into %LOCALAPPDATA%\Programs\Setwing Dev (or Beta) and adds Setwing to the Start menu and the Desktop.
+; Setwing is one app, Setwing.exe, with fxbox, Segue and QueSet inside it and the Python parts they
+; need built in: nothing else has to be installed. Running it again over an installed Setwing
+; updates it in place; Setwing's own Update button runs it silently that way.
 ;
-; Live safety: this setup never closes a program. If fxbox, Segue or QueSet is running from DJ
-; Suite's folder it waits for Max to close them (or, run silently, it stops without touching
-; anything). DJ Suite's Update button closes them itself first, only with Serato closed. Settings the tools keep in their folders (fxbox's settings.json, say) are never
+; Live safety: this setup never closes a program. If fxbox, Segue or QueSet is running from
+; Setwing's folder it waits for Max to close them (or, run silently, it stops without touching
+; anything). Setwing's Update button closes them itself first, only with Serato closed. Settings the tools keep in their folders (fxbox's settings.json, say) are never
 ; shipped, so an update never overwrites them, and uninstalling leaves them.
 ;
 ; Built by .github/workflows (release and tests):
-;   iscc /DEdition=Dev /DAppVersion=0.6.0 "/DStage=C:\...\out\DJ Suite" installer\dj-suite.iss
-; Stage is the finished DJ Suite folder (the same one that goes into the zip).
+;   iscc /DEdition=Dev /DAppVersion=0.6.0 "/DStage=C:\...\out\Setwing" installer\dj-suite.iss
+; Stage is the finished Setwing folder (the same one that goes into the zip).
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -47,29 +47,33 @@
   #error The stage folder is the other build
 #endif
 #expr FileClose(StageEdition)
-#define Name "DJ Suite " + Edition
-#define SetupName "DJ-Suite-" + Edition + "-Setup"
+#define Name "Setwing " + Edition
+#define SetupName "Setwing-" + Edition + "-Setup"
+; The app was called DJ Suite Dev up to 0.6.0. The AppId is the same, so this setup updates that copy in
+; the folder it has; what still carried the old name goes (InstallDelete)
+#define OldName "DJ Suite " + Edition
+#define OldSetupName "DJ-Suite-" + Edition + "-Setup"
 
 [Setup]
 AppId={{{#Guid}}
 AppName={#Name}
 AppVersion={#AppVersion}
 AppVerName={#Name} {#AppVersion}
-AppPublisher=DJ Suite
+AppPublisher=Setwing
 AppComments={#About}
-AppCopyright=Copyright (C) 2026 DJ Suite
+AppCopyright=Copyright (C) 2026 Setwing
 AppPublisherURL=https://github.com/setwingg/DJ-Suite
 AppSupportURL=https://github.com/setwingg/DJ-Suite
 AppUpdatesURL=https://github.com/setwingg/DJ-Suite/releases
 VersionInfoVersion={#AppVersion}
-VersionInfoCompany=DJ Suite
+VersionInfoCompany=Setwing
 VersionInfoDescription={#Name} Setup
 VersionInfoProductName={#Name}
 VersionInfoProductVersion={#AppVersion}
-VersionInfoCopyright=Copyright (C) 2026 DJ Suite
+VersionInfoCopyright=Copyright (C) 2026 Setwing
 DefaultDirName={autopf}\{#Name}
 DefaultGroupName={#Name}
-; Just for this Windows user: no admin password, and DJ Suite can update itself
+; Just for this Windows user: no admin password, and Setwing can update itself
 PrivilegesRequired=lowest
 UsePreviousAppDir=yes
 ; Two clicks: a Welcome page with an Install button, then Finish. No other questions. Silent
@@ -82,13 +86,13 @@ DisableReadyPage=yes
 CloseApplications=no
 RestartApplications=no
 SetupIconFile=..\{#Icon}
-UninstallDisplayIcon={app}\DJ Suite.exe
+UninstallDisplayIcon={app}\Setwing.exe
 UninstallDisplayName={#Name}
 OutputDir=..\dist
 OutputBaseFilename={#SetupName}
 Compression=lzma2
 SolidCompression=yes
-; The look: dark, like the app, with DJ Suite's pictures (installer\make_wizard_images.py draws
+; The look: dark, like the app, with Setwing's pictures (installer\make_wizard_images.py draws
 ; them, one per display scaling). Needs Inno Setup 6.6 or later for dark and PNG pictures (the
 ; workflows install the latest); an older compiler still builds a plain light setup.
 #if Ver >= EncodeVer(6,6,0)
@@ -96,7 +100,7 @@ WizardStyle=modern dark
 WizardImageFile={#Pictures}\wizard-164.png,{#Pictures}\wizard-192.png,{#Pictures}\wizard-246.png,{#Pictures}\wizard-273.png,{#Pictures}\wizard-328.png,{#Pictures}\wizard-355.png,{#Pictures}\wizard-410.png
 WizardSmallImageFile={#Pictures}\wizard-small-55.png,{#Pictures}\wizard-small-64.png,{#Pictures}\wizard-small-83.png,{#Pictures}\wizard-small-92.png,{#Pictures}\wizard-small-110.png,{#Pictures}\wizard-small-119.png,{#Pictures}\wizard-small-138.png
 WizardImageBackColor=#0B0B0E
-; Pages in DJ Suite's card color instead of Windows' gray
+; Pages in Setwing's card color instead of Windows' gray
 WizardBackColor=#131317
 WizardSmallImageBackColor=#131317
 #else
@@ -122,23 +126,27 @@ StatusExtractFiles=Installing {#Name}...
 InstallingLabel=Installing {#Name} on this computer. This takes a minute.
 
 [Files]
-; Only the top folder's zips are left out: DJ Suite.exe's own _internal\base_library.zip (Python's
+; Only the top folder's zips are left out: Setwing.exe's own _internal\base_library.zip (Python's
 ; standard library) and the compiled files in it must ship
 Source: "{#Stage}\*"; DestDir: "{app}"; Excludes: "\.git,\.github,\installer,\dist,\out,__pycache__,\*.zip"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
 ; The libraries of the version before
 Type: filesandordirs; Name: "{app}\_internal"
+; The old name's program and shortcuts
+Type: files; Name: "{app}\DJ Suite.exe"
+Type: files; Name: "{autoprograms}\{#OldName}.lnk"
+Type: files; Name: "{autodesktop}\{#OldName}.lnk"
 
 [Icons]
-; AppUserModelID: the same id DJ Suite.exe gives its window, so it's one taskbar button with the logo
-Name: "{autoprograms}\{#Name}"; Filename: "{app}\DJ Suite.exe"; WorkingDir: "{app}"; AppUserModelID: "DJSuite.{#Edition}"; Comment: "{#About}"
-Name: "{autodesktop}\{#Name}"; Filename: "{app}\DJ Suite.exe"; WorkingDir: "{app}"; AppUserModelID: "DJSuite.{#Edition}"; Comment: "{#About}"
+; AppUserModelID: the same id Setwing.exe gives its window, so it's one taskbar button with the logo
+Name: "{autoprograms}\{#Name}"; Filename: "{app}\Setwing.exe"; WorkingDir: "{app}"; AppUserModelID: "Setwing.{#Edition}"; Comment: "{#About}"
+Name: "{autodesktop}\{#Name}"; Filename: "{app}\Setwing.exe"; WorkingDir: "{app}"; AppUserModelID: "Setwing.{#Edition}"; Comment: "{#About}"
 
 [Run]
-Filename: "{app}\DJ Suite.exe"; WorkingDir: "{app}"; Description: "Open {#Name} now"; Flags: postinstall nowait skipifsilent
-; Updated from inside DJ Suite: open it again
-Filename: "{app}\DJ Suite.exe"; Parameters: "--after-update"; WorkingDir: "{app}"; Flags: nowait; Check: RelaunchAfterUpdate
+Filename: "{app}\Setwing.exe"; WorkingDir: "{app}"; Description: "Open {#Name} now"; Flags: postinstall nowait skipifsilent
+; Updated from inside Setwing: open it again
+Filename: "{app}\Setwing.exe"; Parameters: "--after-update"; WorkingDir: "{app}"; Flags: nowait; Check: RelaunchAfterUpdate
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\__pycache__"
@@ -152,7 +160,7 @@ Type: filesandordirs; Name: "{app}\queset\tests\__pycache__"
 [Code]
 procedure InitializeWizard();
 begin
-  // Just "Installing DJ Suite...", not every file's path going by
+  // Just "Installing Setwing...", not every file's path going by
   WizardForm.FilenameLabel.Visible := False;
 end;
 
@@ -168,7 +176,7 @@ begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
 
-// A tool helper's command line: DJ Suite.exe running fxbox's hub.py, Segue (-m ai_dj), QueSet
+// A tool helper's command line: Setwing.exe running fxbox's hub.py, Segue (-m ai_dj), QueSet
 // (main.py, and its analysis workers), or the same run by a Python of an older DJ Suite.
 function IsTool(Cmd: String): Boolean;
 begin
@@ -176,8 +184,8 @@ begin
             (Pos('multiprocessing', Cmd) > 0) or (Pos('queset', Cmd) > 0) or (Pos('fxbox', Cmd) > 0);
 end;
 
-// Which of the tools runs from DJ Suite's folder right now ('' if none). The suite's own
-// window (DJ Suite.exe on its own, or djsuite.py) doesn't count: it isn't playing anything, and
+// Which of the tools runs from Setwing's folder right now ('' if none). The suite's own
+// window (Setwing.exe on its own, or djsuite.py) doesn't count: it isn't playing anything, and
 // it closes itself to update (PrepareToInstall waits for that).
 function ToolsRunning(Dir: String): String;
 var
@@ -203,8 +211,8 @@ begin
       // Only this build's own folder counts: the other build may be playing, and isn't touched
       if ((Pos(Dir, Exe) > 0) or (Pos(Dir, Cmd) > 0))
          and (Pos('djsuite.py', Cmd) = 0) and (Pos('unins0', Cmd + Exe) = 0)
-         and not ((ExtractFileName(Exe) = 'dj suite.exe') and not IsTool(Cmd))
-         and (Pos(Lowercase('{#SetupName}'), Cmd + Exe) = 0) and (ExtractFileExt(Exe) <> '.tmp') then
+         and not (((ExtractFileName(Exe) = 'setwing.exe') or (ExtractFileName(Exe) = 'dj suite.exe')) and not IsTool(Cmd))
+         and (Pos(Lowercase('{#SetupName}'), Cmd + Exe) = 0) and (Pos(Lowercase('{#OldSetupName}'), Cmd + Exe) = 0) and (ExtractFileExt(Exe) <> '.tmp') then
       begin
         if (Pos('queset', Cmd + Exe) > 0) or (Pos('main.py', Cmd) > 0) or (Pos('multiprocessing', Cmd) > 0) then Name := 'QueSet'
         else if (Pos('hub.py', Cmd) > 0) or (Pos('fxbox', Cmd) > 0) then Name := 'fxbox'
@@ -222,7 +230,7 @@ begin
   end;
 end;
 
-// DJ Suite.exe itself (not a tool) still running from DJ Suite's folder: it is closing for its
+// Setwing.exe itself (not a tool) still running from Setwing's folder: it is closing for its
 // update, or Max left it open while running the setup by hand.
 function SuiteRunning(Dir: String): Boolean;
 var
@@ -235,7 +243,7 @@ begin
   try
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     Service := Locator.ConnectServer('.', 'root\CIMV2');
-    Procs := Service.ExecQuery('SELECT ExecutablePath FROM Win32_Process WHERE Name = ''DJ Suite.exe''');
+    Procs := Service.ExecQuery('SELECT ExecutablePath FROM Win32_Process WHERE Name = ''Setwing.exe'' OR Name = ''DJ Suite.exe''');
     for I := 0 to Procs.Count - 1 do
     begin
       P := Procs.ItemIndex(I);
@@ -260,7 +268,7 @@ begin
     Running := ToolsRunning(ExpandConstant('{app}'));
     if Running = '' then
     begin
-      // DJ Suite.exe closes itself for its update within a second or two: give it up to 30
+      // Setwing.exe closes itself for its update within a second or two: give it up to 30
       for I := 1 to 30 do
       begin
         if not SuiteRunning(ExpandConstant('{app}')) then Exit;

@@ -1,4 +1,4 @@
-"""QueSet as a page (web.py): DJ Suite's Cues tab. Same analysis, same writes and same Undo as the window."""
+"""QueSet as a page (web.py): Setwing's Cues tab. Same analysis, same writes and same Undo as the window."""
 
 import json
 import shutil
@@ -170,7 +170,7 @@ def test_settings_from_the_page_are_checked(tmp_path):
     assert saved["max_cues"] == 8 and "nope" not in saved["cue_types"]
 
 
-# ------------------------------------------------------------------ over HTTP, as DJ Suite's Cues tab sees it
+# ------------------------------------------------------------------ over HTTP, as Setwing's Cues tab sees it
 
 @pytest.fixture
 def server():
@@ -261,7 +261,7 @@ def test_page_recovers_after_cues_stopped():
 
 
 def test_dj_suite_closing_waits_for_a_write_then_lets_go(tmp_path):
-    """DJ Suite closes QueSet with the app. Cues waiting for Serato to close (or being written) are
+    """Setwing closes QueSet with the app. Cues waiting for Serato to close (or being written) are
     never thrown away: QueSet says it's held, and closes by itself once they're written."""
     s = web.Session()
     s.pending_write["k"] = object()
@@ -278,8 +278,8 @@ def test_dj_suite_closing_waits_for_a_write_then_lets_go(tmp_path):
 def test_queset_code_inside_dj_suite_exe_is_not_queset_exe(monkeypatch):
     import queset
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "executable", r"C:\DJ Suite\DJ Suite.exe")
-    assert not queset.is_queset_exe()  # no QueSet autostart entry or pin pointing at DJ Suite.exe
-    assert (queset.base_dir() / "assets" / "web.html").is_file()  # its own folder, not DJ Suite's bundle
+    monkeypatch.setattr(sys, "executable", r"C:\Setwing\Setwing.exe")
+    assert not queset.is_queset_exe()  # no QueSet autostart entry or pin pointing at Setwing.exe
+    assert (queset.base_dir() / "assets" / "web.html").is_file()  # its own folder, not Setwing's bundle
     monkeypatch.setattr(sys, "executable", r"C:\QueSet\QueSet.exe")
     assert queset.is_queset_exe()

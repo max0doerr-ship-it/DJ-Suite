@@ -1,6 +1,6 @@
 ---
 name: bug-fixer
-description: Finds and fixes one real bug in DJ Suite and opens a pull request. Use for "run the bug fixer", its scheduled run, or a hunt for bugs in one part of DJ Suite.
+description: Finds and fixes one real bug in Setwing and opens a pull request. Use for "run the bug fixer", its scheduled run, or a hunt for bugs in one part of Setwing.
 ---
 # Bug fixer
 

@@ -1245,7 +1245,7 @@ class SplashHandler(BaseHTTPRequestHandler):
                 body, ctype = static_file(p)
             elif p == "/api/status":
                 body, ctype = '{"starting": true}', "application/json"
-            elif p == "/api/whoami":          # the DJ Suite knows it's fxbox while it loads
+            elif p == "/api/whoami":          # Setwing knows it's fxbox while it loads
                 body, ctype = json.dumps({"app": "fxbox", "version": VERSION, "starting": True,
                                            "edition": os.environ.get("DJSUITE_EDITION", "")}), \
                     "application/json"
@@ -1277,7 +1277,7 @@ LOOPBACK = ("127.0.0.1", "localhost", "[::1]", "::1")
 
 
 def origin_ok(headers):
-    """A POST from fxbox's own pages, the DJ Suite, or a tool with no browser
+    """A POST from fxbox's own pages, Setwing, or a tool with no browser
     (no Origin header). Any other web site open in the browser could
     otherwise stop fxbox or press its pads behind your back."""
     origin = headers.get("Origin")
@@ -1452,7 +1452,7 @@ def make_handler(hub, shutdown):
                     else:
                         self._send(200, hub.status())
                 elif p == "/api/whoami":
-                    # 4.29: lets other apps (Segue, the DJ Suite) tell fxbox apart
+                    # 4.29: lets other apps (Segue, Setwing) tell fxbox apart
                     self._send(200, {"app": "fxbox", "version": VERSION,
                                      "edition": os.environ.get("DJSUITE_EDITION", "")})
                 elif p == "/api/midi_outputs":
@@ -1481,7 +1481,7 @@ def make_handler(hub, shutdown):
             try:
                 if not origin_ok(self.headers):
                     # a web page open in the browser can post here too: only
-                    # fxbox's own pages (and the DJ Suite) may press its buttons
+                    # fxbox's own pages (and Setwing) may press its buttons
                     log.info("ignored a POST %s from another web page (%s)", p,
                              str(self.headers.get("Origin"))[:80])
                     self._send(403, {"error": "only from fxbox's own page"})
@@ -1595,15 +1595,15 @@ def git(*args, timeout=60):
 
 
 def in_dj_suite(here=None):
-    """This copy is the one inside DJ Suite (the DJ-Suite repo's fxbox folder, next to
-    djsuite.py). DJ Suite updates fxbox together with Segue and QueSet, so fxbox's own
+    """This copy is the one inside Setwing (the DJ-Suite repo's fxbox folder, next to
+    djsuite.py). Setwing updates fxbox together with Segue and QueSet, so fxbox's own
     Update must not pull the stand-alone fxbox repo into it."""
     return os.path.isfile(os.path.join(os.path.dirname(here or HERE), "djsuite.py"))
 
 
-SUITE_UPDATE = "fxbox updates with DJ Suite: update DJ Suite to get a newer fxbox"
-# What to do when a library is missing: inside DJ Suite there's no install.bat, DJ Suite carries them
-REPAIR = ("Install DJ Suite again." if in_dj_suite() else "Run install.bat.")
+SUITE_UPDATE = "fxbox updates with Setwing: update Setwing to get a newer fxbox"
+# What to do when a library is missing: inside Setwing there's no install.bat, Setwing carries them
+REPAIR = ("Install Setwing again." if in_dj_suite() else "Run install.bat.")
 
 
 def check_for_update(hub):
@@ -2007,7 +2007,7 @@ class PowerThrottling(ctypes.Structure):
 
 def keep_fine_timer(kernel32=None):
     """Windows 11 may ignore the 1 ms request, and slow a program down, while
-    its window can't be seen. In the DJ Suite fxbox never has a window of its
+    its window can't be seen. In Setwing fxbox never has a window of its
     own, and at a gig Serato is in front. Tell Windows to always honour it."""
     try:
         k32 = kernel32 or ctypes.WinDLL("kernel32", use_last_error=True)

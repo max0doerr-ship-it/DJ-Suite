@@ -1,7 +1,7 @@
-# PyInstaller recipe for DJ Suite.exe (the release workflow and the tests' "exe" job build it):
+# PyInstaller recipe for Setwing.exe (the release workflow and the tests' "exe" job build it):
 #   pyinstaller --noconfirm installer/dj-suite.spec
-# gives dist/DJ Suite/DJ Suite.exe with its libraries in dist/DJ Suite/_internal. The release puts
-# those two next to djsuite.py, shell.html and the tools' folders, which DJ Suite.exe runs as they
+# gives dist/Setwing/Setwing.exe with its libraries in dist/Setwing/_internal. The release puts
+# those two next to djsuite.py, shell.html and the tools' folders, which Setwing.exe runs as they
 # are (see djsuite_exe.py). The tools' own code is never packed: only the libraries they import
 # (installer/exe_imports.py, written by installer/exe_deps.py).
 import os
@@ -56,9 +56,9 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="DJ Suite",
+    name="Setwing",
     icon=os.path.join(ROOT, "icon.ico" if BETA else "icon-dev.ico"),
-    console=False,  # no console window: DJ Suite and its helpers never flash one up
+    console=False,  # no console window: Setwing and its helpers never flash one up
     upx=False,
 )
-coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="DJ Suite")
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="Setwing")

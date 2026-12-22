@@ -1,5 +1,5 @@
 """Written by installer/exe_deps.py: every module fxbox, Segue and QueSet import, so
-PyInstaller packs them into DJ Suite.exe. Don't edit: run `python installer/exe_deps.py`."""
+PyInstaller packs them into Setwing.exe. Don't edit: run `python installer/exe_deps.py`."""
 # flake8: noqa
 # fmt: off
 

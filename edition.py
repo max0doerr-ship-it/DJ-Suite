@@ -1,12 +1,12 @@
-"""Which DJ Suite this is. One codebase, two builds that install side by side:
+"""Which build of Setwing this is. One codebase, two builds that install side by side:
 
-  dev   DJ Suite Dev: Max's own copy. Everything in it, FX included, and new builds first.
-  beta  DJ Suite Beta: what testers get. The FX tab says "Coming later", and its code isn't there.
+  dev   Setwing Dev: Max's own copy. Everything in it, FX included, and new builds first.
+  beta  Setwing Beta: what testers get. The FX tab says "Coming later", and its code isn't there.
 
 Each has its own folder, settings, shortcuts, icon and updates. installer/build.ps1 writes
 edition.txt into the finished folder; a git checkout has none and counts as dev.
 
-DJ Suite up to 0.5.4 was one app called just "DJ Suite". Neither build replaces it: both copy its
+The app was called DJ Suite before, and up to 0.5.4 it was one app with just that name. Neither build replaces it: both copy its
 settings the first time they open (djsuite.first_start) and leave it as it was.
 
 Standard library only, and no imports from the suite: djsuite_exe.py needs it before anything else.
@@ -18,8 +18,11 @@ import os
 import sys
 from pathlib import Path
 
-NAMES = {"dev": "DJ Suite Dev", "beta": "DJ Suite Beta"}
+NAMES = {"dev": "Setwing Dev", "beta": "Setwing Beta"}
 OLD_NAME = "DJ Suite"  # up to 0.5.4
+# The folder in %APPDATA%. Dev's was made when the app was still called DJ Suite Dev (0.6.0): it keeps
+# that name, so an update never has to move settings.
+FOLDERS = {"dev": "DJ Suite Dev", "beta": "Setwing Beta"}
 
 
 def read(here: Path) -> str:
@@ -37,7 +40,7 @@ HERE = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resol
 EDITION = read(HERE)
 NAME = NAMES[EDITION]
 HAS_FX = EDITION == "dev"
-APP_ID = "DJSuite." + EDITION.capitalize()  # the taskbar's id, the same one the setup's shortcuts carry
+APP_ID = "Setwing." + EDITION.capitalize()  # the taskbar's id, the same one the setup's shortcuts carry
 
 
 def roaming() -> Path:
@@ -46,4 +49,4 @@ def roaming() -> Path:
 
 def data_dir() -> Path:
     """Settings, logs and downloaded updates of this build."""
-    return roaming() / NAME
+    return roaming() / FOLDERS[EDITION]

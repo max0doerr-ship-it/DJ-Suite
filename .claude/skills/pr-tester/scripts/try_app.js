@@ -1,4 +1,4 @@
-// Runs a checkout of DJ Suite for real (all parts, Linux) and opens every tab in a browser.
+// Runs a checkout of Setwing for real (all parts, Linux) and opens every tab in a browser.
 // Usage: node try_app.js <checkout> <folder for pictures> [python]
 // Exit 0: every tab came up without a page error. Uses its own empty home folder, and only ever
 // stops the processes it started. Needs Playwright and scripts/setup.sh.
@@ -51,10 +51,14 @@ function stopOurs(marker) {
     page.on('pageerror', e => problems.push(`page error: ${e.message}`));
     page.on('console', m => { if (m.type() === 'error') problems.push(`console: ${m.text()} (${m.location().url})`); });
     await page.goto(URL);
+    if (await page.waitForSelector('#rep', { timeout: 10000 }).catch(() => null)) {  // the crash report question covers the tabs
+      await sleep(300); await page.screenshot({ path: path.join(out, 'question.png') });
+      await page.click('#rep-no');
+    }
     for (const [tab, tool] of Object.entries(TABS)) {
       await page.click(`.tab[data-tab="${tab}"]`);
       try {
-        if (tab === 'fx' && await page.locator('html[data-fx="later"]').count()) {  // DJ Suite Beta
+        if (tab === 'fx' && await page.locator('html[data-fx="later"]').count()) {  // Setwing Beta
           await page.waitForSelector('#fx-later', { timeout: 5000 });
           console.log('ok   fx (coming later)');
           await sleep(800); await page.screenshot({ path: path.join(out, 'fx.png') });

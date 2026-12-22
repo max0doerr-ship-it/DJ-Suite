@@ -610,10 +610,10 @@
   #shortlist-box .section { align-items: center; }
   /* Settings: the see-through slider (Windows panel only), and its Keep prompt. */
   .native-only { display: none; }
-  /* Inside the DJ Suite: the suite's window has its own buttons, so only the gear stays. */
+  /* Inside Setwing: the suite's window has its own buttons, so only the gear stays. */
   html.embed .app { max-width: 640px; animation: none; transform: none; overflow: visible; }  /* the suite's window is wide: a readable column, not a stretched list */
   html.embed .light.dock, html.embed .light.fold, html.embed .light.mini, html.embed .light.close { display: none; }
-  /* one app: DJ Suite's bar says what this is, and its Live / Sets tabs pick the view */
+  /* one app: Setwing's bar says what this is, and its Live / Sets tabs pick the view */
   .suite-name, html.embed .own-name { display: none; }
   html.embed .suite-name { display: inline; }
   html.embed .bar { display: none; }  /* its buttons are window buttons, hidden in a page anyway */
@@ -774,7 +774,7 @@
     .topkeys { grid-template-columns: 1fr 1fr; gap: 8px 10px; }
   }
 
-  /* ── DJ Suite design (shared with fxbox, QueSet and the suite) ─────────────
+  /* ── Setwing design (shared with fxbox, QueSet and the suite) ─────────────
      One palette, one type scale and one set of corners across every tool, so the suite reads
      as one app. Segue keeps violet as its own accent. Everything below only overrides rules above. */
   :root { --bg: #0B0B0E; --glass: #0B0B0E; --card: #131317; --card-alt: #111115; --card-hover: #1C1C22; --head: #111115;
@@ -922,12 +922,12 @@ const toast = (() => {
 })();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const q = new URLSearchParams(location.search);
-// Inside DJ Suite this is simply its Live and Sets tabs, so messages name DJ Suite
-const APP = q.get("embed") && window.parent !== window ? "DJ Suite" : "Segue";
+// Inside Setwing this is simply its Live and Sets tabs, so messages name Setwing
+const APP = q.get("embed") && window.parent !== window ? "Setwing" : "Segue";
 const STOPPED = APP === "Segue" ? `<div class="empty"><b>Segue stopped working in the background</b>Close it and open it again.</div>`
   : `<div class="empty"><b>One moment…</b>This tab comes back by itself.</div>`;
 if (q.get("panel")) document.documentElement.classList.add("panel");
-// Inside the DJ Suite (its Live and Sets tabs): no window of its own, and Find / Load go
+// Inside Setwing (its Live and Sets tabs): no window of its own, and Find / Load go
 // through Segue's server, which does exactly what the floating panel does.
 const embedded = !!q.get("embed") && window.parent !== window;
 if (embedded) {
@@ -1232,7 +1232,7 @@ async function tickOnce() {
 }
 const UPD = {
   up_to_date: v => `Up to date · v${v}`, updated: v => `Updated to v${v}. Close and reopen Segue`,
-  needs_key: () => "Paste your update key to turn on", offline: v => `Couldn't check · v${v}`, failed: v => `Update didn't install, will try again · v${v}`, off: v => `v${v}`, suite: v => `v${v} · updates with DJ Suite`,
+  needs_key: () => "Paste your update key to turn on", offline: v => `Couldn't check · v${v}`, failed: v => `Update didn't install, will try again · v${v}`, off: v => `v${v}`, suite: v => `v${v} · updates with Setwing`,
 };
 function renderUpdate(u) {
   if (!u) return;
@@ -1274,7 +1274,7 @@ document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
   else if (prefs.mode === "sets") loadSets(); else if (prefs.mode === "recap") { openGig = ""; gigList = false; loadRecap(); }
   else { lastKey = ""; tick(); }
 });
-// The DJ Suite's Live and Sets tabs follow Segue's own Live / Sets buttons, and the other way round.
+// Setwing's Live and Sets tabs follow Segue's own Live / Sets buttons, and the other way round.
 // While another suite tab is showing, Segue's page rests (an iframe can't tell it's hidden otherwise).
 let onScreen = true;
 if (embedded) {

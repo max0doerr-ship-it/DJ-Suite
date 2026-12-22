@@ -1,11 +1,11 @@
-# Tests DJ Suite.exe for real on Windows (GitHub Actions runs this on every pull request), from the
-# staged folder installer\build.ps1 makes:   installer\test-exe.ps1 -App "out\DJ Suite"
-#  1. DJ Suite.exe starts Segue and fxbox inside itself: every tool is a DJ Suite.exe helper, and no
+# Tests Setwing.exe for real on Windows (GitHub Actions runs this on every pull request), from the
+# staged folder installer\build.ps1 makes:   installer\test-exe.ps1 -App "out\Setwing"
+#  1. Setwing.exe starts Segue and fxbox inside itself: every tool is a Setwing.exe helper, and no
 #     Python of the computer is used.
-#  2. QueSet's page runs inside it too, and analyses a track (its worker processes are DJ Suite.exe).
+#  2. QueSet's page runs inside it too, and analyses a track (its worker processes are Setwing.exe).
 #  3. A crashed tool comes back by itself; the other tools are left alone.
 #  4. The suite crashing leaves the tools running.
-#  5. DJ Suite's own window opens (with Serato closed, closing it closes the tools with it).
+#  5. Setwing's own window opens (with Serato closed, closing it closes the tools with it).
 # Both builds are tested: Beta has no FX, so its checks use Segue and QueSet, and it must carry nothing of FX.
 param([Parameter(Mandatory)] [string] $App)
 $ErrorActionPreference = "Stop"
@@ -14,10 +14,11 @@ $copy = Join-Path ($env:RUNNER_TEMP ?? $env:TEMP) "dj-suite-app"
 if (Test-Path $copy) { Remove-Item -Recurse -Force $copy }
 Copy-Item -Recurse (Resolve-Path $App).Path $copy
 $App = (Resolve-Path $copy).Path
-$exe = Join-Path $App "DJ Suite.exe"
+$exe = Join-Path $App "Setwing.exe"
 $edition = (Get-Content (Join-Path $App "edition.txt") -Raw).Trim()
 $fx = $edition -eq "dev"
-$name = if ($fx) { "DJ Suite Dev" } else { "DJ Suite Beta" }
+$name = if ($fx) { "Setwing Dev" } else { "Setwing Beta" }
+$folder = if ($fx) { "DJ Suite Dev" } else { "Setwing Beta" }  # in %APPDATA% (edition.py)
 $other = if ($fx) { "beta" } else { "dev" }
 $env:APPDATA = Join-Path $env:RUNNER_TEMP "dj-suite-appdata"
 if (-not $env:RUNNER_TEMP) { $env:APPDATA = Join-Path $env:TEMP "dj-suite-appdata" }
@@ -27,7 +28,7 @@ $env:DJSUITE_CRASH_DSN = "http://test@127.0.0.1:9/1"  # nobody there: a test nev
 
 function Must([bool] $ok, [string] $what) {
     if (-not $ok) {
-        Get-ChildItem (Join-Path $env:APPDATA $name) -Recurse -Filter *.log -ErrorAction SilentlyContinue |
+        Get-ChildItem (Join-Path $env:APPDATA $folder) -Recurse -Filter *.log -ErrorAction SilentlyContinue |
             ForEach-Object { Write-Host "--- $($_.FullName)"; Get-Content $_.FullName -Tail 40 | Write-Host }
         throw "FAILED: $what"
     }
@@ -73,16 +74,26 @@ Set-Content "$old\settings.json" '{"mine": 1}'
 Set-Content (Join-Path $env:APPDATA "QueSet\written.json") '{}'
 Set-Content "$oldApp\segue\sets\friday.segue-set.json" '{}'
 Set-Content "$oldApp\fxbox\settings.json" '{}'
-$busy = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback, 8766)
-$busy.Start()
+# (a stand-in for a Segue left behind; DJSUITE_NO_POPUP counts as a No to closing it)
+$busyPy = Join-Path $env:APPDATA "busy.py"
+Set-Content $busyPy @'
+import http.server
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b'{"app": "segue"}')
+http.server.HTTPServer(("127.0.0.1", 8766), H).serve_forever()
+'@
+$busy = Start-Process python -PassThru -ArgumentList "`"$busyPy`""
+Must (Wait-For { (Get-Json "http://127.0.0.1:8766/api/whoami") -ne $null } 20) "the stand-in answers"
 $p = Start-Process $exe -PassThru -Wait -ArgumentList @("--no-window", "--no-autostart", "--port", "8790")
-$busy.Stop()
-Must ($p.ExitCode -eq 1 -and -not (Test-Path (Join-Path $env:APPDATA "$name\settings.json"))) "waits for the older DJ Suite to close"
+Stop-Process $busy -Force
+Start-Sleep 1
+Must ($p.ExitCode -eq 1 -and -not (Test-Path (Join-Path $env:APPDATA "$folder\settings.json"))) "waits for the older DJ Suite to close"
 
-# 1. Segue and fxbox start inside DJ Suite.exe
+# 1. Segue and fxbox start inside Setwing.exe
 $suite = Start-Process $exe -PassThru -ArgumentList @("--no-window", "--port", "8790")
-Must (Wait-For { (Status) -ne $null } 60) "DJ Suite.exe answers"
-$own = Join-Path $env:APPDATA $name
+Must (Wait-For { (Status) -ne $null } 60) "Setwing.exe answers"
+$own = Join-Path $env:APPDATA $folder
 Must ((Test-Path "$own\settings.json") -and (Test-Path "$own\QueSet\written.json") -and
       (Test-Path "$App\segue\sets\friday.segue-set.json") -and ((Test-Path "$App\fxbox\settings.json") -eq $fx)) "the older DJ Suite's settings, sets and cue history came along"
 Must ((Test-Path "$old\settings.json") -and (Test-Path "$oldApp\segue\sets\friday.segue-set.json")) "and the older DJ Suite still has them"
@@ -92,8 +103,8 @@ function Fx-Ok($s) { if ($fx) { $s.fxbox.state -eq "running" } else { $s.fxbox.s
 Must (Wait-For { $s = Status; $s.segue.state -eq "running" -and (Fx-Ok $s) } 120) "Segue runs (and fxbox, in Dev)"
 $h = Helpers
 $h | ForEach-Object { Write-Host "  helper $($_.ProcessId): $($_.CommandLine)" }
-Must (@($h | Where-Object { $_.CommandLine -like "*hub.py*" }).Count -eq [int] $fx) "fxbox is a DJ Suite.exe helper (Dev only)"
-Must (@($h | Where-Object { $_.CommandLine -like "*-m ai_dj*" }).Count -eq 1) "Segue is a DJ Suite.exe helper"
+Must (@($h | Where-Object { $_.CommandLine -like "*hub.py*" }).Count -eq [int] $fx) "fxbox is a Setwing.exe helper (Dev only)"
+Must (@($h | Where-Object { $_.CommandLine -like "*-m ai_dj*" }).Count -eq 1) "Segue is a Setwing.exe helper"
 $py = Get-CimInstance Win32_Process | Where-Object { $_.Name -like "python*" -and $_.CommandLine -like "*$App*" }
 Must (-not $py) "no Python of the computer runs a tool"
 
@@ -107,7 +118,7 @@ Post-Json "http://127.0.0.1:8767/api/analyze" @{} | Out-Null
 $analyzed = Wait-For { $q = Get-Json "http://127.0.0.1:8767/api/state"; $q -and -not $q.busy -and $q.counts.analyzed -eq 1 } 180
 $q = Get-Json "http://127.0.0.1:8767/api/state"
 Write-Host "  QueSet: $($q.status) $($q.rows | ConvertTo-Json -Compress)"
-Must $analyzed "QueSet analyses a track inside DJ Suite.exe"
+Must $analyzed "QueSet analyses a track inside Setwing.exe"
 Must ($q.counts.failed -eq 0) "the analysis didn't fail"
 
 # 3. A part crashes (fxbox; QueSet in Beta): it comes back, Segue is left alone
@@ -129,9 +140,9 @@ Must ($said.ok -and (Test-Path "$own\feedback\report-*.json")) "feedback is kept
 $twin = Join-Path (Split-Path $env:APPDATA) "dj-suite-other"
 Copy-Item -Recurse $App $twin
 Set-Content "$twin\edition.txt" $other -Encoding ascii
-$p = Start-Process "$twin\DJ Suite.exe" -PassThru -Wait -ArgumentList @("--no-window", "--port", "8790")
+$p = Start-Process "$twin\Setwing.exe" -PassThru -Wait -ArgumentList @("--no-window", "--port", "8790")
 Must ($p.ExitCode -eq 1) "the other build doesn't open next to this one"
-$p = Start-Process "$twin\DJ Suite.exe" -PassThru -Wait -ArgumentList @("--no-window", "--port", "8793")
+$p = Start-Process "$twin\Setwing.exe" -PassThru -Wait -ArgumentList @("--no-window", "--port", "8793")
 Must ($p.ExitCode -eq 1) "nor on parts this one still runs"
 Must ((Get-Process -Id $segue.ProcessId -ErrorAction SilentlyContinue) -ne $null -and (Status).segue.state -eq "running") "and this one kept running"
 Remove-Item -Recurse -Force $twin
@@ -142,7 +153,7 @@ Start-Sleep 3
 Must (((Port-Open 8765) -eq $fx) -and (Port-Open 8766)) "the suite crashing leaves its parts running"
 Stop-All
 
-# 5. DJ Suite's own window, and closing it closes the tools
+# 5. Setwing's own window, and closing it closes the tools
 $wv = $false
 foreach ($k in "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
                "HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}") {
@@ -156,15 +167,15 @@ $shown = Wait-For { $p = Get-Process -Id $win.Id -ErrorAction SilentlyContinue; 
 Get-Process -Id $win.Id -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  window: '$($_.MainWindowTitle)' handle $($_.MainWindowHandle)" }
 Must (Wait-For { $s = Status 8791; $s -and $s.segue.state -eq "running" -and (Fx-Ok $s) } 40) "tools run with the window"
 if ($wv) {
-    Must $shown "DJ Suite.exe opens its own window titled $name"
+    Must $shown "Setwing.exe opens its own window titled $name"
     $p = Get-Process -Id $win.Id
-    Must ($p.MainWindowHandle -ne 0) "the window belongs to DJ Suite.exe (not a browser)"
+    Must ($p.MainWindowHandle -ne 0) "the window belongs to Setwing.exe (not a browser)"
     $p.CloseMainWindow() | Out-Null
-    Must (Wait-For { $null -eq (Get-Process -Id $win.Id -ErrorAction SilentlyContinue) } 30) "closing the window closes DJ Suite"
-    Must (Wait-For { -not (Port-Open 8765) -and -not (Port-Open 8766) } 15) "closing DJ Suite closes fxbox and Segue too"
-    Must (@(Helpers).Count -eq 0) "nothing of DJ Suite is left running"
+    Must (Wait-For { $null -eq (Get-Process -Id $win.Id -ErrorAction SilentlyContinue) } 30) "closing the window closes Setwing"
+    Must (Wait-For { -not (Port-Open 8765) -and -not (Port-Open 8766) } 15) "closing Setwing closes fxbox and Segue too"
+    Must (@(Helpers).Count -eq 0) "nothing of Setwing is left running"
 } else {
-    Write-Host "::warning::WebView2 isn't on this runner: DJ Suite used Edge's app mode, window test skipped"
+    Write-Host "::warning::WebView2 isn't on this runner: Setwing used Edge's app mode, window test skipped"
 }
 Stop-All
-Write-Host "All DJ Suite.exe checks passed."
+Write-Host "All Setwing.exe checks passed."

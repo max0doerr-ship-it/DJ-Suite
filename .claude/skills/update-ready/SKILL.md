@@ -1,6 +1,6 @@
 ---
 name: update-ready
-description: Decides whether DJ Suite's main branch is ready to go out as an update and gives Max a yes or no with the reason. Use for "is an update ready?", "run the update checker", or its scheduled run.
+description: Decides whether Setwing's main branch is ready to go out as an update and gives Max a yes or no with the reason. Use for "is an update ready?", "run the update checker", or its scheduled run.
 ---
 # Update checker
 
@@ -16,7 +16,7 @@ tests, `.github`, `.claude`, `CLAUDE.md`, README text.
 
 ## 2. Look for a reason to wait
 Check each one, on the newest commit of `main`:
-- **Checks:** every GitHub check is green, `app` (DJ Suite.exe and the setup on Windows) included. Still running is not green.
+- **Checks:** every GitHub check is green, `app` (Setwing.exe and the setup on Windows) included. Still running is not green.
 - **It runs:** `try_app.js` passes on a fresh checkout of `main`. Look at the pictures.
 - **Known bugs:** a problem that is on `main` and not in the latest release, from a PR tester comment, an open issue by
   `max0doerr-ship-it`, or an open fix. New damage counts more than an old bug the update doesn't touch.

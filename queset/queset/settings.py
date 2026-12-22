@@ -1,5 +1,5 @@
 """User settings, kept in %APPDATA%\\QueSet\\settings.json (or ~/.queset on other systems).
-Inside DJ Suite they are in DJ Suite's own folder (QUESET_DATA), so Dev and Beta don't share them."""
+Inside Setwing they are in Setwing's own folder (QUESET_DATA), so Dev and Beta don't share them."""
 
 from __future__ import annotations
 

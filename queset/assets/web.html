@@ -6,7 +6,7 @@
 <title>QueSet</title>
 <link rel="icon" type="image/png" href="/icon.png">
 <style>
-  /* The DJ Suite design: one palette for the suite, Segue, fxbox and QueSet */
+  /* The Setwing design: one palette for the suite, Segue, fxbox and QueSet */
   :root {
     --bg: #0B0B0E; --deep: #08080A; --panel: #131317; --panel-2: #1C1C22; --hover: #26262C; --line: rgba(255, 255, 255, .07); --line-2: rgba(255, 255, 255, .12);
     --text: #F4F4F6; --text-2: #A6A6AF; --text-3: #6C6C76;
@@ -213,8 +213,8 @@ const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const EMBED = params.get("embed") === "1";
 if (EMBED) document.body.classList.add("embed");
-// Inside DJ Suite this is simply its Cues tab: messages name the app you're looking at
-const APP = EMBED ? "DJ Suite" : "QueSet";
+// Inside Setwing this is simply its Cues tab: messages name the app you're looking at
+const APP = EMBED ? "Setwing" : "QueSet";
 const named = t => EMBED ? String(t || "").replace(/\bQueSet\b/g, APP) : String(t || "");
 const KIND_ORDER = ["intro", "build", "predrop", "drop", "breakdown", "groove", "outro", "phrase"];
 
@@ -274,7 +274,7 @@ async function poll() {
   pollTimer = setTimeout(poll, next);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
-// Inside DJ Suite another tab may be showing: then this page asks less often (an iframe isn't "hidden")
+// Inside Setwing another tab may be showing: then this page asks less often (an iframe isn't "hidden")
 let onScreen = true;
 if (EMBED && "IntersectionObserver" in window) new IntersectionObserver(es => {
   const was = onScreen; onScreen = es.some(e => e.isIntersecting);
@@ -878,7 +878,7 @@ if ("ResizeObserver" in window) new ResizeObserver(() => wave.draw()).observe($(
 document.addEventListener("keydown", e => {
   const typing = e.target.matches("input, select, textarea");
   if (e.ctrlKey && !e.altKey && !e.shiftKey && ["1", "2", "3", "4"].includes(e.key) && EMBED) {
-    // DJ Suite's tab keys work in here too
+    // Setwing's tab keys work in here too
     e.preventDefault(); parent.postMessage({ segue: "key", n: +e.key }, suiteOrigin()); return;
   }
   if (typing || $(".scrim")) return;

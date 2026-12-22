@@ -119,7 +119,7 @@ class WatchState:
 def set_autostart(on: bool) -> bool:
     """Windows: open QueSet (minimized) when you sign in. Only for the installed .exe. True if it was set."""
     from . import is_queset_exe
-    if os.name != "nt" or not is_queset_exe():  # not Python, nor QueSet's code inside DJ Suite.exe
+    if os.name != "nt" or not is_queset_exe():  # not Python, nor QueSet's code inside Setwing.exe
         return False
     import winreg
     key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0,

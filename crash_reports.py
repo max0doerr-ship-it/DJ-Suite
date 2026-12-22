@@ -1,16 +1,16 @@
-"""Crash reports from beta testers: when a part of DJ Suite crashes, a short report goes to DJ Suite's
+"""Crash reports from beta testers: when a part of Setwing crashes, a short report goes to Setwing's
 maker.
 
 Only after the tester says yes in the window, and never during a set: a report waits on the disk
 until Serato is closed, then goes out in the background. Offline, it waits for the next time.
 
 What's in a report is built up from known-safe pieces, never cut down from a log. Out of a crash's
-traceback it takes the kind of error, and the names and line numbers in DJ Suite's own code. An
+traceback it takes the kind of error, and the names and line numbers in Setwing's own code. An
 error's own words can hold a track's name or a folder, so they're only kept when they are one of
 Python's standard messages (SAFE_MESSAGES). Everything else in the logs stays on the computer.
 
 Reports go to Sentry, over its plain HTTP interface. SENTRY_DSN is the address to send to. It isn't
-a secret: it can only add reports, not read any. If it's empty all of this is off, and DJ Suite
+a secret: it can only add reports, not read any. If it's empty all of this is off, and Setwing
 asks nothing and keeps nothing. Standard library only, like djsuite.py.
 
 "Send feedback" goes the same way: what the tester wrote, and the contact they chose to give. Pressing
@@ -39,7 +39,7 @@ from urllib.parse import urlsplit
 # https://<public key>@<host>/<project id>
 SENTRY_DSN = "https://78dd79294fda8fd6e5c1f83827731864@o4512646120275968.ingest.us.sentry.io/4512646135087104"
 
-FIRST_SEND = 60.0  # seconds after DJ Suite opens: never slow the start down
+FIRST_SEND = 60.0  # seconds after Setwing opens: never slow the start down
 SEND_EVERY = 60.0  # seconds between two looks for a report to send
 RETRY_AFTER = 3600.0  # seconds to wait after a report didn't get through
 SAME_AGAIN = 24 * 3600.0  # the same crash is reported once in this many seconds
@@ -48,7 +48,7 @@ LOG_TAIL = 64_000  # bytes read from the end of a part's log
 MAX_FRAMES = 40
 MAX_FEEDBACK = 4096  # characters Sentry takes in one message
 
-PARTS = {"segue": "Live and Sets", "fxbox": "FX", "queset": "Cues", "suite": "DJ Suite"}
+PARTS = {"segue": "Live and Sets", "fxbox": "FX", "queset": "Cues", "suite": "Setwing"}
 
 # Python's own wording, with nothing in it but names from the code
 _NAME = r"[A-Za-z_][\w.]*(?:\(\))?"
@@ -95,7 +95,7 @@ def safe_message(msg: str) -> str:
 
 
 def safe_file(path: str, here: Path) -> str:
-    """A code file's name inside DJ Suite ("segue/ai_dj/app.py") or a library ("lib/mido/ports.py").
+    """A code file's name inside Setwing ("segue/ai_dj/app.py") or a library ("lib/mido/ports.py").
     Any other place on the computer is only "(elsewhere)": its folders can carry a name."""
     p = path.replace("\\", "/")
     root = str(here).replace("\\", "/").rstrip("/") + "/"
@@ -105,7 +105,7 @@ def safe_file(path: str, here: Path) -> str:
         m = re.search(r"/(?:site-packages|_internal|[Ll]ib/python3\.\d+|Python3\d+/Lib)/(.+)$", p)
         rest = "lib/" + m.group(1).rsplit("site-packages/", 1)[-1] if m else p
         if _RELATIVE.match(rest) and not m and not (here / rest).is_file():
-            rest = "lib/" + rest  # packed into DJ Suite.exe, and not a file of DJ Suite's own
+            rest = "lib/" + rest  # packed into Setwing.exe, and not a file of Setwing's own
     return rest if _RELATIVE.match(rest) and ".." not in rest else "(elsewhere)"
 
 
@@ -214,7 +214,7 @@ class Reporter:
             self.save(self.settings)
         except OSError as exc:
             self.log(f"saving settings: {exc}")
-            return {"ok": False, "message": "Couldn't save that. It counts until DJ Suite closes.", **self.status()}
+            return {"ok": False, "message": "Couldn't save that. It counts until Setwing closes.", **self.status()}
         return {"ok": True, **self.status()}
 
     # -- feedback
@@ -267,12 +267,12 @@ class Reporter:
             self.sizes[part] = self._log_sizes(part)
 
     def part_stopped(self, part: str, code: int) -> None:
-        """A part stopped while DJ Suite was open. Code 0 is a part closing by itself: no crash."""
+        """A part stopped while Setwing was open. Code 0 is a part closing by itself: no crash."""
         if self.to and code and self.answer() is not False:
             self._note(("part", part, code, self.sizes.get(part, {}), self._log_sizes(part)))
 
     def suite_error(self, exc: BaseException) -> None:
-        """Something unexpected inside DJ Suite itself."""
+        """Something unexpected inside Setwing itself."""
         if self.to and self.answer() is not False:
             self._note(("suite", "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))))
 
