@@ -15,7 +15,7 @@ jobs:
         with: { python-version: "3.12" }
       - shell: bash
         run: |
-          git diff 65c8f23be9b4eef6244ec9a711b512736fe471f8~1 65c8f23be9b4eef6244ec9a711b512736fe471f8 -- crash_reports.py | git apply
+          git diff 65c8f23be9b4eef6244ec9a711b512736fe471f8~1 65c8f23be9b4eef6244ec9a711b512736fe471f8 -- crash_reports.py | git apply --3way
           git -c user.name=ci -c user.email=ci@localhost commit -qam "with the fix"
       - shell: pwsh
         run: installer\build.ps1 -Edition beta -Out out
