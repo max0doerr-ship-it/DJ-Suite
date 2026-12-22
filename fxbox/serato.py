@@ -314,6 +314,7 @@ class Clock:
         self.anchor = time.perf_counter()
         self.taps = []
         self.nudge = 0.0             # seconds: + = effects later
+        self.link_last = None        # (time, bpm, beat) Link last gave, while following it
 
     def linked(self):
         return self.pref != "manual" and self.link is not None and self.link.peers() > 0
@@ -328,7 +329,16 @@ class Clock:
             if tb:
                 bpm, beat = tb
                 beat += (now - time.perf_counter() + LINK_AHEAD) * bpm / 60.0
-                return bpm, beat - self.nudge * bpm / 60.0
+                beat -= self.nudge * bpm / 60.0
+                self.link_last = (now, bpm, beat)
+                return bpm, beat
+        last, self.link_last = self.link_last, None
+        if last:
+            # Link just went away: carry on at Serato's tempo, on the same
+            # beat, instead of jumping to a BPM from some time ago
+            t, bpm, beat = last
+            self.manual_bpm = round(bpm, 2)
+            self.anchor = t - self.nudge - beat * 60.0 / self.manual_bpm
         bpm = self.manual_bpm
         return bpm, (now - self.anchor - self.nudge) * bpm / 60.0
 
@@ -343,15 +353,20 @@ class Clock:
 
     def set_manual(self, bpm):
         bpm = float(bpm)
+        now = time.perf_counter()
+        _, beat = self.bpm_beat(now)
         if abs(bpm - self.manual_bpm) > 1e-6:
             # keep the beat where it is while the tempo changes
-            now = time.perf_counter()
-            _, beat = self.bpm_beat(now)
             self.manual_bpm = bpm
             self.anchor = now - self.nudge - beat * 60.0 / bpm
 
     def tap(self, t=None):
         t = time.perf_counter() if t is None else t
+        if self.linked() or self.link_last:
+            # the first tap only moves the beat: the tempo stays Serato's
+            # until you tap a new one
+            self.manual_bpm = round(self.bpm_beat(t)[0], 2)
+            self.link_last = None
         if self.taps and t - self.taps[-1] > 2.0:
             self.taps = []
         self.taps = (self.taps + [t])[-8:]

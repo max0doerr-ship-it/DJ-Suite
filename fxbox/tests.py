@@ -1171,6 +1171,54 @@ def test_link_takes_over_from_a_tapped_bpm():
         hub.SETTINGS_PATH = old
 
 
+def test_tap_with_link_on_keeps_seratos_tempo():
+    """The first tap switched to the BPM typed or tapped some time ago."""
+    link = _Link(1)
+    ck = se.Clock(link, 90.0)
+    now = time.perf_counter()
+    ck.tap(now)
+    assert ck.mode() == "MANUAL" and ck.bpm_beat(now) == (128.0, 0.0)      # same tempo, the beat is on the tap
+    ck.tap(now + 0.5)
+    assert ck.bpm_beat(now)[0] == 120.0                                    # tapping on sets your own
+    # ... also when Link blinks: what you tapped stays
+    link.n = 0
+    assert ck.bpm_beat(now)[0] == 120.0
+
+
+def test_losing_link_carries_on_at_its_tempo():
+    """Serato's Link going off made the drums jump to an old BPM, off the beat."""
+    hub, h = _fake_hub()
+    _, path = _settings_file(None)
+    old, hub.SETTINGS_PATH = hub.SETTINGS_PATH, path
+    h.link, h.link_seen, h.over_link = _Link(1), None, False
+    h.settings["manual_bpm"] = 90.0
+    h.brain = se.Brain(h.controls, lambda m: None, se.Clock(h.link, 90.0))
+    ck = h.brain.clock
+    try:
+        h._apply_sync()
+        h._link_check()
+        assert h.settings["manual_bpm"] == 90.0
+        now = time.perf_counter()
+        bpm, beat = ck.bpm_beat(now)
+        assert bpm == 128.0
+        h.link.n = 0
+        bpm, later = ck.bpm_beat(now + 60.0 / 128)
+        assert bpm == 128.0 and abs(later - beat - 1.0) < 1e-6             # one beat on
+        h._link_check()
+        assert h.settings["manual_bpm"] == 128.0
+        h.update_settings({"sync_nudge": 10})                              # and nothing brings the old one back
+        assert ck.bpm_beat(now)[0] == 128.0
+        h.update_settings({"tempo": "manual", "manual_bpm": 100.0})        # typing one still does
+        assert ck.bpm_beat(now)[0] == 100.0
+        h.link.n = 1
+        h.update_settings({"tempo": "auto"})
+        assert ck.bpm_beat(now)[0] == 128.0
+        h.update_settings({"tempo": "manual", "manual_bpm": 100.0})        # the same one again, with Link on
+        assert ck.bpm_beat(now)[0] == 100.0
+    finally:
+        hub.SETTINGS_PATH = old
+
+
 def test_fine_timer_kept_while_hidden():
     """4.35: Windows 11 may drop the 1 ms timer of a program without a
     visible window: fxbox switches that off, and an older Windows is fine."""
