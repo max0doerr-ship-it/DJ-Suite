@@ -1077,7 +1077,8 @@ def make_handler(suite: Suite):
                 return self._send(400, {"error": "bad length"})
             raw = self.rfile.read(n)  # always read it, so a kept-alive connection stays in step
             # JSON only: a plain web form from some site can't send that to us
-            if not self._local() or "application/json" not in (self.headers.get("Content-Type") or ""):
+            if not self._local() or (
+                    self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
                 return self._send(403, {"error": "forbidden"})
             try:
                 body = json.loads(raw or b"{}")

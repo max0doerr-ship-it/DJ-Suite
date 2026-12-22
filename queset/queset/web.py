@@ -1032,7 +1032,8 @@ def make_handler(session: Session):
                 self.close_connection = True
                 return self._send(400, {"error": "bad length"})
             raw = self.rfile.read(n)
-            if not self._local() or "application/json" not in (self.headers.get("Content-Type") or ""):
+            if not self._local() or (
+                    self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
                 return self._send(403, {"error": "forbidden"})
             try:
                 b = json.loads(raw or b"{}")
