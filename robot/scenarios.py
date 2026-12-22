@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import time
 from pathlib import Path
 
-from dj import DJ, INSTALLED, WORK, Failed, Window, install, kill, wait_for
+from dj import DJ, INSTALLED, PORTS, WORK, Failed, Window, install, port_open, wait_for
 
 SUGAR, LOSING_IT, DELILAH_X, DELILAH, SPACE_JAM = 1, 2, 3, 4, 5  # the stand-in's tracks
 SNARE, KICK = 50, 51  # the Sampler slots fxbox plays them from
@@ -143,10 +144,10 @@ def off_beat(hits: list[dict], step: float) -> list[float]:
     return out
 
 
-def on_the_beat(hits: list[dict], step: float, at_least: int) -> None:
+def on_the_beat(hits: list[dict], step: float, at_least: int, nudge: float = 0) -> None:
     if len(hits) < at_least:
         raise Failed(f"only {len(hits)} hits, expected {at_least} or more")
-    late = off_beat(hits[1:], step)  # the first plays as soon as the pad goes down
+    late = [round(x - nudge, 1) for x in off_beat(hits[1:], step)]  # the first plays as soon as the pad goes down
     print("   ms off the beat:", late, flush=True)
     bad = [x for x in late if abs(x) > 12]  # a busy test computer hiccups; a DJ hears 20 ms
     if len(bad) > len(late) * 0.15:
@@ -337,49 +338,142 @@ def things_go_wrong(dj: DJ, _):
         dj.closed()
 
 
+def set_it_up(dj: DJ) -> str:
+    """Change what a DJ changes: Live's help closed, FX's nudge moved, a set saved. Gives the nudge."""
+    dj.open()
+    dj.app.click("Got it", "Button")
+    dj.tab("FX")
+    dj.app.sees("0 ms", seconds=30)
+    nudge = next((e for t, _, e in dj.app.things("Text") if t == "Nudge"), None)
+    sliders = [e for e in dj.app.spec().descendants(control_type="Slider")]
+    y = nudge.rectangle().mid_point().y
+    min(sliders, key=lambda e: abs(e.rectangle().mid_point().y - y)).click_input()
+    dj.keys("{RIGHT}{RIGHT}{RIGHT}")
+    dj.app.sees("ms later")
+    kept = next(t for t, _, _ in dj.app.things("Text") if t.endswith("ms later"))
+    save_robot_set(dj)
+    dj.tab("Sets")
+    dj.app.sees("Robot set", seconds=20)
+    time.sleep(1)
+    return kept
+
+
+def save_robot_set(dj: DJ) -> None:
+    (dj.downloads() / "robot.segue-set.json").write_text(json.dumps(ROBOT_SET), encoding="utf-8")
+
+
+def still_set_up(dj: DJ, nudge: str) -> None:
+    with dj.step("The set is still there"):
+        dj.open()
+        dj.tab("Sets")
+        dj.app.sees("Robot set", seconds=30)
+    with dj.step(f"FX still has its nudge ({nudge})"):
+        dj.tab("FX")
+        dj.app.sees(nudge, seconds=30)
+    with dj.step("Cues opens"):
+        dj.tab("Cues")
+        dj.app.sees("Add tracks to cue", seconds=40)
+
+
+def no_help_in_live(dj: DJ) -> None:
+    with dj.step("Live doesn't explain itself again"):
+        dj.tab("Live")
+        dj.app.sees("Serato closed")
+        time.sleep(2)
+        if "How Live works" in dj.app.text():
+            raise Failed("Live forgot that Got it was pressed")
+
+
 def updating(dj: DJ, options):
     """Go from the last release to this version and keep what the DJ set up."""
-    old, new = options.last_release, options.setup
-    try:
-        with dj.step("Install the last release and set it up"):
-            shutil.rmtree(INSTALLED, ignore_errors=True)
-            install(old)
-            dj.open()
-            dj.app.click("Got it", "Button")
-            dj.tab("FX")
-            dj.app.sees("0 ms", seconds=30)
-            nudge = next((e for t, _, e in dj.app.things("Text") if t == "Nudge"), None)
-            sliders = [e for e in dj.app.spec().descendants(control_type="Slider")]
-            y = nudge.rectangle().mid_point().y
-            slider = min(sliders, key=lambda e: abs(e.rectangle().mid_point().y - y))
-            slider.click_input()
-            dj.keys("{RIGHT}{RIGHT}{RIGHT}")
-            dj.app.sees("ms later")
-            kept = next(t for t, _, _ in dj.app.things("Text") if t.endswith("ms later"))
-        with dj.step("Save a set"):
-            (dj.downloads() / "robot.segue-set.json").write_text(json.dumps(ROBOT_SET), encoding="utf-8")
-            dj.tab("Sets")
-            dj.app.sees("Robot set", seconds=20)
-            time.sleep(1)
-        with dj.step("Close it and install this version over it"):
-            dj.press_close()
-            dj.closed()
-            install(new)
-        with dj.step("The set is still there"):
-            dj.open()
-            dj.tab("Sets")
-            dj.app.sees("Robot set", seconds=30)
-        with dj.step(f"FX still has its nudge ({kept})"):
-            dj.tab("FX")
-            dj.app.sees(kept, seconds=30)
-        with dj.step("Live doesn't explain itself again"):
-            dj.tab("Live")
-            dj.app.sees("Serato closed")
-            time.sleep(2)
-            if "How Live works" in dj.app.text():
-                raise Failed("Live forgot that Got it was pressed")
-    finally:
-        kill("DJ Suite.exe")
+    with dj.step("Install the last release and set it up"):
+        shutil.rmtree(INSTALLED, ignore_errors=True)
+        install(options.last_release)
+        nudge = set_it_up(dj)
+    with dj.step("Close it and install this version over it"):
+        dj.press_close()
+        dj.closed()
+        install(options.setup)
+    still_set_up(dj, nudge)
+    no_help_in_live(dj)
 
 
-ALL = {f.__name__: f for f in (first_night, playing_a_gig, planning_a_set, pads, cueing_tracks, things_go_wrong, updating)}
+def going_back(dj: DJ, options):
+    """This version doesn't please: install the last release over it, and keep what the DJ set up."""
+    with dj.step("Set this version up"):
+        nudge = set_it_up(dj)
+    with dj.step("Close it and install the last release over it"):
+        dj.press_close()
+        dj.closed()
+        install(options.last_release)
+    still_set_up(dj, nudge)
+    no_help_in_live(dj)
+    with dj.step("With Serato and the LPD8, the pads play on the beat, nudge included"):
+        dj.press_close()
+        dj.closed()
+        ready_for_pads(dj)
+        hold_a_kick(dj, nudge)
+
+
+def hold_a_kick(dj: DJ, nudge: str) -> None:
+    dj.app.sees("locked to Serato's beat", "128.0")
+    since = len(dj.serato.midi())
+    dj.lpd8.down(1)
+    time.sleep(4)
+    dj.lpd8.up(1)
+    on_the_beat(dj.serato.hits(KICK, since), 1, 7, nudge=float(nudge.split()[0]))
+
+
+def updating_from_041(dj: DJ, options):
+    """Go from 0.4.1, which ran on the computer's own Python, with the tempo tapped by hand there."""
+    import sys
+    import urllib.request
+
+    import psutil
+
+    def old_parts():
+        """0.4.1 and the parts it started (it ran them with Python, not with DJ Suite.exe)."""
+        out = []
+        for p in psutil.process_iter(["name", "cmdline"]):
+            cmd = " ".join(p.info["cmdline"] or [])
+            if (p.info["name"] or "").lower().startswith("python") and (str(INSTALLED) in cmd or "-m ai_dj" in cmd):
+                out.append(p)
+        return out
+
+    with dj.step("Install 0.4.1 and use it, with a tapped tempo, a nudge and a set"):
+        shutil.rmtree(INSTALLED, ignore_errors=True)
+        install(options.first_release)
+        settings = INSTALLED / "fxbox" / "settings.json"
+        settings.write_text(json.dumps({"tempo": "manual", "manual_bpm": 134.0, "sync_nudge": 5}))
+        save_robot_set(dj)
+        subprocess.Popen([sys.executable, str(INSTALLED / "djsuite.py"), "--no-window"], cwd=INSTALLED)
+        if not wait_for(lambda: port_open(8765) and port_open(8766), 60):
+            raise RuntimeError(f"0.4.1 didn't start: FX {port_open(8765)}, Live {port_open(8766)}")
+        with urllib.request.urlopen("http://127.0.0.1:8766/api/sets", timeout=20) as sets:  # its Sets tab
+            if "Robot set" not in sets.read().decode():
+                raise RuntimeError("0.4.1 didn't pick the set up")
+        time.sleep(3)
+    with dj.step("Close it and install this version over it"):
+        for p in old_parts():
+            try:
+                p.kill()
+            except psutil.NoSuchProcess:
+                pass
+        if not wait_for(lambda: not any(port_open(p) for p in PORTS), 15):
+            raise RuntimeError("0.4.1 is still running")
+        (dj.downloads() / "robot.segue-set.json").unlink()  # so the set can only come from 0.4.1's folder
+        install(options.setup)
+        if (INSTALLED / "DJ Suite.bat").exists():
+            raise Failed("0.4.1's launcher is still there")
+    nudge = "5 ms later"
+    still_set_up(dj, nudge)
+    with dj.step("With Serato and the LPD8, FX follows Serato instead of the old tapped tempo"):
+        dj.press_close()
+        dj.closed()
+        ready_for_pads(dj)
+        hold_a_kick(dj, nudge)
+
+
+ALL = {f.__name__: f for f in (first_night, playing_a_gig, planning_a_set, pads, cueing_tracks, things_go_wrong,
+                               updating, going_back, updating_from_041)}
+NEEDS = {"updating": "last_release", "going_back": "last_release", "updating_from_041": "first_release"}

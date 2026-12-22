@@ -3,7 +3,7 @@
 DJ Suite's data between scenarios, so it refuses to run anywhere else.
 
     python robot/run.py --setup DJ-Suite-Setup.exe [--last-release old\\DJ-Suite-Setup.exe]
-                        [--report folder] [scenario ...]
+                        [--first-release 0.4.1\\DJ-Suite-Setup.exe] [--report folder] [scenario ...]
 
 Exit code 0: every scenario passed. The report is <folder>/index.html, with a picture per step."""
 
@@ -110,6 +110,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--setup", type=Path, required=True)
     ap.add_argument("--last-release", type=Path)
+    ap.add_argument("--first-release", type=Path, help="0.4.1's setup, the first one there was")
     ap.add_argument("--report", type=Path, default=Path("robot-report"))
     ap.add_argument("--title", default="Robot DJ")
     ap.add_argument("scenario", nargs="*")
@@ -118,7 +119,7 @@ def main() -> int:
         print("The robot DJ deletes Serato's library and DJ Suite's data between scenarios: it only runs on GitHub's machines.")
         return 2
     from dj import CLEAN, DJ, INSTALLED, install, mirror
-    from scenarios import ALL
+    from scenarios import ALL, NEEDS
     wrong = set(a.scenario) - set(ALL)
     if wrong:
         ap.error(f"no scenario {', '.join(wrong)}; there are {', '.join(ALL)}")
@@ -128,7 +129,7 @@ def main() -> int:
     install(a.setup)
     mirror(INSTALLED, CLEAN)
     for name, play in ALL.items():
-        if (a.scenario and name not in a.scenario) or (name == "updating" and not a.last_release):
+        if (a.scenario and name not in a.scenario) or (name in NEEDS and not getattr(a, NEEDS[name])):
             continue
         report.begin(name, (play.__doc__ or "").strip())
         start = time.monotonic()

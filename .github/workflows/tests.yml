@@ -143,15 +143,17 @@ jobs:
         with:
           name: setup-for-robot
           path: new
-      - name: The last release, to update from
+      - name: The last release and the first one with a setup, to update from
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download --pattern DJ-Suite-Setup.exe --dir old
+        run: |
+          gh release download --pattern DJ-Suite-Setup.exe --dir old
+          gh release download v0.4.1 --pattern DJ-Suite-Setup.exe --dir first
       - name: Use DJ Suite like a DJ
         env:
           ROBOT_SHOTS_TO_LOG: "1"
-        run: python -X utf8 -u robot/run.py --setup new/DJ-Suite-Setup.exe --last-release old/DJ-Suite-Setup.exe
+        run: python -X utf8 -u robot/run.py --setup new/DJ-Suite-Setup.exe --last-release old/DJ-Suite-Setup.exe --first-release first/DJ-Suite-Setup.exe
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
