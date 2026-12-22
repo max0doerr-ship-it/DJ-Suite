@@ -244,9 +244,12 @@ def _open(path: Path):
     if kind == "id3":
         ext = path.suffix.lower()
         # WAV: Serato keeps an ID3 tag in a lowercase "id3 " RIFF chunk, which is what mutagen writes
-        f = AIFF(str(path)) if ext in (".aiff", ".aif") else WAVE(str(path)) if ext == ".wav" else MP3(str(path))
+        cls = AIFF if ext in (".aiff", ".aif") else WAVE if ext == ".wav" else MP3
+        f = cls(str(path))
         if f.tags is None:
             f.add_tags()
+        elif f.tags.version[1] == 3:
+            f = cls(str(path), translate=False)     # the frames as they are, not turned into their v2.4 versions
         return kind, f
     if kind == "mp4":
         f = MP4(str(path))
@@ -261,9 +264,10 @@ def _open(path: Path):
 
 def _save(kind, f) -> None:
     """Saves the tags. An ID3 tag keeps its version: mutagen would turn every ID3v2.3 tag (what most music
-    software writes) into v2.4, which older players, car stereos and Windows 7's Explorer can't read."""
+    software writes) into v2.4, which older players, car stereos and Windows 7's Explorer can't read. Its other
+    frames stay as they were (the year is TYER in v2.3, TDRC in v2.4; several artists stay several)."""
     if kind == "id3" and getattr(f.tags, "version", (2, 4, 0))[1] == 3:
-        f.save(v2_version=3)
+        f.save(v2_version=3, v23_sep=None)
     else:
         f.save()
 
