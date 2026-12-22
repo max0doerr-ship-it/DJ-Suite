@@ -200,6 +200,8 @@ def pair_tables(tracks: list[dict], s: Settings, style) -> tuple[list[list[float
             if i == j:
                 continue
             r = score_track(a, b, soft, style)
+            if r is None:  # nothing known about a (not analysed, no tags): shown as a rough mix
+                continue
             score[i][j] = r["score"]
             parts[i][j] = r["parts"]
             for crit, on in s.filters.items():
