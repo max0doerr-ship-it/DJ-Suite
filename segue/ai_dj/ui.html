@@ -1145,7 +1145,7 @@ $("#list").addEventListener("click", e => {
 $("#big-text").onclick = () => { prefs.big = !prefs.big; save(); renderControls(); };
 // Settings close again when you click anywhere else.
 document.addEventListener("mousedown", e => {
-  if (!e.target.closest("#prefs, #gear")) toggleSettings(false);
+  if (!e.target.closest("#prefs, #gear, .embed-gear")) toggleSettings(false);
 });
 document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => {
   const k = b.dataset.s, lim = k === "tol" ? [1, 20] : [0, 9];
