@@ -87,6 +87,19 @@ def test_start_leaves_a_running_tool_alone(tmp_path, monkeypatch):
         srv.server_close()
 
 
+def test_nothing_starts_once_the_window_is_gone(tmp_path, monkeypatch):
+    """The window closed right after opening: parts still being started were left running."""
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+    fx = make_fxbox(tmp_path)
+    s.settings["fxbox_dir"] = str(fx)
+    spawned = []
+    monkeypatch.setattr(djsuite, "spawn", lambda *a, **k: spawned.append(a) or Alive())
+    s.over = True
+    s.closing = True
+    s.autostart()
+    assert spawned == [] and s.closing
+
+
 def test_starts_a_stopped_tool_detached(tmp_path, monkeypatch):
     fx = tmp_path / "fxbox"
     fx.mkdir()
