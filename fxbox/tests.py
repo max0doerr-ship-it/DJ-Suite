@@ -766,6 +766,55 @@ def test_hub_settings_are_checked():
     assert hub.missing_packages() is not None
 
 
+def test_effect_does_not_stick_when_the_port_dies():
+    """The MIDI port to Serato died while ECHO was held: after reconnecting,
+    the echo stayed on for good (its button is a toggle, so the next press
+    switched it off)."""
+    for pids, off in (([7], True), ([8], False)):       # Serato still running / restarted: all off by itself
+        hub, h = _fake_hub()
+        sent, dead = [], []
+        old, hub.serato_pids = hub.serato_pids, lambda: [7]
+
+        class Port:
+            def send_raw(self, m):
+                if dead:
+                    raise OSError("gone")
+                sent.append(m)
+
+            def close(self):
+                pass
+
+        def open_out():
+            h.serato_out = h.serato_out or Port()
+            return True
+        h._open_out, h.link, h.info = open_out, None, ""
+        h._start_link = lambda: None
+
+        def settle():
+            time.sleep(0.15)
+        try:
+            h.settings["fx_pads"], h.serato_out = se.CLASSIC_PADS, None
+            h.controls = h._new_controls()
+            h.start()
+            h.brain._shift_key(0, 2)
+            h.controls.pad(se.CLASSIC_PADS.index("ECHO"), True, "lpd8")
+            h.brain.poke(); settle()
+            echo = se.message_for(0, "FX1")
+            assert sent[-2:] == echo
+            dead.append(1)
+            h.controls.pad(se.CLASSIC_PADS.index("ECHO"), False, "lpd8")
+            h.brain.poke(); settle()
+            assert h.serato_out is None and not h._alive()
+            del sent[:], dead[:]
+            hub.serato_pids = lambda: pids
+            h.start(); settle()                         # what the watchdog does
+            assert sent == (echo if off else []), sent
+            assert h.brain.key_now[0] == (2 if off else 0) and h.left_on is None
+        finally:
+            h.stop()
+            hub.serato_pids = old
+
+
 def test_pad_wakes_a_stopped_fxbox():
     """4.19: hitting a pad while fxbox is stopped starts it again (not while updating)."""
     import hub
