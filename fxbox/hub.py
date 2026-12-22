@@ -791,10 +791,15 @@ class Hub:
             if self.brain is not None:
                 self.brain.layout = layout
             log.info("pads switched to %s", layout)
-        try:
-            save_settings(self.settings)
-        except Exception as e:
-            log.warning("couldn't save settings: %s", e)
+
+        def save():
+            try:
+                save_settings(self.settings)
+            except Exception as e:
+                log.warning("couldn't save settings: %s", e)
+        # in the background: this runs inside the pad hit that switched, and
+        # a settings.json held by Windows made that hit wait up to a second
+        threading.Thread(target=save, daemon=True, name="save").start()
 
     def _start_serato(self):
         if not self._open_out():

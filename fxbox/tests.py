@@ -1597,6 +1597,29 @@ def test_echo_out_is_not_a_new_track():
     assert b.key_now[0] == 0
 
 
+def test_switching_pads_never_waits_for_the_disk():
+    """The pad hit that switches effects / stems also saved settings.json: with
+    the file held (antivirus, OneDrive, read-only) that hit came a second late."""
+    hub, h = _fake_hub()
+    saved, go = threading.Event(), threading.Event()
+    old = hub.save_settings
+
+    def held(s):
+        go.wait(10)
+        saved.set()
+    hub.save_settings = held
+    try:
+        t = threading.Thread(target=h.set_layout, args=("stems",), daemon=True)
+        t.start(); t.join(5)
+        assert not t.is_alive(), "the pad waits for the disk"
+        assert h.controls.pad_names == se.STEM_PADS
+        go.set()
+        assert saved.wait(5)                         # and it is still saved
+    finally:
+        go.set(); t.join(5)
+        hub.save_settings = old
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 # the slow ones: they render seconds of audio through the demo engine
 SLOW = {"test_beat_finder", "test_every_pad", "test_knobs_extremes", "test_render"}
