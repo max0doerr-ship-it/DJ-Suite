@@ -803,11 +803,10 @@ class Session:
         def run():
             msg, kind = "", "ok"
             try:
-                try:
-                    restored = [item["path"] for item in json.loads(last.read_text(encoding="utf-8"))]
-                except Exception:
-                    restored = []
+                restored = [item["path"] for item in serato.read_backup(last)]
                 done, errors = serato.undo_backup(last)
+                left = {item["path"] for item in serato.read_backup(last)} if last.exists() else set()
+                restored = [p for p in restored if p not in left]
                 try:
                     written_log.forget(restored)
                 except OSError:
@@ -819,6 +818,8 @@ class Session:
                 msg = f"Restored {done} track(s)."
                 if errors:
                     msg += f" {len(errors)} couldn't be restored: " + "; ".join(errors[:3])
+                    if left:
+                        msg += ". If the drive is unplugged, plug it in and click Undo again."
                     kind = "warn"
             except Exception as exc:
                 msg, kind = f"Undo failed: couldn't read the backup {last.name}: {exc}", "err"

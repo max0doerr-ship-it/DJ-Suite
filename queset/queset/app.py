@@ -1984,13 +1984,11 @@ class QueSetApp:
                 if t.result and t.result.get("ok") and t.result.get("_sig") and not t.edited]
 
         def run():
-            import json
             try:
-                restored = [item["path"] for item in json.loads(last.read_text(encoding="utf-8"))]
-            except Exception:
-                restored = []
-            try:
+                restored = [item["path"] for item in serato.read_backup(last)]
                 done, errors = serato.undo_backup(last)
+                left = {item["path"] for item in serato.read_backup(last)} if last.exists() else set()
+                restored = [p for p in restored if p not in left]
             except Exception as exc:
                 self.events.put(("call", lambda e=exc: self._undo_done(last, 0, [], [], e)))
                 return
@@ -2021,6 +2019,8 @@ class QueSetApp:
         msg = f"Restored {done} track(s)."
         if errors:
             msg += f" {len(errors)} couldn't be restored."
+            if last.exists():
+                msg += " If the drive is unplugged, plug it in and click Undo again."
             messagebox.showwarning("Undo", msg + "\n\n" + "\n".join(errors[:10]))
         self._set_status(msg, "warn" if errors else "ok")
         while self._jobs and not self.busy:
