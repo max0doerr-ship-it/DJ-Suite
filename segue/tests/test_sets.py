@@ -101,6 +101,20 @@ class TestStore(unittest.TestCase):
         self.assertEqual(self.store.follow("abc", [])["done"], [])
 
 
+    def test_changing_the_set_you_play_goes_on(self):
+        """A track added or moved in the middle of a set: Live stopped following it."""
+        self.store.save(a_set("One", "Two", "Three", "One"))
+        self.store.start("abc", [{"title": "Earlier", "artist": "DJ"}])
+        self.store.mark("abc", 0, True)
+        self.store.mark("abc", 1, True)
+        self.store.save(a_set("New", "Two", "One", "Extra", "Three", "One", updated="2026-10-11T22:00:00Z"))
+        s = self.store.follow("abc", [])
+        self.assertEqual((s["active"], s["done"], s["up_next"]), (True, [1, 2], 3))
+        self.assertEqual(self.store.active_id(), "abc")
+        s = self.store.follow("abc", [{"title": "Earlier", "artist": "DJ"}, {"title": "Extra", "artist": "DJ"}])
+        self.assertEqual((s["done"], s["up_next"]), ([1, 2, 3], 4))
+
+
 class TestCatalog(unittest.TestCase):
     def test_streams_first_without_duplicates(self):
         lib = [

@@ -214,7 +214,7 @@ class SetStore:
         tmp.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
         os.replace(tmp, self._path(s["id"]))
         if old and [name_key(t) for t in old["tracks"]] != [name_key(t) for t in s["tracks"]]:
-            self.reset(s["id"])  # the running order changed, so start it fresh
+            self._order_changed(old, s)
         return s
 
     def get(self, set_id: str) -> dict[str, Any] | None:
@@ -321,6 +321,23 @@ class SetStore:
         data = self._progress()
         if data.pop(_safe_id(set_id), None) is not None:
             self._write_progress(data)
+
+    def _order_changed(self, old: dict, new: dict) -> None:
+        """A set you're playing goes on, and what you've played of it stays ticked off wherever it
+        is now. Any other set starts fresh."""
+        data = self._progress()
+        p = data.get(new["id"], {})
+        if not p.get("active"):
+            self.reset(new["id"])
+            return
+        played = [name_key(old["tracks"][i]) for i in p.get("done", []) if i < len(old["tracks"])]
+        done = []
+        for i, t in enumerate(new["tracks"]):
+            if name_key(t) in played:
+                played.remove(name_key(t))  # in the set twice, played once: only the first is ticked off
+                done.append(i)
+        p["done"] = done
+        self._write_progress(data)
 
     @_locked
     def mark(self, set_id: str, index: int, done: bool) -> None:
