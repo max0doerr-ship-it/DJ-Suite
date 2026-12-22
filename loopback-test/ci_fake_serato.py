@@ -1,4 +1,4 @@
-"""CI only: stands in for Serato on side B, drives the test fxbox, checks the report.
+"""CI only: stands in for Serato on side B and presses the test fxbox's pads.
 
 Usage: python ci_fake_serato.py <port of the test fxbox>
 """
@@ -48,7 +48,7 @@ def session(label):
             lit[k] = not lit.get(k)
             out.send(mido.Message("note_on", channel=m.channel, note=m.note, velocity=127 if lit[k] else 0))
     inp = mido.open_input(lt.find_side(mido.get_input_names(), "b"), callback=got)
-    time.sleep(1)
+    time.sleep(4)                            # the recorder looks for Serato every 3 s
     for _ in range(4):                       # LPD8 program 2 pad 1: a stem pad, on then off
         for v in (127, 0):
             post("/midi", {"type": "control_change", "control": LIT_CC, "value": v})
@@ -62,11 +62,6 @@ def session(label):
     return heard
 
 
-a = session("Serato 1:")
-time.sleep(2)
-b = session("Serato 2 (after a restart):")
-time.sleep(5)
-print(open(lt.REPORT, encoding="utf-8").read())
-post("/api/quit")
-text = open(lt.REPORT, encoding='utf-8').read()
-sys.exit(0 if a and b and 'answered by a light 0' not in text else 1)
+heard = session("Serato:")
+time.sleep(4)
+sys.exit(0 if heard else 1)

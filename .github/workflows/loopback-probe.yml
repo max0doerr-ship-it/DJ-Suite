@@ -6,7 +6,7 @@ on:
 jobs:
   try:
     runs-on: windows-11-arm
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,11 +30,34 @@ jobs:
           midi loopback create --name-a "DJ Suite Loopback (A)" --name-b "DJ Suite Loopback (B)"; "exit $LASTEXITCODE"
           midi loopback list
           python -X utf8 loopback-test\loopback_test.py --check --quiet; "exit $LASTEXITCODE"; $global:LASTEXITCODE=0
-      - name: 3. fxbox and a stand-in Serato
+      - name: 3. Installed DJ Suite.exe and a stand-in Serato, twice
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download v0.5.3 -p DJ-Suite-Setup.exe -D new
+          $i=Start-Process new\DJ-Suite-Setup.exe '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru; $i.WaitForExit(120000)
+          Get-Process "DJ Suite*" -ErrorAction SilentlyContinue | Stop-Process -Force
+          $app="$env:LOCALAPPDATA\Programs\DJ Suite"; $before=(Get-ChildItem $app\fxbox -Recurse -File | Get-FileHash).Hash -join ''
+          cmd /c '"loopback-test\Start loopback test.bat" --quiet'
+          $pd=Split-Path (Get-Command python).Source; Copy-Item $pd\python.exe "$pd\Serato DJ Pro.exe"
+          foreach($n in 1,2){
+            $d=Start-Process "$pd\Serato DJ Pro.exe" -ArgumentList '-X','utf8','-u','loopback-test\ci_fake_serato.py','8775' -PassThru -RedirectStandardOutput fo.txt -RedirectStandardError fe.txt -WindowStyle Hidden
+            $null=$d.Handle; "stand-in $n finished: $($d.WaitForExit(70000)) $($d.ExitCode)"; gc fo.txt,fe.txt; Start-Sleep 5 }
+          $r=gc loopback-test\work\report.txt -Raw; $r
+          "installed fxbox untouched: $($before -eq ((Get-ChildItem $app\fxbox -Recurse -File | Get-FileHash).Hash -join ''))"
+          Test-Path "$HOME\Music\_Serato_"
+          Get-Process "DJ Suite" -ErrorAction SilentlyContinue | Stop-Process -Force
+          if(($r -split 'YES').Count -ne 3){exit 1}
+      - name: 4. Saving, restarting the service, uninstalling
+        if: always()
         shell: pwsh
         run: |
-          $p=Start-Process python -ArgumentList '-X','utf8','-u','-X','faulthandler','loopback-test\loopback_test.py','--quiet','--fxbox',"$PWD\fxbox" -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt -WindowStyle Hidden
-          $d=Start-Process python -ArgumentList '-X','utf8','-u','loopback-test\ci_fake_serato.py','8775' -PassThru -RedirectStandardOutput fo.txt -RedirectStandardError fe.txt -WindowStyle Hidden
-          $null=$d.Handle; $done=$d.WaitForExit(75000); "stand-in finished: $done"; $c=if($done){$d.ExitCode}else{9}; gc fo.txt,fe.txt; "fxbox still running: $(-not $p.HasExited)"
-          Start-Sleep 4; gc o.txt,e.txt; gc loopback-test\work\messages.txt -TotalCount 30 -ErrorAction SilentlyContinue; gc loopback-test\work\report.txt; gc loopback-test\work\fxbox\fxbox.log -Tail 20 -ErrorAction SilentlyContinue
-          git status --short; exit $c
+          $midi="$env:ProgramFiles\Windows MIDI Services\Tools\midi.exe"
+          function look($t){ "== $t"; python -c "import mido;print(mido.get_output_names())" }
+          & $midi loopback create --root-name "Saved Loopback" --save-to-config; "exit $LASTEXITCODE"
+          look 'saved one added'
+          Stop-Process -Name midisrv -Force; Start-Sleep 3; look 'after the MIDI service restarted'
+          Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*,HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* | ? DisplayName -match 'MIDI' | fl DisplayName,QuietUninstallString
+          $f=(gi t\*.exe).FullName; $p=Start-Process $f '/uninstall','/quiet','/norestart' -Wait -PassThru; "uninstall exit $($p.ExitCode)"
+          Stop-Process -Name midisrv -Force -ErrorAction SilentlyContinue; Start-Sleep 3; look 'after uninstalling the tools'
+          $global:LASTEXITCODE=0

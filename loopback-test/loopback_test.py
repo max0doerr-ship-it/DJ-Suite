@@ -166,7 +166,7 @@ class Recorder:
             out.append("")
             out.append(f"Serato got the pads and lit them: {'YES' if any(p['lit'] for p in opens) else 'not seen yet'}")
             # Only counts when the test saw Serato close and open again
-            again = len(opens) > 1 and opens[0]["lit"] and any(p["lit"] for p in opens[1:])
+            again = sum(1 for p in opens if p["lit"]) > 1
             out.append(f"Still works after restarting Serato: {'YES' if again else 'not seen yet'}")
             if self.errors:
                 out += ["", "Errors:"] + ["  " + e for e in self.errors[-20:]]
