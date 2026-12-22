@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .serato import _ro_connect, stream_id, stream_service
-from .serato_find import CTRL, DOWN, TO_FIRST_RESULT, Keys, search_text
+from .serato_find import CTRL, DOWN, TO_FIRST_RESULT, Keys, search_text, serato_keys, take_clipboard
 from .sets import same_track
 
 TAB = 0x09
@@ -119,7 +119,8 @@ class Prepare:
     def _run(self, tracks: list[dict], db: Path) -> None:
         result = "failed"
         try:
-            result = self._add_all(tracks, db)
+            with serato_keys:  # so a find or load doesn't search in the middle of this
+                result = self._add_all(tracks, db)
         except sqlite3.Error as exc:  # a Serato that keeps Prepare some other way
             print(f"Add to Prepare: can't read Serato's Prepare: {exc}")
             result = "unreadable"
@@ -152,7 +153,7 @@ class Prepare:
                 raise _Stop("switched_away")
             keys.chord(*chord)
 
-        before = keys.get_clipboard()
+        before = take_clipboard(keys)
         try:
             for i, t in enumerate(tracks):
                 self._set(at=i + 1)
