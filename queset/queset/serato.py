@@ -275,7 +275,7 @@ def _save(kind, f) -> None:
         f.save()
 
 
-def _change(path: Path, change) -> None:
+def _change(path: Path, change, before_swap=None) -> None:
     """Changes a track's tags with `change(kind, f)`, which returns the frame that must be in the file afterwards (or
     None). The change is made in a copy, and only a finished, checked copy takes the track's place: an unplugged USB
     stick, a full drive or a crash halfway through leaves the track as it was. (New tags often move all the audio in
@@ -300,6 +300,8 @@ def _change(path: Path, change) -> None:
         now = os.stat(real)
         if (now.st_size, now.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
             raise RuntimeError("another program changed the file just now: write it again")
+        if before_swap:
+            before_swap()
         try:
             os.replace(copy, real)
         except PermissionError:
@@ -437,9 +439,11 @@ def read_cues(path: str | Path) -> list[Cue]:
     return out
 
 
-def write_cues(path: str | Path, cues: list[Cue], loops: list[Loop] | None = None) -> dict[str, str]:
+def write_cues(path: str | Path, cues: list[Cue], loops: list[Loop] | None = None,
+               log: BackupLog | None = None) -> dict[str, str]:
     """Replaces every hotcue in the file with `cues`; keeps flips and the rest. With `loops`, QueSet's saved loops
-    are replaced by these (the DJ's own loops stay); without, loops are left alone. Returns the old frames."""
+    are replaced by these (the DJ's own loops stay); without, loops are left alone. Returns the old frames,
+    which go into `log` before the file changes: a track whose old cues can't be kept for Undo isn't written."""
     path = Path(path)
     kind, f = _open(path)
     backup = _raw_frames(kind, f)
@@ -486,7 +490,7 @@ def write_cues(path: str | Path, cues: list[Cue], loops: list[Loop] | None = Non
                 del f.tags[FLAC_V1]
         return base64.b64encode(data).decode()
 
-    _change(path, change)
+    _change(path, change, lambda: log.add(path, backup) if log else None)
     return backup
 
 
@@ -542,6 +546,8 @@ class BackupLog:
         with open(self.path, "r+b") as fh:
             fh.seek(-2, os.SEEK_END)          # before the closing "\n]"
             fh.write(b",\n" + data + b"\n]")
+            fh.flush()
+            os.fsync(fh.fileno())             # on the drive before the track itself changes
 
 
 def latest_backup(folder: Path) -> Path | None:
@@ -552,16 +558,36 @@ def latest_backup(folder: Path) -> Path | None:
 def backup_has_soundcloud(backup_file: Path) -> bool:
     from .soundcloud import XML_BACKUP_KEY
     try:
-        return any(XML_BACKUP_KEY in item.get("frames", {})
-                   for item in json.loads(backup_file.read_text(encoding="utf-8")))
-    except (OSError, ValueError, AttributeError):
+        return any(XML_BACKUP_KEY in item["frames"] for item in read_backup(backup_file))
+    except OSError:
         return False
 
 
+def read_backup(backup_file: Path) -> list[dict]:
+    """The tracks of a run and their old tags. Of a file cut short by a crash or a full drive, every whole line."""
+    text = backup_file.read_text(encoding="utf-8", errors="replace")
+    try:
+        items = json.loads(text)
+    except ValueError:
+        items = []
+        for line in text.splitlines():
+            try:
+                items.append(json.loads(line.rstrip(",")))
+            except ValueError:
+                pass
+    return [i for i in items if isinstance(i, dict) and isinstance(i.get("path"), str)
+            and isinstance(i.get("frames"), dict)] if isinstance(items, list) else []
+
+
 def undo_backup(backup_file: Path) -> tuple[int, list[str]]:
-    items = json.loads(backup_file.read_text(encoding="utf-8"))
-    errors, done = [], 0
-    for item in items:
+    """Puts a run's old tags back. Tracks that couldn't be reached (a USB stick that isn't in) stay in the backup, so
+    Undo can be clicked again; if none of them can be reached that time either, the run is closed."""
+    items = read_backup(backup_file)
+    if not items:
+        backup_file.replace(backup_file.with_suffix(".undone"))     # out of the way of the older ones
+        raise ValueError("it's damaged")
+    errors, done, left = [], 0, []
+    for item in reversed(items):        # a track written twice in the run gets its first tags back
         try:
             from .soundcloud import XML_BACKUP_KEY, restore_xml
             if XML_BACKUP_KEY in item["frames"]:
@@ -571,5 +597,11 @@ def undo_backup(backup_file: Path) -> tuple[int, list[str]]:
             done += 1
         except Exception as exc:  # keep going, report at the end
             errors.append(f"{item['path']}: {exc}")
-    backup_file.replace(backup_file.with_suffix(".undone"))
+            left.insert(0, {**item, "tried": True})
+    if left and (done or not all(i.get("tried") for i in items)):
+        tmp = backup_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(left, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, backup_file)
+    else:
+        backup_file.replace(backup_file.with_suffix(".undone"))
     return done, errors

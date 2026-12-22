@@ -120,3 +120,96 @@ def test_a_missing_file_is_called_missing(tmp_path):
     with pytest.raises(Exception) as info:
         serato.write_cues(tmp_path / "gone.mp3", CUES)
     assert "isn't there any more" in write_error_text(info.value, tmp_path / "gone.mp3")
+
+
+# ------------------------------------------------------------------------------------------------------- undo
+
+MINE = [serato.Cue(0, 700, "CC0000", "Mine")]
+
+
+def _names(f):
+    return [c.name for c in serato.read_cues(f)]
+
+
+def test_no_write_when_the_old_cues_cant_be_kept(make, tmp_path, monkeypatch):
+    """With no room for the backup, the track got its new cues all the same: the old ones were gone for good."""
+    from queset import core, settings
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    f = make("t.mp3")
+    serato.write_cues(f, MINE)
+    before = f.read_bytes()
+    log = serato.BackupLog(tmp_path / "bk")
+
+    def full(*a):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(log, "add", full)
+    res = {"ok": True, "cues": [{"pad": 0, "position_ms": 100, "color": "CC0000", "name": "Intro", "time": 0.1}]}
+    with pytest.raises(OSError):
+        core.write_track(core.Track(f), res, core.settings_sig(settings.defaults()), log)
+    assert f.read_bytes() == before
+
+
+def test_undo_can_be_repeated_for_a_drive_that_wasnt_in(make, tmp_path):
+    """Undo closed the backup even when a track couldn't be reached: its old cues could never come back."""
+    a, b = make("a.mp3"), make("b.mp3")
+    folder = tmp_path / "bk"
+    log = serato.BackupLog(folder)
+    for f in (a, b):
+        serato.write_cues(f, MINE)
+        serato.write_cues(f, CUES, log=log)
+    b.rename(tmp_path / "away")
+    done, errors = serato.undo_backup(serato.latest_backup(folder))
+    assert (done, len(errors), _names(a)) == (1, 1, ["Mine"])
+    (tmp_path / "away").rename(b)
+    assert serato.undo_backup(serato.latest_backup(folder)) == (1, [])
+    assert _names(b) == ["Mine"]
+    assert serato.latest_backup(folder) is None
+
+
+def test_a_deleted_track_doesnt_block_older_undos(make, tmp_path):
+    f, folder = make("t.mp3"), tmp_path / "bk"
+    log = serato.BackupLog(folder)
+    serato.write_cues(f, CUES, log=log)
+    f.unlink()
+    for _ in range(2):
+        assert serato.latest_backup(folder)
+        serato.undo_backup(serato.latest_backup(folder))
+    assert serato.latest_backup(folder) is None
+
+
+def test_a_backup_cut_short_still_undoes_the_rest(make, tmp_path):
+    """A crash while the backup was saved made it unreadable: Undo failed for every track, and for every older run."""
+    files, folder = [make(f"{n}.mp3") for n in "abc"], tmp_path / "bk"
+    log = serato.BackupLog(folder)
+    for f in files:
+        serato.write_cues(f, MINE)
+        serato.write_cues(f, CUES, log=log)
+    log.path.write_bytes(log.path.read_bytes()[:-40])
+    assert serato.undo_backup(serato.latest_backup(folder)) == (2, [])
+    assert [_names(f) for f in files] == [["Mine"], ["Mine"], ["Intro", "Drop"]]
+    assert serato.latest_backup(folder) is None
+
+
+def test_an_unreadable_backup_says_so_once(tmp_path):
+    older, damaged = tmp_path / "run-1.json", tmp_path / "run-2.json"
+    older.write_text("[]")
+    damaged.write_bytes(b"\0" * 50)
+    with pytest.raises(ValueError, match="damaged"):
+        serato.undo_backup(serato.latest_backup(tmp_path))
+    assert serato.latest_backup(tmp_path) == older
+
+
+def test_undo_of_one_track_listed_twice(make, tmp_path):
+    """The same file by two paths (a linked folder): Undo ended with the new cues instead of the old ones."""
+    f = make("t.mp3")
+    link = tmp_path / "link.mp3"
+    try:
+        link.symlink_to(f)
+    except OSError:
+        pytest.skip("no links here")
+    serato.write_cues(f, MINE)
+    log = serato.BackupLog(tmp_path / "bk")
+    for p in (f, link):
+        serato.write_cues(p, CUES, log=log)
+    assert serato.undo_backup(log.path) == (2, [])
+    assert _names(f) == ["Mine"] and link.is_symlink()

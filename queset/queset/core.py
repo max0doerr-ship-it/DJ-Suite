@@ -108,13 +108,13 @@ def write_track(t: Track, res: dict, sig: str, backup: "serato.BackupLog", check
     if t.soundcloud:
         from . import soundcloud
         cues = [soundcloud.XmlCue(c["pad"], c["position_ms"], c["color"], c["name"]) for c in res["cues"]]
-        backup.add(t.path, soundcloud.write_xml_cues(t.path, cues, check_serato=check_serato))
+        soundcloud.write_xml_cues(t.path, cues, check_serato=check_serato, log=backup)
     else:
         cues = [serato.Cue(c["pad"], c["position_ms"], c["color"], c["name"]) for c in res["cues"]]
         loops = None
         if "loops" in res:      # results from before loops existed leave the file's loops alone
             loops = [serato.Loop(0, lp["start_ms"], lp["end_ms"], lp["name"]) for lp in res["loops"]]
-        backup.add(t.path, serato.write_cues(t.path, cues, loops))
+        serato.write_cues(t.path, cues, loops, log=backup)
     if not t.edited:
         # the tags changed the file's date, not its audio: keep the analysis cached under the new date, or every
         # written track was analyzed all over again the next time
