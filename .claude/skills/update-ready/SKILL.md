@@ -19,7 +19,7 @@ Check each one, on the newest commit of `main`:
 - **Checks:** every GitHub check is green, `app` (Setwing.exe and the setup on Windows) included. Still running is not green.
 - **It runs:** `try_app.js` passes on a fresh checkout of `main`. Look at the pictures.
 - **Known bugs:** a problem that is on `main` and not in the latest release, from a PR tester comment, an open issue by
-  `max0doerr-ship-it`, or an open fix. New damage counts more than an old bug the update doesn't touch.
+  `setwingg`, or an open fix. New damage counts more than an old bug the update doesn't touch.
 - **Half done:** a change that needs another open pull request to work.
 - **Live safety:** read the changes to pads, tempo, cue writing, starting, stopping and updating against `CLAUDE.md`.
 
