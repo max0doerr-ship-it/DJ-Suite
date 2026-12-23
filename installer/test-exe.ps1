@@ -183,11 +183,12 @@ function Live-Handle() { $l = Live-Window; if ($l) { [Win]::Find($l.ProcessId, "
 if ((Status).live_window.can) {
     Must (-not (Status).live_window.open) "Live has no window of its own without Serato"
     $serato = Start-Process $fake -PassThru
+    Must (Wait-For { $serato.Refresh(); $serato.MainWindowHandle -ne 0 -and [Win]::GetForegroundWindow() -eq $serato.MainWindowHandle } 5) "the stand-in Serato has the keyboard"
     Must (Wait-For { (Live-Handle) -ne [IntPtr]::Zero } 60) "Serato opens: Live opens in its own window"
     Start-Sleep 8  # the page loads, and it goes to its corner
     $h = Live-Handle; $serato.Refresh(); $sh = $serato.MainWindowHandle
     Must (([Win]::GetWindowLong($h, -20) -band 8) -ne 0 -and [Win]::Above($h, $sh)) "it is always on top, in front of Serato"
-    Must ([Win]::GetForegroundWindow() -ne $h) "it didn't take the keyboard"
+    Must ([Win]::GetForegroundWindow() -eq $sh) "Serato still has the keyboard"
     $r = New-Object Win+Rect; $sr = New-Object Win+Rect
     [Win]::GetWindowRect($h, [ref] $r) | Out-Null; [Win]::GetWindowRect($sh, [ref] $sr) | Out-Null
     Write-Host "  Live: $($r.L),$($r.T) to $($r.R),$($r.B); Serato: $($sr.L),$($sr.T) to $($sr.R),$($sr.B)"

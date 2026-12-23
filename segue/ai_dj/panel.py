@@ -319,6 +319,43 @@ def _allow_focus(window, hwnd) -> None:
     user32.SetWindowLongW(hwnd, GWL_EXSTYLE, user32.GetWindowLongW(hwnd, GWL_EXSTYLE) & ~WS_EX_NOACTIVATE)
 
 
+HAND_BACK = 5.0  # seconds after opening in which Windows may still bring the panel to the front
+
+
+def _hand_back_keyboard(window, stop: threading.Event, seconds: float = HAND_BACK) -> None:
+    """Opened with Serato: pywebview shows its window as the active one even with focus=False, and
+    then what you type goes to Segue instead of Serato. Give the keyboard straight back to the
+    window that had it. A click on Segue is you wanting it there, so that ends this."""
+    import ctypes
+
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+    before, hwnd, end = None, None, None
+    try:
+        while not stop.wait(0.02) and (end is None or time.monotonic() < end):
+            if not hwnd:
+                from webview.platforms.winforms import BrowserView
+
+                form = BrowserView.instances.get(window.uid)
+                hwnd = form.Handle.ToInt64() if form else None
+            if hwnd and end is None and user32.IsWindowVisible(ctypes.c_void_p(hwnd)):
+                end = time.monotonic() + seconds
+            front = user32.GetForegroundWindow()
+            if not front:
+                continue
+            if front != hwnd:
+                before = front
+            elif user32.GetAsyncKeyState(0x01) & 0x8000:
+                break
+            else:
+                serato = before if before and user32.IsWindow(ctypes.c_void_p(before)) else _windows_serato()
+                if serato:
+                    user32.SetForegroundWindow(serato)
+    except Exception as exc:  # never let this take the panel down
+        print(f"Keyboard: {exc}")
+
+
 def _keep_on_top(window, stop: threading.Event, every: float = 1.0, dock_first: bool = False) -> None:
     """Windows: put the panel back above other windows every second.
 
@@ -882,6 +919,9 @@ def run_panel(server: ThreadingHTTPServer | None, url: str, drag_file=None, focu
     stop = threading.Event()
     api._window.events.closed += lambda *_: stop.set()
     if is_windows:
+        if not focus:
+            threading.Thread(target=_hand_back_keyboard, args=(api._window, stop), daemon=True).start()
+
         def on_key(name):
             if name == "strip":
                 api.strip()
