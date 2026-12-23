@@ -6,10 +6,14 @@ Edge WebView2 on Windows). Falls back to opening a browser tab if it isn't insta
 
 from __future__ import annotations
 
+import http.client
+import json
 import os
 import platform
 import re
 import threading
+import time
+import urllib.request
 import webbrowser
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -294,7 +298,7 @@ def _set_window_icon(form) -> None:
     from System import Action
     from System.Drawing import Icon
 
-    icon = Icon(str(Path(__file__).with_name("icon.ico")))
+    icon = Icon(os.environ.get("DJSUITE_ICON") or str(Path(__file__).with_name("icon.ico")))  # Setwing's, inside it
 
     def apply():
         form.Icon = icon
@@ -760,12 +764,75 @@ class PanelApi:
             return False
 
 
-def run_panel(server: ThreadingHTTPServer, url: str, drag_file=None, focus: bool = True) -> None:
-    """focus=False when Segue opens because Serato just started, so Serato keeps the keyboard."""
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+def _suite_file(url: str, path: str) -> Path | None:
+    """The file to drag, from the Segue that Setwing runs: only it knows the library."""
+    try:
+        req = urllib.request.Request(f"{url}/api/serato/file", data=json.dumps({"path": path}).encode(), method="POST",
+                                     headers={"Content-Type": "application/json"})
+        with _direct.open(req, timeout=5) as r:
+            found = json.loads(r.read()).get("result")
+    except (OSError, ValueError) as exc:
+        print(f"Drag: {exc}")
+        return None
+    return Path(found) if found else None
+
+
+_direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # this computer, never through a proxy
+
+
+def _whoami(url: str) -> dict | None:
+    """What answers there, or None when nothing does."""
+    try:
+        with _direct.open(f"{url}/api/whoami", timeout=3) as r:
+            d = json.loads(r.read(10_000) or b"{}")
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
+    except (OSError, http.client.HTTPException):
+        return None
+
+
+ALONE = 60.0  # seconds without Setwing and without Segue before Live's window closes itself
+
+
+def follow_suite(close: Callable[[], None], stop: threading.Event, url: str, suite_url: str, run: str,
+                 every: float = 3.0, alone: float = ALONE) -> None:
+    """Setwing closes this window itself. If Setwing crashed instead, the window stays up as long
+    as Segue runs (it may be mid-set), and makes room once Setwing is open again: the new Setwing
+    doesn't know this window and opens its own."""
+    since = None
+    while not stop.wait(every):
+        suite = _whoami(suite_url)
+        if suite and suite.get("app") == "djsuite":
+            since = None
+            if suite.get("run") != run:
+                print("Setwing was opened again: closing this window")
+                return close()
+        elif _whoami(url) is not None:
+            since = None
+        else:
+            since = since or time.monotonic()
+            if time.monotonic() - since >= alone:
+                print("Setwing and Segue are gone: closing this window")
+                return close()
+
+
+def run_window(url: str, focus: bool = True) -> None:
+    """Live in its own window in front of Serato, for the Segue that Setwing already runs. A
+    program of its own: opening or closing it never touches Segue."""
+    run_panel(None, url, lambda path: _suite_file(url, path), focus)
+
+
+def run_panel(server: ThreadingHTTPServer | None, url: str, drag_file=None, focus: bool = True) -> None:
+    """focus=False when Segue opens because Serato just started, so Serato keeps the keyboard.
+    server=None: Setwing's Segue serves the page already, this is only the window."""
+    if server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         import webview
     except ImportError:
+        if not server:
+            raise
         print("pywebview isn't installed, so opening a browser tab instead.")
         print("For the floating panel: python3 -m pip install pywebview")
         webbrowser.open(url)
@@ -796,8 +863,8 @@ def run_panel(server: ThreadingHTTPServer, url: str, drag_file=None, focus: bool
             except TypeError:  # an older pywebview without it: open as usual
                 return webview.create_window(*args, **kw)
     api._window = create(
-        "Segue",
-        f"{url}/?panel=1" + ("&glass=1" if is_mac else "") + ("&native=1" if is_windows else ""),
+        "Segue" if server else "Live",
+        f"{url}/?panel=1" + ("" if server else "&suite=1") + ("&glass=1" if is_mac else "") + ("&native=1" if is_windows else ""),
         js_api=api,
         width=width,
         height=height,
@@ -827,4 +894,11 @@ def run_panel(server: ThreadingHTTPServer, url: str, drag_file=None, focus: bool
         except Exception as exc:
             print(f"Strip keys: {exc}")
         threading.Thread(target=_keep_on_top, args=(api._window, stop), kwargs={"dock_first": not last}, daemon=True).start()
-    webview.start(private_mode=False)  # keep filter choices between launches
+    where = {}
+    if not server:  # Setwing keeps its own settings folder, and says which Setwing this window is of
+        if os.environ.get("DJSUITE_WINDOW_DATA"):
+            where["storage_path"] = os.environ["DJSUITE_WINDOW_DATA"]
+        if os.environ.get("DJSUITE_URL"):
+            threading.Thread(target=follow_suite, daemon=True, args=(
+                api.close, stop, url, os.environ["DJSUITE_URL"], os.environ.get("DJSUITE_RUN", ""))).start()
+    webview.start(private_mode=False, **where)  # keep filter choices between launches

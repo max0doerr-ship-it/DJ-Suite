@@ -542,7 +542,8 @@ def test_only_closing_the_app_stops_a_tool():
     """Live safety, checked in the code itself: the only code that quits or ends a tool is
     Suite.close_tools, and only closing the window (main) and Update call it. The page has no
     way to stop one. The one exception: parts the older app left behind, at the very first start,
-    after a yes and only while Serato is closed (close_older)."""
+    after a yes and only while Serato is closed (close_older). Live's own window isn't a tool:
+    _end_live may end that one program, and only that one."""
     import ast
     import re
     here = Path(djsuite.__file__).parent
@@ -559,7 +560,11 @@ def test_only_closing_the_app_stops_a_tool():
             for n in ast.walk(fn):
                 if isinstance(n, ast.Name) and n.id in ("ask_to_quit", "close_older"):
                     askers.setdefault(n.id, set()).add(fn.name)
-            if fn.name in ("close_tools", "ask_to_quit"):
+            if fn.name == "_end_live":
+                touched = {n.attr for n in ast.walk(fn) if isinstance(n, ast.Attribute)
+                           and isinstance(n.value, ast.Name) and n.value.id == "self"}
+                assert touched == {"live"}, touched
+            if fn.name in ("close_tools", "ask_to_quit", "_end_live"):
                 rest = rest.replace(ast.get_source_segment(src, fn), "")
             elif any(isinstance(n, ast.Attribute) and n.attr == "close_tools" for n in ast.walk(fn)):
                 callers.add(fn.name)
@@ -610,6 +615,8 @@ class FakeProc:
     def kill(self):
         self.killed = True
         self.returncode = -9
+
+    terminate = kill
 
 
 def test_closing_asks_each_tool_to_quit_and_ends_a_helper_that_doesnt(tmp_path):
@@ -1217,3 +1224,100 @@ def test_the_crash_report_question_picks_nothing_for_you():
     ask = page[page.index('id="rep"'):page.index('id="menu"')]
     assert 'role="dialog"' in ask and "btn main" not in ask and "autofocus" not in ask
     assert '<button class="btn" id="rep-yes">' in ask and '<button class="btn" id="rep-no">' in ask
+
+
+# ---------------------------------------------------------------- Live's own window, in front of Serato
+
+SERATO = {"serato dj pro.exe", "explorer.exe"}
+
+
+@pytest.fixture
+def live(tmp_path, monkeypatch):
+    """A Suite whose Segue answers, with the window's process and the running programs faked."""
+    se, quits = tool_server("segue")
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=se.server_address[1], fxbox_port=free_port(),
+                      queset_port=free_port())
+    folder = tmp_path / "segue"
+    folder.mkdir()
+    s.live_can, s.url, s.opened, s.quits, s.names, s.where = True, "http://127.0.0.1:1", [], quits, {"explorer.exe"}, folder
+    monkeypatch.setattr(s, "folder", lambda name: folder)
+    monkeypatch.setattr(s, "programs", lambda: s.names)
+    monkeypatch.setattr(djsuite, "spawn", lambda cmd, cwd, env=None, **k: s.opened.append((cmd, env)) or FakeProc())
+    yield s
+    se.shutdown()
+    se.server_close()
+
+
+def test_live_pops_out_with_serato_and_closes_with_it(live):
+    live.follow_serato()
+    assert not live.opened  # no Serato yet
+    live.names = SERATO
+    live.follow_serato()
+    live.follow_serato()
+    (cmd, env), = live.opened  # once
+    assert "--window" in cmd and "--from-serato" in cmd  # Serato keeps the keyboard
+    assert env["DJSUITE_RUN"] == live.run
+    window = live.live
+    live.names = {"explorer.exe"}
+    live.follow_serato()
+    assert not window.killed  # one odd look isn't enough
+    live.names = set()  # nor is Windows not answering
+    live.follow_serato()
+    assert not window.killed
+    live.names = {"explorer.exe"}
+    live.follow_serato()
+    assert window.killed and not live.live_open()
+    live.names = SERATO  # Serato again: so does Live
+    live.follow_serato()
+    assert len(live.opened) == 2
+    assert live.quits == [] and live.procs == {}  # Segue itself was never touched
+
+
+def test_live_closed_by_hand_stays_closed_and_a_crash_brings_it_back(live):
+    live.names = SERATO
+    live.follow_serato()
+    live.live.returncode = 0  # its own X
+    live.follow_serato()
+    live.follow_serato()
+    assert len(live.opened) == 1
+    assert live.live_window(True)["open"]  # Pop out
+    assert "--from-serato" not in live.opened[-1][0]
+    for _ in range(djsuite.RESTARTS + 2):
+        if live.live:
+            live.live.returncode = 1
+        live.follow_serato()
+    assert len(live.opened) == 2 + djsuite.RESTARTS
+    assert "keeps stopping" in live.live_note
+    assert live.quits == []
+
+
+def test_live_window_switch_off_and_not_while_closing(live):
+    (live.where / "segue-settings.json").write_text('{"follow_serato": false}')
+    live.names = SERATO
+    live.follow_serato()
+    assert not live.opened
+    assert live.live_window(True)["open"]  # the button still works
+    window = live.live
+    live.close_tools(wait=0.1)
+    assert window.killed
+    assert not live.live_window(True)["ok"] and len(live.opened) == 1
+
+
+def test_live_window_button(live):
+    srv, base = suite_server(live)
+
+    def post(body):
+        req = urllib.request.Request(base + "/api/live-window", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        return json.loads(urllib.request.urlopen(req, timeout=5).read())
+    try:
+        assert post({"open": True})["open"] is True
+        s = json.loads(urllib.request.urlopen(base + "/api/status", timeout=20).read())
+        assert s["live_window"] == {"can": True, "open": True, "note": ""}
+        assert post({"open": False})["open"] is False
+        with pytest.raises(urllib.error.HTTPError):
+            post({"open": "yes"})
+        assert json.loads(urllib.request.urlopen(base + "/api/whoami", timeout=5).read())["run"] == live.run
+    finally:
+        srv.shutdown()
+        srv.server_close()

@@ -223,6 +223,7 @@
     <button class="tab" role="tab" data-tab="cues" title="Phrase hotcues for your tracks (Ctrl+4)"><svg class="ico"><use href="#i-cues"/></svg><span class="dot" data-dot="queset"></span>Cues</button>
   </div>
   <div class="spacer"></div>
+  <button class="chip" id="pop" hidden>Pop out</button>
   <button class="chip" id="fb-open" aria-haspopup="true" aria-expanded="false" hidden>Feedback</button>
   <div class="chip" id="serato-chip" title="Serato DJ Pro"><span class="dot" id="serato-dot"></span><span id="serato-text">Serato</span></div>
 </div>
@@ -372,7 +373,7 @@ function show(t, fromSegue) {
   });
   const view = viewOf(t);
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.dataset.view === view));
-  if (st) for (const k of TOOLS) paintTool(k, st[k]);
+  if (st) { for (const k of TOOLS) paintTool(k, st[k]); paintPop(st); }
   moveInk();
   // Live and Sets are both Segue: tell it which one to show
   if (view === "segue" && !fromSegue) tellSegue(t);
@@ -564,6 +565,24 @@ document.addEventListener("click", e => { if (!e.target.closest("#menu, #brand")
 document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
 window.addEventListener("blur", () => menu(false));  // a click inside a tab's own page
 
+// ---- Live in its own small window, in front of Serato
+function paintPop(s) {
+  const w = s.live_window || {}, b = $("#pop");
+  setFlag(b, "hidden", !w.can || viewOf(tab) !== "segue" || s.segue.state !== "running");
+  setText(b, w.open ? "Close pop-out" : "Pop out");
+  b.title = w.note || (w.open ? "Close Live's own window" : "Open Live in its own small window that stays in front of Serato");
+}
+$("#pop").onclick = async () => {
+  const b = $("#pop"), w = st && st.live_window;
+  if (!w) return;
+  b.disabled = true;
+  const r = await post("/api/live-window", { open: !w.open });
+  b.disabled = false;
+  if ("open" in r) w.open = r.open;
+  w.note = r.message || "";
+  paintPop(st);
+};
+
 // ---- feedback: goes out only when Send is pressed. What's typed stays while the box is closed
 function feedback(open) {
   setFlag($("#fb"), "hidden", !open);
@@ -600,6 +619,7 @@ async function poll() {
     paint(s);
     paintUpdate(s);
     paintReports(s);
+    paintPop(s);
     updating = updating && s.update && s.update.state === "installing";
     misses = 0;
     setFlag($("#offline"), "hidden", true);

@@ -132,6 +132,10 @@ try:
 except Exception:
     pass
 try:
+    from http import client
+except Exception:
+    pass
+try:
     from http import server
 except Exception:
     pass

@@ -17,6 +17,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from .updater import in_dj_suite
+
 APP_DIR = Path(__file__).resolve().parent.parent
 SETTINGS = APP_DIR / "segue-settings.json"  # next to segue.log, which updates leave alone
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -115,7 +117,7 @@ def ensure() -> None:
 def turn(on: bool) -> None:
     """The settings switch."""
     set_enabled(on)
-    if sys.platform != "win32":
+    if sys.platform != "win32" or in_dj_suite():  # Setwing opens and closes Live's window itself
         return
     try:
         _register(on)
@@ -215,6 +217,9 @@ def _version_on_disk() -> str:
 
 def watch() -> int:
     """The watcher itself. Runs until the switch is turned off."""
+    if in_dj_suite():  # left by a Setwing up to 0.6.1, whose switch started one: Setwing does this now
+        _register(False)
+        return 0
     import ctypes
 
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)

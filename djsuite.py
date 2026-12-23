@@ -33,6 +33,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -540,6 +541,15 @@ class Suite:
         self.reporter: crash_reports.Reporter | None = None  # set by main(): crash reports, if the tester agrees
         self.pings = 0  # how often the window asked for the status
         self.quit = threading.Event()  # set when the suite should close (to install an update)
+        # Live's own small window, in front of Serato: a helper of its own, never one of the parts
+        self.url = ""  # this Setwing's address, set by main()
+        self.run = uuid.uuid4().hex  # tells this Setwing from one opened later
+        self.live: subprocess.Popen | None = None
+        self.live_lock = threading.Lock()
+        self.live_can = False  # can this computer show it? (watch() finds out)
+        self.live_popped = False  # it had its turn since Serato opened: closed by hand, it stays closed
+        self.live_note = ""
+        self.serato_gone = 0  # looks in a row that didn't find Serato
         self.kinds: dict[str, str] = {}  # how a tool was started ("setup": QueSet's first-run launcher)
 
     # -- state
@@ -690,6 +700,7 @@ class Suite:
                               "running": "queset.exe" in names or (self.qwin is not None and self.qwin.poll() is None),
                               "looking": bool(self._queset_search and self._queset_search.is_alive())},
             "serato": serato_open(names),
+            "live_window": {"can": self.live_can, "open": self.live_open(), "note": self.live_note},
             "autostart": self.settings.get("autostart", True),
             "update": self._update_status(names),
             "crash_reports": self.reporter.status() if self.reporter else {"available": False, "on": False, "ask": False},
@@ -758,11 +769,90 @@ class Suite:
         """Look at the helpers every couple of seconds: one that crashed after running starts
         again by itself (at most RESTARTS times in RESTART_WINDOW), and the others are never
         touched. Only a port check per helper: no requests, so it costs next to nothing."""
+        self.live_can = os.name == "nt" and native_window_ok()
         while not stop.wait(WATCH_EVERY):
+            for look_at in (self.check_crashes, self.follow_serato):
+                try:
+                    look_at()
+                except Exception as exc:
+                    log(f"watch: {exc}")
+
+    # -- Live in front of Serato
+    def live_open(self) -> bool:
+        p = self.live
+        return p is not None and p.poll() is None
+
+    def live_window(self, on: bool, focus: bool = True) -> dict:
+        """Open or close Live's own window: always on top, docked over Serato's track list or where
+        it was left. Only the window: Segue and the other parts are never started or stopped."""
+        with self.live_lock:
+            return self._live_window(on, focus)
+
+    def _end_live(self) -> None:
+        """Ends the window's own program, and nothing else: Segue doesn't notice."""
+        p, self.live = self.live, None
+        if p is not None and p.poll() is None:
+            p.terminate()
+            log("closed Live's window")
+
+    def _live_window(self, on: bool, focus: bool = True) -> dict:
+        self.live_note = ""
+        if not on:
+            self._end_live()
+        elif not self.live_open():
+            folder = self.folder("segue")
+            if self.closing or self.over or not self.live_can or not folder or not port_open(self.ports["segue"]):
+                return {"ok": False, "open": False, "message": "Live isn't ready yet. Try again in a moment."}
             try:
-                self.check_crashes()
+                self.live = spawn([*tool_python(), "-m", "ai_dj", "--window", "--port", str(self.ports["segue"]),
+                                   *([] if focus else ["--from-serato"])], folder,
+                                  {"SEGUE_NO_CONSOLE": "1", "DJSUITE_URL": self.url, "DJSUITE_RUN": self.run,
+                                   "DJSUITE_APP_ID": edition.APP_ID, "DJSUITE_ICON": str(look("icon.ico")),
+                                   "DJSUITE_WINDOW_DATA": str(APP_DIR / "live-window")})
+                log("opened Live's window")
             except Exception as exc:
-                log(f"watch: {exc}")
+                log(f"open Live's window: {exc}")
+                return {"ok": False, "open": False, "message": f"Couldn't open Live's window: {exc}"}
+        return {"ok": True, "open": self.live_open(), "message": ""}
+
+    def pops_out(self) -> bool:
+        """The switch in Live's settings ("Pop out with Serato"), on unless turned off."""
+        folder = self.folder("segue")
+        try:
+            return bool(json.loads((folder / "segue-settings.json").read_text(encoding="utf-8"))["follow_serato"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return True
+
+    def follow_serato(self) -> None:
+        """Live's window opens with Serato and closes with it, like Segue did on its own. Once per
+        Serato: closed by hand, it stays closed until Serato (or Max, with Pop out) opens it again."""
+        names = self.programs()
+        with self.live_lock:
+            p = self.live
+            if p is not None and p.poll() is not None:
+                self.live = None
+                if p.returncode:  # it crashed (closed by hand is 0): bring it back, a few times at most
+                    now = time.time()
+                    recent = [t for t in self.restarts.get("live window", []) if now - t < RESTART_WINDOW]
+                    log(f"Live's window stopped (code {p.returncode})")
+                    if len(recent) < RESTARTS:
+                        self.restarts["live window"] = recent + [now]
+                        self._live_window(True, focus=False)
+                    else:
+                        self.live_note = "Live's window keeps stopping. Live still works in this tab."
+            if not names:  # Windows didn't say what runs: no reason to close anything
+                return
+            if serato_open(names):
+                self.serato_gone = 0
+                if not self.live_popped and self.live_can and port_open(self.ports["segue"]):
+                    self.live_popped = True
+                    if self.pops_out():
+                        self._live_window(True, focus=False)
+                return
+            self.serato_gone += 1
+            if self.live_popped and self.serato_gone >= 2:  # twice: one odd look never closes it mid-set
+                self.live_popped = False
+                self._live_window(False)
 
     def check_crashes(self) -> list[str]:
         """Restart the tools that crashed. Returns the ones restarted (for tests)."""
@@ -819,6 +909,7 @@ class Suite:
             self.closing = False
             return ("QueSet is still writing cues (or waits for Serato to close to write them). "
                     "Setwing updates once it's done; try again then.")
+        self.live_window(False)
         end = time.time() + wait
         for name, p in list(self.procs.items()):
             try:
@@ -1127,7 +1218,8 @@ def make_handler(suite: Suite):
             if p == "/logo.png":
                 return self._send(200, logo, "image/png")
             if p == "/api/whoami":
-                return self._send(200, {"app": "djsuite", "version": VERSION, "edition": edition.EDITION})
+                return self._send(200, {"app": "djsuite", "version": VERSION, "edition": edition.EDITION,
+                                        "run": suite.run})
             if p == "/api/status":
                 suite.last_ping = time.time()
                 suite.pings += 1
@@ -1162,6 +1254,8 @@ def make_handler(suite: Suite):
                 if body.get("auto") and (suite.closing or tool in suite.crashed or tool in suite.gave_up):
                     return self._send(200, suite.tool(tool))
                 return self._send(200, suite.start(tool))
+            if p == "/api/live-window" and isinstance(body.get("open"), bool):
+                return self._send(200, suite.live_window(body["open"]))
             if p == "/api/queset/open":
                 return self._send(200, suite.open_queset())
             if p == "/api/pick" and tool in TOOLS:
@@ -1498,6 +1592,7 @@ def main(argv: list[str] | None = None) -> int:
                                           file=open(APP_DIR / "trace.log", "w", buffering=1))
     set_app_id()
     suite = Suite()
+    suite.url = f"http://127.0.0.1:{a.port}"
     upd = suite.updater = suite_update.Updater(HERE, VERSION, APP_DIR, suite.busy_reason, log=log)
     if upd.state == "ready" and not a.after_update:
         # Max pressed Update earlier and the tools were running then. Now nothing is: install it

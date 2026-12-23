@@ -44,6 +44,10 @@ itself crashes, the tools keep running and the next Setwing picks them up.
 **Ports.** fxbox 8765, Segue 8766 (Segue 1.6 and newer; before that it also used 8765, and its "quit the
 old copy" message could stop fxbox), QueSet's page 8767, the suite 8770.
 
+**Live in front of Serato.** When Serato opens, Live also opens in its own small window that stays in front of
+Serato, and closes with it. Closed by hand, it stays closed until **Pop out** (top right on Live and Sets) or the next
+Serato. The switch is in Live's settings. It is only a window: Segue and the other parts never notice.
+
 **Serato timing.** Serato only looks for MIDI ports when it starts, so fxbox has to be running before
 Serato opens. If Serato is open and fxbox isn't, the suite says so. QueSet writes cues to files once
 Serato closes.

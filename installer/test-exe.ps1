@@ -4,6 +4,7 @@
 #     Python of the computer is used.
 #  2. QueSet's page runs inside it too, and analyses a track (its worker processes are Setwing.exe).
 #  3. A crashed tool comes back by itself; the other tools are left alone.
+#     Live's own window opens in front of Serato and closes with it, without touching Segue.
 #  4. The suite crashing leaves the tools running.
 #  5. Setwing's own window opens (with Serato closed, closing it closes the tools with it).
 # Both builds are tested: Beta has no FX, so its checks use Segue and QueSet, and it must carry nothing of FX.
@@ -135,6 +136,71 @@ Write-Host "  $($report -replace '\s+', ' ')"
 Must ($report -match "`"environment`": `"$edition`"" -and $report -notmatch [regex]::Escape($env:USERNAME)) "it says $edition, and nothing about who"
 $said = Post-Json "http://127.0.0.1:8790/api/feedback" @{ text = "a test"; contact = "" }
 Must ($said.ok -and (Test-Path "$own\feedback\report-*.json")) "feedback is kept to be sent"
+
+# 3a. Live's own window: opens with Serato, in front of it without taking the keyboard, and closes with it.
+# A stand-in Serato: a full-screen window with its title, from a program with its name.
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class Win {
+    public delegate bool Each(IntPtr h, IntPtr p);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(Each f, IntPtr p);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint how);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; }
+    public static IntPtr Find(uint pid, string title) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((h, p) => {
+            uint own; GetWindowThreadProcessId(h, out own);
+            var s = new StringBuilder(200); GetWindowText(h, s, 200);
+            if (own == pid && IsWindowVisible(h) && s.ToString() == title) { found = h; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+    public static bool Above(IntPtr a, IntPtr b) {  // a is somewhere in front of b
+        for (IntPtr h = GetWindow(b, 3); h != IntPtr.Zero; h = GetWindow(h, 3)) if (h == a) return true;
+        return false;
+    }
+}
+'@
+$fake = Join-Path $env:APPDATA "Serato DJ Pro.exe"
+$make = Join-Path $env:APPDATA "make-serato.ps1"
+Set-Content $make @"
+Add-Type -OutputAssembly '$fake' -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+using System.Windows.Forms;
+class P { static void Main() { Application.Run(new Form { Text = "Serato DJ Pro", FormBorderStyle = FormBorderStyle.None, WindowState = FormWindowState.Maximized, BackColor = System.Drawing.Color.DimGray }); } }
+'@
+"@
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $make  # Windows' own PowerShell can make an .exe
+Must (Test-Path $fake) "there is a stand-in Serato"
+function Live-Window() { Helpers | Where-Object { $_.CommandLine -like "*-m ai_dj --window*" } | Select-Object -First 1 }
+function Live-Handle() { $l = Live-Window; if ($l) { [Win]::Find($l.ProcessId, "Live") } else { [IntPtr]::Zero } }
+if ((Status).live_window.can) {
+    Must (-not (Status).live_window.open) "Live has no window of its own without Serato"
+    $serato = Start-Process $fake -PassThru
+    Must (Wait-For { (Live-Handle) -ne [IntPtr]::Zero } 60) "Serato opens: Live opens in its own window"
+    Start-Sleep 8  # the page loads, and it goes to its corner
+    $h = Live-Handle; $serato.Refresh(); $sh = $serato.MainWindowHandle
+    Must (([Win]::GetWindowLong($h, -20) -band 8) -ne 0 -and [Win]::Above($h, $sh)) "it is always on top, in front of Serato"
+    Must ([Win]::GetForegroundWindow() -ne $h) "it didn't take the keyboard"
+    $r = New-Object Win+Rect; $sr = New-Object Win+Rect
+    [Win]::GetWindowRect($h, [ref] $r) | Out-Null; [Win]::GetWindowRect($sh, [ref] $sr) | Out-Null
+    Write-Host "  Live: $($r.L),$($r.T) to $($r.R),$($r.B); Serato: $($sr.L),$($sr.T) to $($sr.R),$($sr.B)"
+    Must ([Math]::Abs($r.R - $sr.R) -le 12 -and [Math]::Abs($r.B - $sr.B) -le 12) "it sits in Serato's bottom right corner"
+    Must ((Status).live_window.open) "Setwing knows it is open"
+    Stop-Process $serato -Force
+    Must (Wait-For { -not (Live-Window) } 20) "Serato closes: so does Live's window"
+    Must ((Post-Json "http://127.0.0.1:8790/api/live-window" @{ open = $true }).open) "Pop out opens it without Serato"
+    Must (Wait-For { (Live-Handle) -ne [IntPtr]::Zero } 60) "and there it is"
+    Post-Json "http://127.0.0.1:8790/api/live-window" @{ open = $false } | Out-Null
+    Must (Wait-For { -not (Live-Window) } 10) "and closes it"
+    Must ((Get-Process -Id $segue.ProcessId -ErrorAction SilentlyContinue) -ne $null -and (Status).segue.state -eq "running") "Segue kept running all along"
+} else { Write-Host "::warning::WebView2 isn't on this runner: Live's window not tested" }
 
 # 3b. The other build opened meanwhile: it says so, exits, and touches nothing
 $twin = Join-Path (Split-Path $env:APPDATA) "dj-suite-other"
