@@ -102,11 +102,18 @@ jobs:
         shell: pwsh
         run: |
           $iscc = installer\get-iscc.ps1
-          & $iscc /DAppVersion=0.0.1 "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
+          $v = [regex]::Match((Get-Content djsuite.py -Raw), '(?m)^VERSION = "([^"]+)"').Groups[1].Value
+          & $iscc "/DAppVersion=$v" "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Install, run, refuse while a tool runs, update in place, uninstall
         shell: pwsh
         run: installer\test-installer.ps1 -Setup dist\DJ-Suite-Setup.exe
+      # to try a pull request on a real PC before it's released: on its Tests run, under Artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DJ-Suite-Setup-test
+          path: dist/DJ-Suite-Setup.exe
+          retention-days: 14
       - name: Pictures of the setup's pages
         if: success() || failure()
         shell: pwsh

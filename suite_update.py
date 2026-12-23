@@ -29,7 +29,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
-REPO = "max0doerr-ship-it/DJ-Suite"
+REPO = "setwingg/DJ-Suite"
 API = "https://api.github.com"
 ASSET = "DJ-Suite-Setup.exe"
 CHECK_EVERY = 6 * 3600  # seconds between two looks for a new version

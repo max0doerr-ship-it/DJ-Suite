@@ -18,7 +18,7 @@ git archive --format=zip --prefix="DJ Suite/" -o base.zip HEAD
 Expand-Archive base.zip -DestinationPath $Out
 Remove-Item base.zip
 # Only DJ Suite.exe starts things now: the old launchers and developer files don't ship
-foreach ($f in ".github", "installer", "tests", "djsuite_exe.py", "DJ Suite.bat", "queset\tests", "queset\tools",
+foreach ($f in ".github", ".claude", "CLAUDE.md", "installer", "tests", "djsuite_exe.py", "DJ Suite.bat", "queset\tests", "queset\tools",
                "queset\run_queset.bat", "queset\build_exe.bat", "segue\tests", "segue\tools",
                "fxbox\fxbox hub.bat", "fxbox\fxbox hub (show errors).bat", "fxbox\install.bat", "fxbox\start-demo.bat") {
     $p = Join-Path $stage $f

@@ -251,54 +251,57 @@ def _beat_grid(env: np.ndarray, kick_env: np.ndarray, fps: float, duration: floa
     return period_s, t0
 
 
+def _attacks(x: np.ndarray, sr: int, band: tuple[float, float], start: float, period: float) -> float:
+    """How hard the sound in `band` (Hz) strikes on the beats of a grid: the biggest rise within 15 ms, near each."""
+    kind = {"btype": "low", "Wn": band[1]} if not band[0] else {"btype": "band", "Wn": band}
+    y = sosfiltfilt(butter(4, fs=sr, output="sos", **kind), x)
+    env = np.sqrt(np.maximum(uniform_filter1d(y * y, size=max(1, int(0.004 * sr))), 0.0))
+    pre, post, step = int(0.03 * sr), int(0.09 * sr), int(0.015 * sr)
+    rises = []
+    for i in range(int((len(x) / sr - start) / period)):
+        c = int(round((start + i * period) * sr))
+        if c - pre < 0 or c + post > len(env):
+            continue
+        seg = env[c - pre:c + post]
+        rises.append((seg[step:] - seg[:-step]).max())
+    return float(np.percentile(rises, 70)) if rises else 0.0
+
+
 def _refine_phase(x: np.ndarray, sr: int, period: float, t0: float) -> float:
     """Moves the grid onto the kick's attack, measured in the waveform at 1 ms resolution.
 
-    The spectrogram sees an attack up to half a window early, so the phase from the onset envelope is only close.
+    The spectrogram sees an attack up to half a window early, so the phase from the onset envelope is only close:
+    the attack is right there or a little later, hardly ever earlier.
     """
-    sos = butter(4, 160, btype="low", fs=sr, output="sos")
-    low = sosfiltfilt(sos, x)
-    env = np.sqrt(np.maximum(uniform_filter1d(low * low, size=max(1, int(0.003 * sr))), 0.0))
-    radius = int(0.05 * sr)
-
-    def punch(start):
-        # median rise of the low end right at each grid line: big for kicks, smaller for off-beat bass notes
-        # the grid can still be ~40 ms off here, so look 50 ms either side
-        w, pre = int(0.05 * sr), int(0.09 * sr)
-        rises = []
-        for i in range(int((len(x) / sr - start) / period)):
-            c = int(round((start + i * period) * sr))
-            if c - pre < 0 or c + w > len(env):
-                continue
-            rises.append(env[c - w:c + w].max() - env[c - pre:c - w].min())
-        return float(np.median(rises)) if rises else 0.0
-
-    # the onset grid can lock onto off-beats (rolling bass, open hats); the kick decides
-    if punch(t0 + period / 2) > 1.3 * punch(t0):
+    # the onset grid can lock onto off-beats: a rolling bass there can be as loud as the kick, but the kick and the
+    # clap also strike in the mids (the hats that sit on the off-beat are higher up)
+    kick, mids = ([_attacks(x, sr, band, start, period) for start in (t0, t0 + period / 2)]
+                  for band in ((0, 160), (1000, 5000)))
+    faint = 0.15 * max(kick)        # mids this quiet say nothing
+    if kick[1] * (mids[1] + faint) > kick[0] * (mids[0] + faint):
         t0 += period / 2
 
-    offsets, strengths = [], []
-    n = int((len(x) / sr - t0) / period)
-    for i in range(n):
+    # the kick's hit, not its boom: that swells up 20 ms later, and a bass line can ring right over it
+    sos = butter(4, (200, 8000), btype="band", fs=sr, output="sos")
+    y = sosfiltfilt(sos, x)
+    env = np.sqrt(np.maximum(uniform_filter1d(y * y, size=max(1, int(0.002 * sr))), 0.0))
+    before, after = int(0.03 * sr), int(0.08 * sr)
+    beats = []
+    for i in range(int((len(x) / sr - t0) / period)):
         c = int(round((t0 + i * period) * sr))
-        lo, hi = c - radius, c + radius
-        if lo < 0 or hi > len(x):
-            continue
-        seg = env[lo:hi]
-        pk = int(np.argmax(seg))
-        base = float(seg[: pk + 1].min())
-        rise = float(seg[pk]) - base
-        if rise <= 0:
-            continue
-        # attack = where the kick's envelope first gets 30% of the way up to its peak
-        j = int(np.argmax(seg[: pk + 1] >= base + 0.3 * rise))
-        offsets.append((lo + j - c) / sr)
-        strengths.append(rise)
-    if len(offsets) < 16:
+        if c - before >= 0 and c + after <= len(env):
+            beats.append(env[c - before:c + after])
+    if len(beats) < 16:
         return t0
-    offsets, strengths = np.array(offsets), np.array(strengths)
-    strong = strengths >= np.percentile(strengths, 50)
-    return t0 + float(np.median(offsets[strong]))
+    beats = np.array(beats)
+    rises = beats.max(axis=1) - beats.min(axis=1)
+    # the typical strong beat: what isn't on every one of them (vocals, a bass line) drops out
+    seg = np.median(beats[rises >= np.percentile(rises, 50)], axis=0)
+    pk = int(np.argmax(seg))
+    dip = int(np.argmin(seg[: pk + 1]))         # what rings on from before (bass) ends here
+    # attack = where it first gets halfway up from the dip to the peak
+    attack = dip + int(np.argmax(seg[dip:pk + 1] >= seg[dip] + 0.5 * (seg[pk] - seg[dip])))
+    return t0 + (attack - before) / sr
 
 
 # --------------------------------------------------------------------------------------------------------------------

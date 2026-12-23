@@ -666,10 +666,11 @@ class Session:
         threading.Thread(target=self._worker, args=(targets, self._cfg(), write), daemon=True).start()
 
     def _worker(self, targets: list[Track], cfg: dict, write: bool):
-        written, failed = 0, 0
+        written, failed, broke = 0, 0, False
         try:
             written, failed = self._work(targets, cfg, write)
         except Exception as exc:     # never stay stuck on "busy"
+            broke = True
             updater.log(f"web: worker failed: {exc!r}")
             with self.lock:
                 self._say(f"Something went wrong: {type(exc).__name__}: {exc}", "err")
@@ -682,7 +683,7 @@ class Session:
                 if stopped:
                     self._jobs.clear()
                     self._say("Stopped.", "idle")
-                elif write:
+                elif write and not broke:       # broke: what went wrong is already there
                     msg = f"Wrote cues to {written} track(s)."
                     if failed:
                         msg += f" {failed} failed."
@@ -803,11 +804,10 @@ class Session:
         def run():
             msg, kind = "", "ok"
             try:
-                try:
-                    restored = [item["path"] for item in json.loads(last.read_text(encoding="utf-8"))]
-                except Exception:
-                    restored = []
+                restored = [item["path"] for item in serato.read_backup(last)]
                 done, errors = serato.undo_backup(last)
+                left = {item["path"] for item in serato.read_backup(last)} if last.exists() else set()
+                restored = [p for p in restored if p not in left]
                 try:
                     written_log.forget(restored)
                 except OSError:
@@ -819,6 +819,8 @@ class Session:
                 msg = f"Restored {done} track(s)."
                 if errors:
                     msg += f" {len(errors)} couldn't be restored: " + "; ".join(errors[:3])
+                    if left:
+                        msg += ". If the drive is unplugged, plug it in and click Undo again."
                     kind = "warn"
             except Exception as exc:
                 msg, kind = f"Undo failed: couldn't read the backup {last.name}: {exc}", "err"
@@ -1032,7 +1034,8 @@ def make_handler(session: Session):
                 self.close_connection = True
                 return self._send(400, {"error": "bad length"})
             raw = self.rfile.read(n)
-            if not self._local() or "application/json" not in (self.headers.get("Content-Type") or ""):
+            if not self._local() or (
+                    self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
                 return self._send(403, {"error": "forbidden"})
             try:
                 b = json.loads(raw or b"{}")

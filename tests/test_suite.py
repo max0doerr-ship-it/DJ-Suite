@@ -87,6 +87,19 @@ def test_start_leaves_a_running_tool_alone(tmp_path, monkeypatch):
         srv.server_close()
 
 
+def test_nothing_starts_once_the_window_is_gone(tmp_path, monkeypatch):
+    """The window closed right after opening: parts still being started were left running."""
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+    fx = make_fxbox(tmp_path)
+    s.settings["fxbox_dir"] = str(fx)
+    spawned = []
+    monkeypatch.setattr(djsuite, "spawn", lambda *a, **k: spawned.append(a) or Alive())
+    s.over = True
+    s.closing = True
+    s.autostart()
+    assert spawned == [] and s.closing
+
+
 def test_starts_a_stopped_tool_detached(tmp_path, monkeypatch):
     fx = tmp_path / "fxbox"
     fx.mkdir()
@@ -150,10 +163,11 @@ def test_page_and_api_only_for_this_computer(tmp_path):
             urllib.request.urlopen(urllib.request.Request(base + "/api/status", headers={"Host": "evil.example"}), timeout=5)
         assert e.value.code == 403
         # a plain form post from a web page
-        with pytest.raises(urllib.error.HTTPError) as e:
-            urllib.request.urlopen(urllib.request.Request(base + "/api/start", data=b"tool=fxbox", method="POST",
-                                                          headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=5)
-        assert e.value.code == 403
+        for ctype in ("application/x-www-form-urlencoded", "text/plain; x=application/json"):
+            with pytest.raises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(urllib.request.Request(base + "/api/start", data=b"{}", method="POST",
+                                                              headers={"Content-Type": ctype}), timeout=5)
+            assert e.value.code == 403
     finally:
         srv.shutdown()
         srv.server_close()
@@ -983,6 +997,24 @@ def test_dj_suite_exe_runs_a_script_like_python(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "path", list(sys.path))
     assert x.run_python("script", str(tmp_path / "tool.py"), [str(out)]) == 3
     assert out.read_text() == "7 __main__"  # its own folder is importable, and it runs as __main__
+
+
+@pytest.mark.parametrize("name", ["fxbox", "segue"])
+def test_a_part_that_cant_start_leaves_its_error_in_the_log_the_window_names(tmp_path, monkeypatch, name):
+    """The window says "Details: ...": the error has to be in that file."""
+    monkeypatch.setattr(djsuite, "FROZEN", True)
+    monkeypatch.setattr(djsuite, "APP_DIR", tmp_path / "appdata" / "DJ Suite")
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    (tmp_path / "ai_dj").mkdir()
+    # Like Segue, which moves its output to a log of its own first
+    broken = "import sys\nsys.stdout = sys.stderr = open('own.log', 'w')\n" if name == "segue" else ""
+    for f in ("hub.py", "ai_dj/__main__.py"):
+        (tmp_path / f).write_text(broken + "raise RuntimeError('no such luck')\n")
+    exe = [sys.executable, str(Path(djsuite.__file__).parent / "djsuite_exe.py")]  # stands in for DJ Suite.exe
+    p = djsuite.spawn([*exe, *(["hub.py"] if name == "fxbox" else ["-m", "ai_dj"])], tmp_path)
+    assert p.wait(30) == 1
+    log = Path(djsuite.where_errors(name).removeprefix("Details: "))
+    assert "no such luck" in log.read_text(encoding="utf-8")
 
 
 def test_every_library_the_tools_import_is_packed_into_the_exe():

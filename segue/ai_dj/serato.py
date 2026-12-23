@@ -12,6 +12,7 @@ writing History/Sessions, but still keeps 'database V2', the crates and Metadata
 
 from __future__ import annotations
 
+import math
 import os
 import platform
 import sqlite3
@@ -23,6 +24,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from functools import lru_cache
 from typing import Any, Iterator
+from urllib.parse import quote
 
 from .matching import norm_path
 from .serato_binary import read_database_v2, read_session
@@ -161,15 +163,46 @@ def _mtime(p: Path) -> float:
         return 0.0
 
 
+def _at_rest(path: Path) -> bool:
+    """No program has this database open. Serato's keeps its latest changes in a -wal file next to
+    it, which goes when Serato closes. Opened the usual way without one, even a reader makes a new
+    -wal and -shm in Serato's folder and leaves them there; "immutable" reads just the one file."""
+    try:
+        with open(path, "rb") as f:
+            wal_mode = f.read(20)[18:] == b"\x02\x02"
+        return wal_mode and not Path(f"{path}-wal").exists()
+    except OSError:
+        return False
+
+
 @contextmanager
 def _ro_connect(path: Path) -> Iterator[sqlite3.Connection]:
     """Read-only, and always closed, so Serato's database is never locked by us."""
-    conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=2)
+    # Quoted: a # or ? in the folder's name would end the path there, and SQLite would make an
+    # empty file at what's left of it.
+    uri = f"file:{quote(path.as_posix(), safe='/:')}?mode=ro"
+    if _at_rest(path):
+        uri += "&immutable=1"
+    conn = sqlite3.connect(uri, uri=True, timeout=2)
     conn.row_factory = sqlite3.Row
     try:
         yield conn
     finally:
         conn.close()
+
+
+def _values(row: sqlite3.Row) -> dict[str, Any]:
+    """A row of Serato's database without its empty fields. A damaged one can hold raw bytes or
+    infinity, and one such track kept every page from getting an answer."""
+    out = {}
+    for k in row.keys():
+        v = row[k]
+        if isinstance(v, bytes):
+            v = v.decode("utf-8", "replace").replace("\0", "").strip()
+        if v is None or v == "" or (isinstance(v, float) and not math.isfinite(v)):
+            continue
+        out[k] = v
+    return out
 
 
 def _stamp(when) -> float:
@@ -391,7 +424,7 @@ class SeratoSource:
                     if "title" not in pick and "path" not in pick:
                         continue
                     sql = "SELECT " + ", ".join(f'"{v}" AS "{k}"' for k, v in pick.items())
-                    out.extend(dict(r) for r in c.execute(sql + " FROM asset"))
+                    out.extend(_values(r) for r in c.execute(sql + " FROM asset"))
             except sqlite3.Error:
                 continue
         return out
@@ -534,7 +567,7 @@ class SeratoSource:
             rows = c.execute(f"SELECT {sel} FROM history_entry h WHERE {where} ORDER BY h.start_time, h.id").fetchall()
         sessions: dict[int, list[dict]] = {}
         for r in rows:
-            e = {k: v for k, v in dict(r).items() if v not in (None, "")}
+            e = _values(r)
             path = self._v4_path(e.pop("portable_id", None) or e.get("file_name"), e.pop("location_id", None), roots)
             if path:
                 e["path"] = path
@@ -581,7 +614,7 @@ class SeratoSource:
                 rows = c.execute(f"SELECT {sel} FROM asset WHERE portable_id {like} 'streaming://%'{missing}").fetchall()
             out = []
             for r in rows:
-                t = {k: v for k, v in dict(r).items() if v not in (None, "")}
+                t = _values(r)
                 t["path"] = self._v4_path(t.pop("portable_id", ""), t.pop("location_id", None), roots)
                 if t["path"]:
                     out.append(t)

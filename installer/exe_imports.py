@@ -456,6 +456,10 @@ try:
 except Exception:
     pass
 try:
+    from urllib.parse import quote
+except Exception:
+    pass
+try:
     from urllib.parse import urlparse
 except Exception:
     pass

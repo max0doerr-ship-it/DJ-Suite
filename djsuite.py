@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 
 import suite_update
 
-VERSION = "0.5.3"
+VERSION = "0.5.4"
 # DJ Suite.exe: the folder the exe is in (shell.html, the tools' folders and the rest sit there).
 FROZEN = bool(getattr(sys, "frozen", False))
 HERE = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
@@ -400,6 +400,8 @@ def spawn(cmd: list[str], cwd: Path, env: dict | None = None, console: bool = Fa
     """Start a program that lives on by itself: closing the suite never takes it down.
     console: in a window of its own (QueSet's first-run setup, so Max sees it working)."""
     kw: dict = dict(cwd=str(cwd), close_fds=True, env={**os.environ, **(env or {})})
+    if FROZEN:  # its output goes nowhere, so DJ Suite.exe has to be told to keep its errors in a log
+        kw["env"]["DJSUITE_HELPER"] = "1"
     if not console:
         kw.update(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if os.name == "nt":
@@ -488,6 +490,7 @@ class Suite:
         self.answered: set[str] = set()  # helpers in procs that have answered on their port at least once
         self.restarts: dict[str, list[float]] = {}  # tool -> when the suite restarted it after a crash
         self.closing = False  # the window is closing: a tool that stops now is not a crash
+        self.over = False  # the window is gone for good: nothing starts any more
         self.gave_up: set[str] = set()  # tools that kept stopping: left alone until Max presses Try again
         self.crashed: set[str] = set()  # tools that crashed after running, for the watcher to restart
         self.qwin: subprocess.Popen | None = None  # QueSet's own window, opened by DJ Suite.exe
@@ -685,10 +688,18 @@ class Suite:
         if serato_open(running_programs()):
             return {"ok": False, "message": "Close Serato first: DJ Suite updates with fxbox closed, "
                                             "and Serato needs fxbox while it's open.", "update": u.status()}
+        up = [n for n in ("fxbox", "segue", "queset") if port_open(self.ports[n]) or self._alive(n)]
         held = self.close_tools(stop_if_held=True)
         if held:
             return {"ok": False, "message": held, "update": u.status()}
-        r = u.install(pythonw())
+        r = {}
+        try:
+            r = u.install(pythonw())
+        finally:
+            if not r.get("ok"):  # it isn't closing after all: bring back what it closed
+                self.closing = False
+                for name in up:
+                    self.start(name)
         if r.get("ok"):
             # Only the suite closes, so the setup can replace its files. No tool is running
             # (install refuses otherwise). The answer goes out first.
@@ -793,6 +804,8 @@ class Suite:
     def start(self, name: str) -> dict:
         """Start Segue, fxbox or QueSet's page if it isn't running. A running one is left exactly as it is."""
         with self.lock:
+            if self.over:
+                return self.tool(name)
             if port_open(self.ports[name]):  # anything at all on its port: never start a second copy
                 return self.tool(name)
             if self._alive(name):  # the copy started before is still loading
@@ -1077,7 +1090,8 @@ def make_handler(suite: Suite):
                 return self._send(400, {"error": "bad length"})
             raw = self.rfile.read(n)  # always read it, so a kept-alive connection stays in step
             # JSON only: a plain web form from some site can't send that to us
-            if not self._local() or "application/json" not in (self.headers.get("Content-Type") or ""):
+            if not self._local() or (
+                    self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
                 return self._send(403, {"error": "forbidden"})
             try:
                 body = json.loads(raw or b"{}")
@@ -1089,8 +1103,9 @@ def make_handler(suite: Suite):
             tool = body.get("tool")
             if p == "/api/start" and tool in ("segue", "fxbox", "queset"):
                 # The page starts a stopped part by itself (auto), but never one the watcher is about
-                # to restart or gave up on: that would get round its limit of restarts in a row
-                if body.get("auto") and (tool in suite.crashed or tool in suite.gave_up):
+                # to restart or gave up on: that would get round its limit of restarts in a row. Nor
+                # while an update closes the parts: the setup stops if it finds one running
+                if body.get("auto") and (suite.closing or tool in suite.crashed or tool in suite.gave_up):
                     return self._send(200, suite.tool(tool))
                 return self._send(200, suite.start(tool))
             if p == "/api/queset/open":
@@ -1333,6 +1348,8 @@ def main(argv: list[str] | None = None) -> int:
         log("closing the suite for its update (no tool is running)")
     elif not a.no_window:
         # One app: the tools close with the window (the window asked first if Serato was open)
+        with suite.lock:  # a part that is starting right now is started first, and closed too
+            suite.over = True
         suite.close_tools()
     srv.shutdown()
     return 0

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from ai_dj import setprep
 from ai_dj.app import State, make_handler
+from ai_dj.learning import StyleModel
 from ai_dj.matching import Settings
 from ai_dj.serato import SeratoSource
 
@@ -90,6 +91,17 @@ class TestPlan(unittest.TestCase):
     def test_bpm_stands_in_for_missing_energy(self):
         tracks = [{k: v for k, v in t.items() if k != "comment"} for t in WHEEL]
         self.assertEqual(setprep.plan_set(tracks, Settings())["basis"], "bpm")
+
+    def test_a_track_serato_has_not_analysed(self):
+        # No key, BPM, energy or genre, so there's nothing to score a mix out of it on.
+        new = {"path": "Music/new.mp3", "title": "Brand new"}
+        history = [[dict(t, played=True, start_time=i) for i, t in enumerate(WHEEL)]]
+        for style in (None, StyleModel(history)):
+            for tracks in (WHEEL + [new], [new, dict(new, path="Music/new2.mp3", title="Also new")]):
+                plan = setprep.plan_set(tracks, Settings(), style)
+                self.assertEqual(sorted(plan["order"]), list(range(len(tracks))))
+        plan = setprep.plan_set([new, *WHEEL], Settings(), start=0)
+        self.assertEqual((plan["order"][0], plan["transitions"][0]["quality"]), (0, "rough"))
 
     def test_empty(self):
         self.assertEqual(setprep.plan_set([], Settings())["order"], [])

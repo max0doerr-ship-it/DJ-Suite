@@ -312,7 +312,8 @@ window.addEventListener("message", e => {
   const fromQs = e.origin === originOf("queset") && e.source === $("#queset-frame").contentWindow;
   // Ctrl+1..4 pressed inside Segue, fxbox or QueSet: they all pass the key up the same way
   if (e.data.segue === "key" && (fromSegue || fromFx || fromQs)) return show(TABS[e.data.n - 1] || tab);
-  if (!fromSegue) return;
+  // until its page is there it only says where it starts, and that would undo a click on Sets
+  if (!fromSegue || !$("#segue-frame").classList.contains("ready")) return;
   const m = e.data.segue === "mode" ? e.data.mode : "";
   if (m === "sets" && tab !== "sets") show("sets", true);
   else if (m && m !== "sets" && tab === "sets") show("live", true);
@@ -353,7 +354,7 @@ function paintTool(name, t) {
       frame.onload = () => {
         frame.classList.add("ready");
         setFlag(cover, "hidden", true);
-        if (name === "segue") { frame.contentWindow.postMessage({ segue: "hello" }, new URL(t.url).origin); if (tab === "live" || tab === "sets") tellSegue(tab); }
+        if (name === "segue") { if (tab === "live" || tab === "sets") tellSegue(tab); frame.contentWindow.postMessage({ segue: "hello" }, new URL(t.url).origin); }
       };
       frame.src = t.url;
     }

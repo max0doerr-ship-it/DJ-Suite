@@ -422,7 +422,45 @@ class Midi:
 # The hub: owns Link, the LPD8 and the MIDI to Serato
 # --------------------------------------------------------------------------
 
+def serato_pids():
+    """The process ids of a running Serato (empty: not running, None: can't
+    tell). Another id means Serato was restarted, with everything off again."""
+    if sys.platform != "win32":
+        return None
+    import ctypes.wintypes as wt
+
+    class Entry(ctypes.Structure):
+        _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wt.DWORD),
+                    ("cntThreads", wt.DWORD), ("th32ParentProcessID", wt.DWORD),
+                    ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+    try:
+        k32 = ctypes.WinDLL("kernel32")
+        k32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+        k32.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
+        k32.Process32FirstW.argtypes = k32.Process32NextW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        snap = k32.CreateToolhelp32Snapshot(0x2, 0)
+        if not snap or snap == ctypes.c_void_p(-1).value:
+            return None
+        try:
+            e, found = Entry(), []
+            e.dwSize = ctypes.sizeof(e)
+            ok = k32.Process32FirstW(snap, ctypes.byref(e))
+            while ok:
+                if e.szExeFile.lower().startswith("serato dj"):
+                    found.append(e.th32ProcessID)
+                ok = k32.Process32NextW(snap, ctypes.byref(e))
+            return sorted(found)
+        finally:
+            k32.CloseHandle(snap)
+    except Exception:
+        return None
+
+
 class Hub:
+    left_on = None      # what Serato still has on since its MIDI port died, see _port_died
+
     def __init__(self):
         self.settings = load_settings()
         fx.VERTICAL = bool(self.settings.get("vertical"))
@@ -458,17 +496,18 @@ class Hub:
         while True:
             time.sleep(1.0)
             try:
-                port, names, _ = self.find_serato_port()
+                port, names, err = self.find_serato_port()
                 import midicable
                 self.cable_driver = midicable.available()
                 self.serato_seen = port or ("fxbox" if self.cable_driver else None)
                 out = self.serato_out
                 if getattr(out, "virtual", False):
                     self.serato_seen = out.name
-                elif out is not None and getattr(out, "name", None) not in names:
+                elif out is not None and not err and getattr(out, "name", None) not in names:
                     # loopMIDI was closed: let go of the port, reconnect later
                     log.error("Serato MIDI port went away: %s", getattr(out, "name", "?"))
                     with self.lock:
+                        self._port_died()
                         self._close()
                         self.running = False
                 self._link_check()
@@ -507,12 +546,18 @@ class Hub:
         if peers == self.link_seen:
             return
         self.link_seen = peers
+        if not peers and self.settings.get("tempo") != "manual" and self.brain is not None:
+            # the drums carry on at the tempo Link had
+            bpm = self.brain.clock.bpm_beat(time.perf_counter())[0]
+            if SETTING_OK["manual_bpm"](bpm) and bpm != self.settings.get("manual_bpm"):
+                self.settings["manual_bpm"] = bpm
+                save_settings(self.settings)
         if peers and self.settings.get("tempo") == "manual" and not self.over_link:
             self.settings["tempo"] = "auto"
             self._apply_sync()
             save_settings(self.settings)
         if not peers:
-            log.info("Link: not linked (drums use the typed / tapped BPM)")
+            log.info("Link: not linked (drums use %s BPM)", self.settings.get("manual_bpm"))
         elif self.settings.get("tempo") == "manual":
             log.info("Link: %d app(s) linked, but the drums use your own BPM (AUTO follows Link)", peers)
         else:
@@ -600,6 +645,7 @@ class Hub:
                 out.send(mido.Message(t, channel=ch, note=num, velocity=val))
         except Exception as e:
             log.error("MIDI to Serato failed: %s", e)
+            self._port_died()
             self.serato_out = None
             if self.brain is not None:
                 self.brain.stop.set()
@@ -607,6 +653,20 @@ class Hub:
                 out.close()
             except Exception:
                 pass
+
+    def _port_died(self):
+        """Serato never hears that a held effect was let go now: remember what
+        is on over there, so the next brain can switch it off."""
+        b = self.brain
+        if b is not None:
+            self.left_on = (dict(b.state), dict(b.key_now), set(b.latched), serato_pids())
+
+    def _pick_up(self, brain):
+        """The port is back: go on from what Serato still has on. Pads still
+        held keep their effect, the rest is switched off at the first tick."""
+        left, self.left_on = self.left_on, None
+        if left and left[3] == serato_pids():       # a restarted Serato starts with all of it off
+            brain.state, brain.key_now, brain.latched = left[:3]
 
     def _open_out(self):
         """The cable to Serato: fxbox's own "fxbox" port (loopMIDI's driver),
@@ -697,6 +757,9 @@ class Hub:
         if not hit or not hit[2]:
             return
         deck, key, _ = hit
+        b = self.brain
+        if b is not None and b.own_light(deck, key):
+            return              # ECHO OUT let go lights all four too: that's no new track
         now = time.monotonic()
         seen = self.load_seen.setdefault(deck, {})
         seen[key] = now
@@ -788,10 +851,15 @@ class Hub:
             if self.brain is not None:
                 self.brain.layout = layout
             log.info("pads switched to %s", layout)
-        try:
-            save_settings(self.settings)
-        except Exception as e:
-            log.warning("couldn't save settings: %s", e)
+
+        def save():
+            try:
+                save_settings(self.settings)
+            except Exception as e:
+                log.warning("couldn't save settings: %s", e)
+        # in the background: this runs inside the pad hit that switched, and
+        # a settings.json held by Windows made that hit wait up to a second
+        threading.Thread(target=save, daemon=True, name="save").start()
 
     def _start_serato(self):
         if not self._open_out():
@@ -800,6 +868,7 @@ class Hub:
         self.brain = se.Brain(self.controls, self._send, clock,
                               layout=self.settings.get("layout", "fx"))
         self._apply_sync()
+        self._pick_up(self.brain)
         self.brain.run()
         self.running = True
         self.started_at = time.time()
@@ -1156,6 +1225,11 @@ class Server(ThreadingHTTPServer):
         socketserver.TCPServer.server_bind(self)
         host, port = self.server_address[:2]
         self.server_name, self.server_port = host, port
+
+    def handle_error(self, request, client_address):
+        # a page that closes while it's being answered is normal, not an error for the log
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
 
 
 class SplashHandler(BaseHTTPRequestHandler):

@@ -47,7 +47,7 @@ def main(argv: list[str]) -> int:
             if args.write:
                 cues = [serato.Cue(c["pad"], c["position_ms"], c["color"], c["name"]) for c in res["cues"]]
                 try:
-                    backup.add(Path(res["path"]), serato.write_cues(res["path"], cues))
+                    serato.write_cues(res["path"], cues, log=backup)
                 except Exception as exc:     # a read-only or locked file: report it, go on with the rest
                     failed += 1
                     print(f"  write failed: {type(exc).__name__}: {exc}")

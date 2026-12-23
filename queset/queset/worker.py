@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import time
+import zlib
 from pathlib import Path
 
 CACHE_VERSION = 2
@@ -42,7 +43,7 @@ def cached(path: str, sig: str) -> dict | None:
         with gzip.open(f, "rt", encoding="utf-8") as fh:
             res = json.load(fh)
         res["path"] = path
-    except (OSError, ValueError, EOFError, TypeError):    # missing, damaged, or cut short by a crash: analyze again
+    except (OSError, ValueError, EOFError, TypeError, zlib.error):    # missing, damaged, or cut short by a crash: analyze again
         return None
     try:
         os.utime(f)         # used: the cache keeps the tracks you open, not just the newest ones

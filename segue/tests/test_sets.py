@@ -3,6 +3,7 @@ import os
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -42,6 +43,11 @@ class TestValidate(unittest.TestCase):
         self.assertEqual(s["name"], "A set")
         self.assertEqual(s["tracks"], [{"title": "T", "bpm": 120}])
 
+    def test_odd_values_in_a_track(self):
+        s = sets.validate({"segue_set": 1, "tracks": [
+            {"title": 1999, "artist": 5, "key": 3, "bpm": float("nan"), "energy": float("inf"), "length": 10 ** 400}]})
+        self.assertEqual(s["tracks"], [{"title": "1999", "artist": "5", "key": "3"}])
+
 
 class TestStore(unittest.TestCase):
     def setUp(self):
@@ -63,6 +69,16 @@ class TestStore(unittest.TestCase):
         self.store.save(a_set("Old", updated="2026-10-01T00:00:00Z"))
         self.assertEqual(self.store.get("abc")["tracks"][0]["title"], "One")
 
+    def test_a_download_in_use_is_picked_up_later(self):
+        """A virus scan or the browser can still hold the file at the first look."""
+        dl = self.dir / "Downloads"
+        dl.mkdir(exist_ok=True)
+        (dl / "Friday.segue-set.json").write_text(json.dumps(a_set("One")), encoding="utf-8")
+        with unittest.mock.patch.object(Path, "read_text", side_effect=PermissionError):
+            self.assertEqual(self.store.pick_up_downloads(), [])
+        self.assertEqual(self.store.pick_up_downloads(), ["abc"])
+        self.assertEqual(self.store.pick_up_downloads(), [])
+
     def test_picks_up_set_files_from_downloads(self):
         dl = self.dir / "Downloads"
         dl.mkdir()
@@ -71,6 +87,26 @@ class TestStore(unittest.TestCase):
         (dl / "other.json").write_text("{}", encoding="utf-8")
         (dl / "broken.segue-set.json").write_text("{not json", encoding="utf-8")
         self.assertEqual(sorted(s["id"] for s in self.store.list()), ["abc", "xyz"])
+
+    def test_changed_in_two_places_keeps_both(self):
+        """The set builder open on the computer and on the phone, both with the same set."""
+        base = self.store.save(a_set("A"))["updated"]
+        phone = self.store.save(a_set("A", "B", updated="2026-10-11T21:00:00Z"), base)
+        tab = self.store.save(a_set("A", "C", updated="2026-10-11T22:00:00Z"), base)
+        self.assertNotEqual(tab["id"], phone["id"])
+        self.assertEqual([t["title"] for t in self.store.get(phone["id"])["tracks"]], ["A", "B"])
+        self.assertEqual([t["title"] for t in self.store.get(tab["id"])["tracks"]], ["A", "C"])
+        self.assertEqual(tab["name"], "Friday (2)")
+
+    def test_a_change_counts_even_when_the_clock_is_behind(self):
+        """Last saved from a phone whose clock is ahead: the change was dropped, and still said "Saved"."""
+        base = self.store.save(a_set("A", updated="2026-10-11T20:05:00.500Z"))["updated"]
+        for titles in (("A", "B"), ("A", "B", "C")):
+            s = self.store.save(a_set(*titles, updated="2026-10-11T20:01:00.000Z"), base)
+            self.assertEqual(s["id"], "abc")
+            self.assertEqual(len(self.store.get("abc")["tracks"]), len(titles))
+            self.assertGreater(s["updated"], base)
+            base = s["updated"]
 
     def test_follows_a_set_as_tracks_load(self):
         self.store.save(a_set("One", "Two", "Three"))
@@ -89,6 +125,31 @@ class TestStore(unittest.TestCase):
         self.store.reset("abc")
         self.assertEqual(self.store.follow("abc", [])["done"], [])
 
+    def test_goes_on_when_progress_cannot_be_saved(self):
+        """A full disk, or a virus scan holding the file: Live asks for this all the time and must get an answer."""
+        self.store.save(a_set("A", "B"))
+        self.store.start("abc", [])
+        with unittest.mock.patch("ai_dj.sets.os.replace", side_effect=OSError(28, "No space left on device")):
+            s = self.store.follow("abc", [{"title": "A", "artist": "DJ"}])
+        self.assertEqual((s["done"], s["up_next"]), ([0], 1))
+
+    def test_damaged_progress(self):
+        self.store.save(a_set("A", "B"))
+        for p in ({"done": None}, {"done": 5}, {"done": ["x", 1.5, 0]}, {"done": [0], "baseline": [["x"]]}):
+            (self.store.folder / sets.PROGRESS_FILE).write_text(json.dumps({"abc": {**p, "active": True}}))
+            self.assertEqual(len(self.store.list()), 1)
+            self.assertIn(self.store.follow("abc", [])["up_next"], (0, 1))
+            self.store.mark("abc", 1, True)
+
+    def test_a_track_loaded_before_play_counts_when_loaded_again(self):
+        """It was never ticked off, so the set never finished."""
+        self.store.save(a_set("One", "Two"))
+        one, two = {"title": "One", "artist": "DJ"}, {"title": "Two", "artist": "DJ"}
+        self.store.start("abc", [two, two])
+        self.assertEqual(self.store.follow("abc", [two, two, one])["done"], [0])
+        s = self.store.follow("abc", [two, two, one, two])
+        self.assertEqual((s["done"], s["up_next"]), ([0, 1], None))
+
     def test_not_followed_until_started(self):
         self.store.save(a_set("One", "Two"))
         s = self.store.follow("abc", [{"title": "One", "artist": "DJ"}])
@@ -99,6 +160,20 @@ class TestStore(unittest.TestCase):
         self.store.mark("abc", 0, True)
         self.store.save(a_set("Two", "One", updated="2026-10-11T22:00:00Z"))
         self.assertEqual(self.store.follow("abc", [])["done"], [])
+
+
+    def test_changing_the_set_you_play_goes_on(self):
+        """A track added or moved in the middle of a set: Live stopped following it."""
+        self.store.save(a_set("One", "Two", "Three", "One"))
+        self.store.start("abc", [{"title": "Earlier", "artist": "DJ"}])
+        self.store.mark("abc", 0, True)
+        self.store.mark("abc", 1, True)
+        self.store.save(a_set("New", "Two", "One", "Extra", "Three", "One", updated="2026-10-11T22:00:00Z"))
+        s = self.store.follow("abc", [])
+        self.assertEqual((s["active"], s["done"], s["up_next"]), (True, [1, 2], 3))
+        self.assertEqual(self.store.active_id(), "abc")
+        s = self.store.follow("abc", [{"title": "Earlier", "artist": "DJ"}, {"title": "Extra", "artist": "DJ"}])
+        self.assertEqual((s["done"], s["up_next"]), ([1, 2, 3], 4))
 
 
 class TestCatalog(unittest.TestCase):
@@ -140,6 +215,9 @@ class TestApi(unittest.TestCase):
                 self.assertIn(b"Segue Sets", urllib.request.urlopen(base + "/builder").read())
                 self.assertEqual(post("/api/sets/save", {"set": a_set("Warm Up", "Peak", "Close")})["id"], "abc")
                 self.assertIn("error", post("/api/sets/save", {"set": {"nope": 1}}))
+                other = post("/api/sets/save", {"set": a_set("Peak"), "base": "an older version"})
+                self.assertNotEqual(other["id"], "abc")
+                post("/api/sets/delete", {"id": other["id"]})
                 self.assertEqual([s["name"] for s in get("/api/sets")["sets"]], ["Friday"])
                 post("/api/sets/start", {"id": "abc"})
                 self.assertEqual(get("/api/state")["set_next"]["track"]["title"], "Warm Up")  # loaded before Play

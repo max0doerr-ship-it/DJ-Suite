@@ -2,6 +2,39 @@ import os
 import sys
 from pathlib import Path
 
+
+class Log:
+    """The log file, for a Segue with no console. On a full disk it just misses lines: a print
+    that failed there kept Segue from starting."""
+
+    encoding, errors = "utf-8", "replace"
+
+    def __init__(self, path, mode):
+        try:
+            self.f = open(path, mode, encoding=self.encoding, errors=self.errors, buffering=1)
+        except OSError:
+            self.f = open(os.devnull, "w", encoding=self.encoding)
+
+    def write(self, s):
+        try:
+            self.f.write(s)
+        except OSError:
+            pass
+        return len(s)
+
+    def flush(self):
+        try:
+            self.f.flush()
+        except OSError:
+            pass
+
+    def fileno(self):
+        return self.f.fileno()
+
+    def isatty(self):
+        return False
+
+
 WATCHER = "--watch" in sys.argv  # the small background helper that opens Segue with Serato
 
 # Started with pythonw (no console): keep a log next to the app. A Segue the watcher opens has
@@ -18,7 +51,7 @@ if sys.stdout is None or os.environ.get("SEGUE_NO_CONSOLE"):
             mode = "w"
         except OSError:
             pass  # another Segue is still writing it (it's about to close): add to it, don't wipe it
-    log = open(log_file, mode, encoding="utf-8", buffering=1)
+    log = Log(log_file, mode)
     sys.stdout = sys.stderr = log
     import faulthandler  # a hard crash in Windows or the web view still leaves a trace
 

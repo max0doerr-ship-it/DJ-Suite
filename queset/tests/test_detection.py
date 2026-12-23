@@ -151,3 +151,25 @@ def test_irregular_sections(name):
         if s.kind != "groove":
             got.setdefault(s.kind, []).append(round((s.time - lead) / bar) + 1)
     assert got == expected, (name, got)
+
+
+@pytest.mark.parametrize("bpm,lead", [(128.0, 0.31), (124.0, 0.6)])
+def test_loud_rolling_bass(bpm, lead):
+    """A bass between the kicks, louder than them and ringing right up to the next one: cues came 50 ms early or half
+    a beat off."""
+    parts = [(16, {"kick", "hat"}), (32, {"kick", "hat", "clap"}), (16, {"pad"}), (32, {"kick", "hat", "clap"}),
+             (16, {"kick", "hat"})]
+    x, _, beat = make_track(bpm=bpm, structure=parts, lead_in=lead, seed=1)
+    x = x.astype(float)
+    t = np.arange(int(0.5 * beat * SR)) / SR
+    bass = 0.6 * np.sin(2 * np.pi * 55 * t) * np.minimum(1, t / 0.004) * np.minimum(1, (t[-1] - t) / 0.01)
+    t = np.arange(int(0.02 * SR)) / SR
+    click = 0.3 * np.sin(2 * np.pi * 2500 * t) * np.exp(-t / 0.005)     # what a real kick's beater adds
+    for q in [q for q in range(448) if not 192 <= q < 256]:
+        i = int((lead + q * beat) * SR)
+        x[i:i + len(click)] += click
+        i = int((lead + (q + 0.5) * beat) * SR)
+        x[i:i + len(bass)] += bass
+    a = analyze(to_audio((x / np.abs(x).max() * 0.95).astype(np.float32)))
+    off = (a.first_beat - lead) % a.beat_period
+    assert min(off, a.beat_period - off) < 0.006

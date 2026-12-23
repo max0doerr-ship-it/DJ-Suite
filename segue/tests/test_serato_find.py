@@ -1,5 +1,8 @@
+import threading
 import unittest
+from unittest import mock
 
+from ai_dj import serato_find
 from ai_dj.serato_find import (BACKSPACE, CTRL, LEFT, RIGHT, SHIFT, TO_FIRST_RESULT, clear_serato_search,
                                find_in_serato, load_in_serato, search_text)
 
@@ -104,6 +107,75 @@ class LoadInSerato(unittest.TestCase):
         keys = FakeKeys()
         self.assertEqual(load_in_serato("Delilah", "Fred", 3, keys, wait=0), "bad_deck")
         self.assertEqual(keys.pressed, [])
+
+
+class SeratoSearch(FakeKeys):
+    """Shares one search box, like Serato: Ctrl+V searches, Shift+arrow loads the top result."""
+
+    def __init__(self):
+        super().__init__()
+        self.box, self.decks, self.searched = "", {}, threading.Event()
+
+    def chord(self, *vks):
+        super().chord(*vks)
+        if vks == (CTRL, ord("V")):
+            self.box = self.clip
+            self.searched.set()
+        elif vks in ((SHIFT, LEFT), (SHIFT, RIGHT)):
+            self.decks[1 if vks[1] == LEFT else 2] = self.box
+
+
+class OneAtATime(unittest.TestCase):
+    def during_a_load(self, then):
+        """Load Delilah onto deck 1, and do something else while Serato is still searching."""
+        serato = SeratoSearch()
+        first = threading.Thread(target=load_in_serato, args=("Delilah", "Fred", 1, serato, 0.3))
+        first.start()
+        self.assertTrue(serato.searched.wait(5))
+        self.assertEqual(then(serato), "ok")
+        first.join(5)
+        return serato
+
+    def test_two_loads_quickly_after_each_other(self):
+        serato = self.during_a_load(lambda k: load_in_serato("Losing It", "FISHER", 2, k, 0))
+        self.assertEqual(serato.decks, {1: "Fred Delilah", 2: "FISHER Losing It"})
+
+    def test_finding_another_track_while_one_loads(self):
+        serato = self.during_a_load(lambda k: find_in_serato("Losing It", "FISHER", k))
+        self.assertEqual(serato.decks, {1: "Fred Delilah"})
+
+    def test_never_waits_long_and_loads_later(self):
+        serato = SeratoSearch()
+        with mock.patch.object(serato_find, "WAIT_TURN", 0.05):
+            with serato_find.serato_keys:  # Add to Prepare holds this for as long as it takes
+                got = []
+                t = threading.Thread(target=lambda: got.append(load_in_serato("Delilah", "Fred", 1, serato, 0)))
+                t.start()
+                t.join(5)
+        self.assertEqual((got, serato.pressed), (["failed"], []))
+
+    def test_two_finds_put_back_what_you_copied(self):
+        timers = []
+
+        class Timer:
+            def __init__(self, seconds, fn):
+                self.fn, self.off = fn, False
+                timers.append(self)
+
+            def start(self):
+                pass
+
+            def cancel(self):
+                self.off = True
+
+        keys = FakeKeys()
+        with mock.patch.object(serato_find.threading, "Timer", Timer):
+            find_in_serato("Delilah", "Fred", keys)
+            find_in_serato("Losing It", "FISHER", keys)
+        timers[0].fn()  # too late to cancel: it still mustn't touch the second search
+        self.assertEqual(([t.off for t in timers], keys.clip), ([True, False], "FISHER Losing It"))
+        timers[1].fn()
+        self.assertEqual(keys.clip, "what you copied")
 
 
 class RealKeyPresses(unittest.TestCase):

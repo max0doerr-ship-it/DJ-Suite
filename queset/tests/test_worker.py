@@ -25,6 +25,20 @@ def test_cache_roundtrip(tmp_path, monkeypatch):
     assert worker.cached(str(track), "sig1") is None
 
 
+def test_a_damaged_cache_file_is_analyzed_again(tmp_path):
+    track = tmp_path / "a.mp3"
+    track.write_bytes(b"x" * 100)
+    worker._store(str(track), "sig1", {"path": str(track), "ok": True, "bpm": 124.0, "cues": list(range(500))})
+    f = worker._cache_dir() / (worker._key(str(track), "sig1") + ".json.gz")
+    good = f.read_bytes()
+    for i in range(10, len(good)):              # one wrong byte, anywhere
+        f.write_bytes(good[:i] + bytes([good[i] ^ 0xFF]) + good[i + 1:])
+        hit = worker.cached(str(track), "sig1")
+        assert hit is None or hit["cues"] == list(range(500))
+    f.write_bytes(good)
+    assert worker.cached(str(track), "sig1")["bpm"] == 124.0
+
+
 def test_png_and_rounded():
     img = rounded(20, 20, 6, "#ff0000", "#000000", outline="#00ff00")
     assert img.shape == (20, 20, 3) and img.dtype == np.uint8

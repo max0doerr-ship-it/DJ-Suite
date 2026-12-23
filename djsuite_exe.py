@@ -62,12 +62,14 @@ def run_python(kind: str, what: str, rest: list[str]) -> int:
     name = {"hub": "fxbox", "ai_dj": "segue", "main": "queset"}.get(name, name)
     if sys.stdout is None:  # windowless: print() goes nowhere, errors go to the helper's log
         sys.stdout = open(os.devnull, "w")
-    if sys.stderr is None:
+    # Started by the suite, stderr isn't missing but points at nothing: DJSUITE_HELPER says so
+    if sys.stderr is None or (kind != "code" and os.environ.get("DJSUITE_HELPER")):
         try:
             sys.stderr = open(helper_log(name), "a", encoding="utf-8", buffering=1)
             sys.stderr.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {kind} {what} {' '.join(rest)}\n")
         except OSError:
             sys.stderr = open(os.devnull, "w")
+    errors = sys.stderr
     try:
         if kind == "module":
             sys.argv = [what, *rest]
@@ -91,7 +93,9 @@ def run_python(kind: str, what: str, rest: list[str]) -> int:
         print(code, file=sys.stderr)
         return 1
     except BaseException:
-        traceback.print_exc()
+        traceback.print_exc(file=errors)
+        if sys.stderr not in (errors, None):  # Segue keeps a log of its own too
+            traceback.print_exc()
         return 1
     return 0
 

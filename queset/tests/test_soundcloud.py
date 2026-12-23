@@ -151,3 +151,24 @@ def test_playlists_and_track_names(meta, tmp_path):
     assert (t.track_id, t.length_ms) == (TRACK, LENGTH_MS)
     assert t.display == "CircoLoco Records - Larry Latenight - Addicted"
     assert sc.is_soundcloud_path(t.xml)
+
+
+def test_a_run_stops_writing_once_serato_opens(tmp_path, monkeypatch):
+    """Only every 25th track looked for Serato, and the 24 after a refused one were written while it was open."""
+    meta = tmp_path / "SoundCloud"
+    meta.mkdir()
+    xml = meta / f"{TRACK}.xml"
+    shutil.copy2(DATA / f"{TRACK}.xml", xml)
+    before, now, is_open = xml.read_bytes(), [100.0], [False]
+    monkeypatch.setattr(sc, "serato_running", lambda: is_open[0])
+    monkeypatch.setattr(sc.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(sc, "_last_look", (float("-inf"), False), raising=False)
+    cues = [sc.XmlCue(0, 1000, "CC0000", "Intro")]
+    sc.write_xml_cues(xml, cues)
+    xml.write_bytes(before)
+    is_open[0] = True
+    now[0] += 3
+    for check in (False, True, False):
+        with pytest.raises(RuntimeError, match="Serato"):
+            sc.write_xml_cues(xml, cues, check_serato=check)
+    assert xml.read_bytes() == before
