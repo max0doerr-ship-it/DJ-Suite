@@ -5,7 +5,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from ai_dj import sets
+from ai_dj import follow_serato, phone, sets
 from ai_dj.app import State, make_handler
 from ai_dj.phone import Phone
 from ai_dj.serato import SeratoSource
@@ -29,6 +29,10 @@ class TestPhone(unittest.TestCase):
             return r.status, r.read(), r.headers
         except urllib.error.HTTPError as e:
             return e.code, e.read(), e.headers
+
+    def test_its_port_is_free_while_the_tools_run(self):
+        """It was Segue's own port, so turning it on always failed: "Couldn't open port 8766"."""
+        self.assertNotIn(phone.PORT, (8765, follow_serato.PORT, 8767, 8770))  # fxbox, Segue, QueSet, Setwing
 
     def test_only_a_paired_phone_gets_in(self):
         self.assertEqual(self.call("/builder")[0], 403)
