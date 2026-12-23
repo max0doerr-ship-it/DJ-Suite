@@ -117,7 +117,7 @@ background while Serato is closed, the same crash once a day. They go to the add
 - fxbox: `cd fxbox` then `python tests.py` (55 tests)
 - QueSet: `cd queset` then `python -m pytest tests` (153 tests; needs its requirements and Tk)
 
-**Changes.** 0.6.3: the Feedback button opens a form in the browser.
+**Changes.** 0.6.3: building sets on a phone works, and the Feedback button opens a form in the browser.
 0.6.2: Live opens in its own small window in front of Serato again, when Serato opens.
 0.6.1 (0.6.0 and 0.6.1 were test builds only): the app is called Setwing now, not DJ Suite, and there are two builds that install side by side, Setwing Dev and Setwing Beta (FX comes later there). Both can send
 crash reports, after a yes, and have a Feedback button.
