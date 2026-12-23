@@ -134,8 +134,6 @@ Must (Wait-For { Test-Path "$own\crash-reports\report-*.json" } 15) "a report ab
 $report = Get-Content (Get-ChildItem "$own\crash-reports\report-*.json" | Select-Object -First 1).FullName -Raw
 Write-Host "  $($report -replace '\s+', ' ')"
 Must ($report -match "`"environment`": `"$edition`"" -and $report -notmatch [regex]::Escape($env:USERNAME)) "it says $edition, and nothing about who"
-$said = Post-Json "http://127.0.0.1:8790/api/feedback" @{ text = "a test"; contact = "" }
-Must ($said.ok -and (Test-Path "$own\feedback\report-*.json")) "feedback is kept to be sent"
 
 # 3a. Live's own window: opens with Serato, in front of it without taking the keyboard, and closes with it.
 # A stand-in Serato: a full-screen window with its title, from a program with its name.

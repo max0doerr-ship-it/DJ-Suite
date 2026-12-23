@@ -1321,3 +1321,9 @@ def test_live_window_button(live):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_feedback_opens_the_form_in_the_browser():
+    page = (Path(djsuite.__file__).parent / "shell.html").read_text(encoding="utf-8")
+    link = page[page.index('<a class="chip" id="feedback"'):].split(">", 1)[0]
+    assert 'href="https://docs.google.com/forms/' in link and 'target="_blank"' in link

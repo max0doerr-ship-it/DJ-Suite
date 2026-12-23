@@ -111,17 +111,8 @@
   button.brand:not(:disabled) { cursor: pointer; }
   button.brand:not(:disabled):hover { background: rgba(255, 255, 255, .05); }
 
-  #fb { left: auto; right: 12px; }
-  #fb b { color: var(--text); font-size: 13px; }
-  #fb textarea, #fb input { display: block; width: 100%; height: auto; margin-top: 10px; padding: 9px 10px; border-radius: 8px; font: inherit; font-size: 13px;
-    color: var(--text); background: rgba(0, 0, 0, .35); border: 1px solid var(--line-2); resize: none; }
-  #fb textarea { height: 110px; }
-  #fb .row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-  #fb .btn { padding: 7px 16px; font-size: 12px; margin-left: auto; }
-  #fb .note { margin: 0; flex: 1; }
-  #fb .hint { margin-top: 10px; font-size: 11px; }
-  button.chip { cursor: pointer; padding: 5px 11px; font: inherit; font-size: 12px; font-weight: 600; }
-  button.chip:hover { color: var(--text); background: rgba(255, 255, 255, .08); }
+  button.chip, a.chip { cursor: pointer; text-decoration: none; padding: 5px 11px; font: inherit; font-size: 12px; font-weight: 600; }
+  button.chip:hover, a.chip:hover { color: var(--text); background: rgba(255, 255, 255, .08); }
   button.chip[hidden] { display: none; }
 
   /* ---- the tools */
@@ -224,7 +215,7 @@
   </div>
   <div class="spacer"></div>
   <button class="chip" id="pop" hidden>Pop out</button>
-  <button class="chip" id="fb-open" aria-haspopup="true" aria-expanded="false" hidden>Feedback</button>
+  <a class="chip" id="feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSc5WOR0vZgcmiiCqbEloWL8QazfVOhmnQiRQK5Wdb0OTiJJlw/viewform" target="_blank" rel="noopener" title="Opens a short form in your browser">Feedback</a>
   <div class="chip" id="serato-chip" title="Serato DJ Pro"><span class="dot" id="serato-dot"></span><span id="serato-text">Serato</span></div>
 </div>
 <div class="warnbar" id="warn" role="status" hidden><svg class="ico"><use href="#i-warn"/></svg><span class="grow" id="warn-text"></span><button class="btn" id="warn-ok" title="Hide this if your pads already work" hidden>Pads work</button></div>
@@ -249,14 +240,6 @@
   <label><input type="checkbox" id="rep-on">Send crash reports</label>
   <div>What broke and where in Setwing's code, your Setwing and Windows versions, if Serato was open, and a random number instead of your name. Sent only while Serato is closed.</div>
 </div>
-
-<form class="menu" id="fb" hidden>
-  <b>What's broken, missing or good?</b>
-  <textarea id="fb-text" maxlength="2000" aria-label="Your feedback" placeholder="What happened, and what were you doing?"></textarea>
-  <input id="fb-contact" maxlength="200" aria-label="Your name or email" placeholder="Your name or email (optional)">
-  <div class="row"><span class="note" id="fb-note" role="status"></span><button class="btn main" id="fb-send">Send</button></div>
-  <div class="hint">Your Setwing and Windows versions go with it, nothing else.</div>
-</form>
 
 <div class="stage">
   <div class="view" data-view="segue" role="tabpanel">
@@ -543,7 +526,6 @@ function paintReports(s) {
   // never a question during a set
   setFlag($("#rep"), "hidden", !r.ask || repAnswered || s.serato);
   setFlag($("#brand"), "disabled", !r.available);
-  setFlag($("#fb-open"), "hidden", !r.available);
   setText($("#menu-version"), APP + " " + (s.version || ""));
   if (document.activeElement !== $("#rep-on")) setFlag($("#rep-on"), "checked", !!r.on);
 }
@@ -581,24 +563,6 @@ $("#pop").onclick = async () => {
   if ("open" in r) w.open = r.open;
   w.note = r.message || "";
   paintPop(st);
-};
-
-// ---- feedback: goes out only when Send is pressed. What's typed stays while the box is closed
-function feedback(open) {
-  setFlag($("#fb"), "hidden", !open);
-  $("#fb-open").setAttribute("aria-expanded", open);
-  if (open) { $("#fb-note").textContent = ""; $("#fb-text").focus(); }
-}
-$("#fb-open").onclick = () => feedback($("#fb").hidden);
-document.addEventListener("keydown", e => { if (e.key === "Escape") feedback(false); });
-$("#fb").onsubmit = async e => {
-  e.preventDefault();
-  const btn = $("#fb-send"), text = $("#fb-text");
-  btn.disabled = true;
-  const r = await post("/api/feedback", { text: text.value, contact: $("#fb-contact").value });
-  btn.disabled = false;
-  if (r.ok) text.value = "";
-  say("#fb-note", r);
 };
 
 let pollTimer, misses = 0, inFlight = false;

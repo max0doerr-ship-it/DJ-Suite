@@ -43,7 +43,7 @@ import crash_reports
 import edition
 import suite_update
 
-VERSION = "0.6.2"
+VERSION = "0.6.3"
 # Setwing.exe: the folder the exe is in (shell.html, the tools' folders and the rest sit there).
 FROZEN = bool(getattr(sys, "frozen", False))
 HERE = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
@@ -1264,8 +1264,6 @@ def make_handler(suite: Suite):
                 return self._send(200, suite.set_autostart(bool(body.get("on"))))
             if p == "/api/crash-reports" and suite.reporter and isinstance(body.get("on"), bool):
                 return self._send(200, suite.reporter.choose(body["on"]))
-            if p == "/api/feedback" and suite.reporter:
-                return self._send(200, suite.reporter.feedback(str(body.get("text") or ""), str(body.get("contact") or "")))
             if p in ("/api/update/check", "/api/update/download", "/api/update/install"):
                 return self._send(200, suite.update_action(p.rsplit("/", 1)[1]))
             return self._send(404, {"error": "not found"})
