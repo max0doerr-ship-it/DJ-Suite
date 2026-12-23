@@ -1,6 +1,6 @@
 """A stand-in Serato for the robot tester: a real window called "Serato DJ Pro" that answers the
 same keys, keeps the same kind of database, shares its beat over Link and listens to fxbox's MIDI
-port, so DJ Suite can be tested from the outside on a computer without Serato.
+port, so Setwing can be tested from the outside on a computer without Serato.
 
 It copies what was seen on a real Serato DJ Pro 5.x (segue/ai_dj/prepare.py, segue/ai_dj/serato.py,
 fxbox/serato_preset.py). It makes no sound. Whatever real Serato does that isn't copied here, the
@@ -72,7 +72,7 @@ class Serato:
 
         self.root = tk.Tk()
         self.root.title("Serato DJ Pro")
-        self.root.geometry("560x360+20+20")
+        self.root.geometry("560x400+1340+20")
         self.box = tk.Entry(self.root)
         self.box.pack(fill="x")
         self.list = tk.Listbox(self.root, exportselection=False)
@@ -220,7 +220,7 @@ class Serato:
             import mido
             find = lambda names: next((n for n in names if PORT in n.lower()), None)  # noqa: E731
             name = find(mido.get_input_names())
-            if self.midi and not name:  # DJ Suite closed: its port is gone
+            if self.midi and not name:  # Setwing closed: its port is gone
                 self.midi = self.lights = None
                 self.save_state()
             elif name and not self.midi:

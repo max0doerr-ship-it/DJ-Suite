@@ -48,6 +48,7 @@ ACTIONS = list(DRUM_PADS) + ["ECHO", "REVERB", "ROLL", "LOOP 1", "LOOP 2", "LOOP
 # pads from older versions -> what they are now
 OLD_PADS = {"SNARE ROLL": "SNARE 1/16", "SNARE BUILD": "SNARE 1/16", "KICK BUILD": "KICK 1/4"}
 STEM_WAIT = 0.03             # s: a stem pad going dark waits this long (mode-switch burst)
+OWN_LIGHT = 0.3              # s: Serato lights a stem fxbox itself just brought back within this
 GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can't start them
 # Drums (RMX style): Serato's Sampler plays the snare (slot 1) or kick
 # (slot 2) on the beat at the speed of the pad you hold. Hold a slower pad,
@@ -314,6 +315,7 @@ class Clock:
         self.anchor = time.perf_counter()
         self.taps = []
         self.nudge = 0.0             # seconds: + = effects later
+        self.link_last = None        # (time, bpm, beat) Link last gave, while following it
 
     def linked(self):
         return self.pref != "manual" and self.link is not None and self.link.peers() > 0
@@ -328,7 +330,16 @@ class Clock:
             if tb:
                 bpm, beat = tb
                 beat += (now - time.perf_counter() + LINK_AHEAD) * bpm / 60.0
-                return bpm, beat - self.nudge * bpm / 60.0
+                beat -= self.nudge * bpm / 60.0
+                self.link_last = (now, bpm, beat)
+                return bpm, beat
+        last, self.link_last = self.link_last, None
+        if last:
+            # Link just went away: carry on at Serato's tempo, on the same
+            # beat, instead of jumping to a BPM from some time ago
+            t, bpm, beat = last
+            self.manual_bpm = round(bpm, 2)
+            self.anchor = t - self.nudge - beat * 60.0 / self.manual_bpm
         bpm = self.manual_bpm
         return bpm, (now - self.anchor - self.nudge) * bpm / 60.0
 
@@ -343,15 +354,20 @@ class Clock:
 
     def set_manual(self, bpm):
         bpm = float(bpm)
+        now = time.perf_counter()
+        _, beat = self.bpm_beat(now)
         if abs(bpm - self.manual_bpm) > 1e-6:
             # keep the beat where it is while the tempo changes
-            now = time.perf_counter()
-            _, beat = self.bpm_beat(now)
             self.manual_bpm = bpm
             self.anchor = now - self.nudge - beat * 60.0 / bpm
 
     def tap(self, t=None):
         t = time.perf_counter() if t is None else t
+        if self.linked() or self.link_last:
+            # the first tap only moves the beat: the tempo stays Serato's
+            # until you tap a new one
+            self.manual_bpm = round(self.bpm_beat(t)[0], 2)
+            self.link_last = None
         if self.taps and t - self.taps[-1] > 2.0:
             self.taps = []
         self.taps = (self.taps + [t])[-8:]
@@ -386,6 +402,7 @@ class Brain:
         self.send = send                 # send((type, channel, number, value))
         self.clock = clock
         self.state = {}                  # (deck, key) -> True while switched on
+        self.stem_in = {}                # (deck, stem key) -> when fxbox last brought it back
         self.cc = {}                     # (deck, key) -> last CC value sent
         self.started = {}                # pad name -> (press counter, time)
         self.knob_last = list(controls.knobs)
@@ -427,6 +444,13 @@ class Brain:
             self.state[(deck, key)] = True
         else:
             self.state.pop((deck, key), None)
+            if key.startswith("STEM "):
+                self.stem_in[(deck, key)] = time.monotonic()
+
+    def own_light(self, deck, key):
+        """Serato lit this stem because fxbox just brought it back, not
+        because a new song was loaded. (One light for each time.)"""
+        return time.monotonic() - self.stem_in.pop((deck, key), -1e9) < OWN_LIGHT
 
     # ---- one step -------------------------------------------------------------
     def want(self, now):
@@ -722,6 +746,17 @@ class Brain:
             self._hit(drum)
         self._glide(now)
 
+    def _end_effects(self, now):
+        """The stem pads are on: a roll-out, drum or BUILD the effect pads
+        left behind is over. Left half finished it kept fxbox awake all the
+        time, and the drums at the faded volume."""
+        self.started.clear()
+        self.drum_last.clear()
+        for drum in self.rollout:
+            self._level(drum, self.knob_value(drum + " VOLUME"))
+        self.rollout.clear()
+        self._glide(now)
+
     def want_stems(self, flips=()):
         """Stem pads (LPD8 program 2): each stem follows its pad's light."""
         for i, out in flips:
@@ -732,6 +767,8 @@ class Brain:
     def tick(self, now=None):
         now = time.perf_counter() if now is None else now
         with self.lock:
+            if self.stop.is_set():
+                return              # Start made a new brain: a last tick here would switch its effects back
             self.tick_at = now
             flips = []
             for ev, t in self.c.pop_events():
@@ -773,6 +810,7 @@ class Brain:
                 on, ccs = self.want_stems(flips)
                 on |= self._loop_on(now)
                 self.bpm, self.beat = self.clock.bpm_beat(now)
+                self._end_effects(now)
             else:
                 on, ccs = self.want(now)
                 self.want_stems(flips)        # program 2 pads still switch stems
@@ -813,6 +851,11 @@ class Brain:
                 except Exception:
                     pass
             self.state.clear()
+            for d in (0, 1):               # and each deck back to its own key
+                try:
+                    self._shift_key(d, 0)
+                except Exception:
+                    pass
 
     def stems(self):
         """Which stems are out on each deck, as fxbox believes Serato has them."""

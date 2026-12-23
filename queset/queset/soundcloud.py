@@ -22,6 +22,7 @@ import sqlite3
 import struct
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -596,10 +597,12 @@ def build_xml(text: str, cues: list[XmlCue]) -> str:
     raise ValueError("not a Serato metadata file")
 
 
-def write_xml_cues(xml_path: str | Path, cues: list[XmlCue], check_serato: bool = True) -> dict[str, str]:
-    """Writes the hotcues; returns the backup entry that undo_xml puts back. `check_serato=False` when the caller
-    has just checked (the check runs tasklist, about a third of a second, too slow to repeat for every track)."""
-    if check_serato and serato_running():
+def write_xml_cues(xml_path: str | Path, cues: list[XmlCue], check_serato: bool = True, log=None) -> dict[str, str]:
+    """Writes the hotcues; returns the backup entry that undo_xml puts back, which goes into `log` (a BackupLog)
+    before the file changes. `check_serato=False` for the next
+    tracks of a run: the last answer counts for two seconds (the check runs tasklist, about a third of a second,
+    too slow to repeat for every track)."""
+    if _serato_open(0.0 if check_serato else 2.0):
         raise RuntimeError("Serato DJ Pro is open. Close it first, or it saves over the new cues.")
     path = Path(xml_path)
     raw = path.read_bytes()
@@ -607,8 +610,11 @@ def write_xml_cues(xml_path: str | Path, cues: list[XmlCue], check_serato: bool 
     new = build_xml(text, cues)
     tmp = path.with_suffix(".xml.queset-tmp")
     tmp.write_bytes(new.encode("utf-8"))
+    old = {XML_BACKUP_KEY: base64.b64encode(raw).decode("ascii")}
+    if log:
+        log.add(path, old)
     os.replace(tmp, path)
-    return {XML_BACKUP_KEY: base64.b64encode(raw).decode("ascii")}
+    return old
 
 
 def restore_xml(xml_path: str | Path, frames: dict[str, str]) -> None:
@@ -616,6 +622,16 @@ def restore_xml(xml_path: str | Path, frames: dict[str, str]) -> None:
     tmp = path.with_suffix(".xml.queset-tmp")
     tmp.write_bytes(base64.b64decode(frames[XML_BACKUP_KEY]))
     os.replace(tmp, path)       # never a half-written file Serato can't read
+
+
+_last_look: tuple[float, bool] = (float("-inf"), False)      # when serato_running was asked, and its answer
+
+
+def _serato_open(max_age: float) -> bool:
+    global _last_look
+    if time.monotonic() - _last_look[0] >= max_age:
+        _last_look = (time.monotonic(), serato_running())
+    return _last_look[1]
 
 
 def serato_running() -> bool:

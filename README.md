@@ -1,6 +1,20 @@
-# DJ Suite
+# Setwing
 
-Segue, fxbox and QueSet in one app, `DJ Suite.exe`, with four tabs:
+**Two builds, one codebase.** They install side by side, each with its own folder, settings, icon and updates:
+
+| | Setwing Beta | Setwing Dev |
+|---|---|---|
+| For | testers | development: it can break at any time |
+| Looks | the normal logo, "Beta" next to the name | a red icon and a red DEV badge |
+| FX tab | "Coming later" (its code isn't in the download) | everything |
+| Release | `v0.6.0`, the latest release | `dev-v0.6.0`, a pre-release |
+
+They use the same ports, so one runs at a time: opening one while the other is open says so and stops nothing. The first
+time either opens, it copies the settings, sets, recaps and cue history of the plain "DJ Suite" (0.5.4 and before) and
+leaves that one as it was. That older app stays installed and working, but gets no more updates; it can be uninstalled.
+`edition.py` tells the builds apart. What follows is about both, where it doesn't say otherwise.
+
+Segue, fxbox and QueSet in one app, `Setwing.exe`, with four tabs:
 
 | Tab | Shows | Tool |
 |---|---|---|
@@ -9,26 +23,31 @@ Segue, fxbox and QueSet in one app, `DJ Suite.exe`, with four tabs:
 | FX | Serato's effects and stems from the LPD8 | fxbox |
 | Cues | QueSet's track list, waveform and pads: analyze, fix and write cues right in the tab | QueSet |
 
-**Install.** Download `DJ-Suite-Setup.exe` from the latest release and double-click it. It installs DJ Suite
-for you (no admin password) into `%LOCALAPPDATA%\Programs\DJ Suite` and puts DJ Suite in the Start menu and on
-the Desktop, with its logo. Nothing else is needed: DJ Suite.exe carries everything fxbox, Segue and QueSet
+**Install.** Download `Setwing-Beta-Setup.exe` from the latest release and double-click it. It installs Setwing
+for you (no admin password) into `%LOCALAPPDATA%\Programs\Setwing Beta` and puts Setwing in the Start menu and on
+the Desktop, with its logo. Nothing else is needed: Setwing.exe carries everything fxbox, Segue and QueSet
 need (no Python to install). Windows may say "Windows protected your PC" the first time (the setup isn't
-signed): press **More info**, then **Run anyway**. Without installing: unzip `DJ-Suite-windows.zip` and
-double-click `DJ Suite.exe`.
+signed): press **More info**, then **Run anyway**. Without installing: unzip `Setwing-Beta-windows.zip` and
+double-click `Setwing.exe`.
 
-**One app.** DJ Suite opens one window of its own (Windows' WebView2, the engine Windows apps use; no
+**One app.** Setwing opens one window of its own (Windows' WebView2, the engine Windows apps use; no
 browser) and runs fxbox, Segue and QueSet inside it, out of sight: nothing else opens, and they show up in
-Task Manager under DJ Suite. Opening DJ Suite again while it's open brings its window to the front.
+Task Manager under Setwing. Opening Setwing again while it's open brings its window to the front.
 
-**Live safety.** Inside DJ Suite each tool is a helper of its own, so one crashing never takes another down.
+**Live safety.** Inside Setwing each tool is a helper of its own, so one crashing never takes another down.
 A tool that crashes starts again by itself, in a couple of seconds (up to three times in ten minutes; then
 its tab says so). A healthy tool is never stopped. Closing the window closes the tools with it; while
-Serato is open DJ Suite asks first, since closing fxbox cuts Serato's pads and effects. QueSet still
-writing cues (or waiting for Serato to close to write them) finishes first, then closes by itself. If DJ
-Suite itself crashes, the tools keep running and the next DJ Suite picks them up.
+Serato is open Setwing asks first, since closing fxbox cuts Serato's pads and effects. QueSet still
+writing cues (or waiting for Serato to close to write them) finishes first, then closes by itself. If Setwing
+itself crashes, the tools keep running and the next Setwing picks them up.
 
 **Ports.** fxbox 8765, Segue 8766 (Segue 1.6 and newer; before that it also used 8765, and its "quit the
-old copy" message could stop fxbox), QueSet's page 8767, the suite 8770.
+old copy" message could stop fxbox), QueSet's page 8767, the set builder on your
+phone 8768 (only once it is turned on), the suite 8770.
+
+**Live in front of Serato.** When Serato opens, Live also opens in its own small window that stays in front of
+Serato, and closes with it. Closed by hand, it stays closed until **Pop out** (top right on Live and Sets) or the next
+Serato. The switch is in Live's settings. It is only a window: Segue and the other parts never notice.
 
 **Serato timing.** Serato only looks for MIDI ports when it starts, so fxbox has to be running before
 Serato opens. If Serato is open and fxbox isn't, the suite says so. QueSet writes cues to files once
@@ -42,53 +61,72 @@ however long it takes.
 
 ## One app, one repo
 
-DJ Suite is its own project, and this repo (`DJ-Suite`) is the one home for all of it:
+Setwing is its own project, and this repo (`DJ-Suite`) is the one home for all of it:
 
 | Folder | What | Version | Runs on its own with |
 |---|---|---|---|
-| (top) | the suite: `djsuite.py`, `shell.html`, its updater `suite_update.py`; `DJ Suite.exe` (built from `djsuite_exe.py` by `installer/dj-suite.spec`) | 0.5.3 | `python djsuite.py` |
+| (top) | the suite: `djsuite.py`, `shell.html`, its updater `suite_update.py`; `Setwing.exe` (built from `djsuite_exe.py` by `installer/dj-suite.spec`) | 0.6.3 | `python djsuite.py` |
 | `segue/` | Segue (live mix suggestions, set builder) | 1.7.1 | `python -m ai_dj` in `segue` |
 | `fxbox/` | fxbox (Serato FX and stems from the LPD8) | 4.35 | `fxbox hub.bat` in `fxbox` |
 | `queset/` | QueSet (phrase hotcues) | bug check 3 | `queset\run_queset.bat`, or `queset\dist\QueSet\QueSet.exe` once built |
 
-DJ Suite.exe runs these folders' code as it is: it acts as Python for the tools (`DJ Suite.exe -m ai_dj`,
-`DJ Suite.exe hub.py`, `DJ Suite.exe main.py --web`), with the libraries they use built in. Those libraries are
+Setwing.exe runs these folders' code as it is: it acts as Python for the tools (`Setwing.exe -m ai_dj`,
+`Setwing.exe hub.py`, `Setwing.exe main.py --web`), with the libraries they use built in. Those libraries are
 listed in `installer/exe_imports.py`, which `python installer/exe_deps.py` writes from the tools' own imports
 (the tests fail when it's out of date). From a git checkout, `python djsuite.py` runs the same suite on your
 Python. The suite starts and shows these copies. A copy it finds somewhere else (an older fxbox on the Desktop,
-a QueSet.exe you picked) is only used when DJ Suite's own copy isn't there. The first time DJ Suite's
+a QueSet.exe you picked) is only used when Setwing's own copy isn't there. The first time Setwing's
 fxbox starts, it copies `settings.json` from the fxbox you used before; that old folder is left as it was.
 
-**Updates.** DJ Suite updates as one app. Segue's, fxbox's and QueSet's own updaters switch themselves
-off inside DJ Suite, so nothing is ever pulled in from the old `AI-DJ`, `fxbox` or `queset` repos. Those
+**Updates.** Setwing updates as one app. Segue's, fxbox's and QueSet's own updaters switch themselves
+off inside Setwing, so nothing is ever pulled in from the old `AI-DJ`, `fxbox` or `queset` repos. Those
 repos are left as they were and keep working for the stand-alone apps.
 
 **Releases.** When `main` gets a new `VERSION` in `djsuite.py`, GitHub Actions tests every part, builds
-DJ Suite.exe (and tries it, `installer/test-exe.ps1`) and publishes `DJ-Suite-Setup.exe` (built from `installer/dj-suite.iss` with Inno Setup) and
-`DJ-Suite-windows.zip` (the same `DJ Suite` folder). So merging a version bump into `main` is shipping.
+Setwing.exe (and tries it, `installer/test-exe.ps1`) and publishes Setwing Dev: `Setwing-Dev-Setup.exe` (built from `installer/dj-suite.iss` with Inno Setup) and
+`Setwing-Dev-windows.zip` (the same folder). So merging a version bump into `main` ships it to Dev, and only to Dev.
+Once that version has been tried, **Actions > Release Beta > Run workflow** with its number builds Setwing Beta from the
+same code and gives it to testers. Beta never gets a version Dev didn't have.
 
-**Updating.** DJ Suite looks for a new release when it opens and every six hours (one small question to
+**Updating.** Setwing looks for a new release when it opens and every six hours (one small question to
 GitHub). When there is one, a strip under the tabs says so; it hides while Serato is open. Nothing is
 downloaded until you press **Update**. The download is checked against GitHub's size and SHA-256 before it
-ever runs. **Install now** closes fxbox, Segue and QueSet (like closing DJ Suite does), installs, and opens
-DJ Suite again by itself. It never does that while Serato is open, nor while QueSet is writing cues. The
+ever runs. **Install now** closes fxbox, Segue and QueSet (like closing Setwing does), installs, and opens
+Setwing again by itself. It never does that while Serato is open, nor while QueSet is writing cues. The
 setup itself refuses to install over a running tool, and never closes programs. A git checkout never
 updates itself.
 
-Settings (picked folders, the autostart switch) and a log are in `%APPDATA%\DJ Suite`; each tool's errors
-inside DJ Suite.exe are in `%APPDATA%\DJ Suite\logs`.
+Settings (picked folders, the autostart switch) and a log are in `%APPDATA%\DJ Suite Dev` or `%APPDATA%\Setwing Beta` (QueSet's too, in `QueSet` there); each tool's errors
+inside Setwing.exe are in `logs` there.
+
+**Crash reports.** Setwing asks once if it may send a report when
+something crashes; the logo's menu changes the answer. A report has the kind of error, the places in Setwing's own
+code, the versions of Setwing and Windows, whether Serato was open, and a random number for the tester. Never a track's
+name, a folder, an error's free text or a log. Reports wait in `crash-reports` in that same folder and go out in the
+background while Serato is closed, the same crash once a day. They go to the address in
+`SENTRY_DSN` (`crash_reports.py`); empty it to turn all of this off.
+
+**Feedback.** The Feedback button opens a Google form in the browser. Setwing itself sends nothing for it.
 
 **Tests** (all run on every pull request, Windows and Linux):
 
 - suite: `python -m pytest tests` (SUITE tests, the updater included)
-- DJ Suite.exe (Windows): `installer\build.ps1` (builds the exe and stages `out\DJ Suite`), then `installer\test-exe.ps1 -App "out\DJ Suite"`
-- setup (Windows): `iscc "/DStage=%CD%\out\DJ Suite" installer\dj-suite.iss`, then `installer\test-installer.ps1 -Setup dist\DJ-Suite-Setup.exe`
+- Setwing.exe (Windows): `installer\build.ps1 -Edition dev` or `beta` (builds the exe and stages `out\Setwing`), then `installer\test-exe.ps1 -App "out\Setwing"`
+- setup (Windows): `iscc /DEdition=Dev "/DStage=%CD%\out\Setwing" installer\dj-suite.iss` (or `Beta`), then `installer\test-installer.ps1 -Setup dist\Setwing-Dev-Setup.exe`
 - robot DJ (Windows, GitHub only): uses the installed app with the mouse and keyboard, see `robot/README.md`
 - Segue: `cd segue` then `python -m unittest discover -s tests -t .` (259 tests)
 - fxbox: `cd fxbox` then `python tests.py` (55 tests)
 - QueSet: `cd queset` then `python -m pytest tests` (153 tests; needs its requirements and Tk)
 
-**Changes.** 0.5.1: a darker, two-click installer; Sets can put a set into Serato's Prepare panel (Segue 1.7.0); and nothing to launch. Every tab's part starts when DJ Suite opens (Cues too, and it no
+**Changes.** 0.6.3: building sets on a phone works, and the Feedback button opens a form in the browser.
+0.6.2: Live opens in its own small window in front of Serato again, when Serato opens.
+0.6.1 (0.6.0 and 0.6.1 were test builds only): the app is called Setwing now, not DJ Suite, and there are two builds that install side by side, Setwing Dev and Setwing Beta (FX comes later there). Both can send
+crash reports, after a yes, and have a Feedback button.
+0.5.4: bug fixes. Cues land on the beat, with Serato 5's own grid where a track has one (analyze and write
+older tracks again to move their cues). FX: a tapped tempo no longer jumps while Link is on, and an effect no longer
+stays stuck when the MIDI port drops out. Sets: changing the set you're playing keeps following it, and a set always
+finishes. A full disk or a damaged file no longer stops a tab, and other websites can't press DJ Suite's buttons.
+0.5.1: a darker, two-click installer; Sets can put a set into Serato's Prepare panel (Segue 1.7.0); and nothing to launch. Every tab's part starts when DJ Suite opens (Cues too, and it no
 longer closes itself when idle); the "Start tools with the suite" switch and the Start buttons are gone. A
 tab that is getting ready says so in DJ Suite's own words, and a part that stops for any reason comes back
 by itself. Inside DJ Suite the parts no longer show their own names, headers, Quit button or Live/Sets

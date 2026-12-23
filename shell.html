@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="color-scheme" content="dark">
-<title>DJ Suite</title>
+<title>Setwing</title>
 <link rel="icon" href="/icon.ico">
 <link rel="icon" type="image/png" href="/logo.png">
 <style>
@@ -33,6 +33,9 @@
     background: linear-gradient(90deg, transparent, var(--tab) 30%, var(--tab) 70%, transparent); opacity: .4; transition: background .4s; }
   .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
   .brand .mark { width: 28px; height: 28px; flex: none; display: block; }
+  .edition { font-size: 11px; font-weight: 700; letter-spacing: .3px; color: var(--text-2); }
+  .edition:empty { display: none; }
+  [data-edition="dev"] .edition { padding: 2px 7px; border-radius: 6px; color: #fff; background: #D92D20; letter-spacing: .8px; }
   .brand .name { font-weight: 700; font-size: 14px; letter-spacing: .2px; }
 
   .tabs { position: relative; display: flex; gap: 2px; background: rgba(0, 0, 0, .45); padding: 4px; border-radius: 12px;
@@ -70,7 +73,7 @@
   .warnbar .btn { padding: 4px 12px; font-size: 12px; border-radius: 8px; }
   .warnbar .ico { width: 16px; height: 16px; flex: none; color: var(--warn); }
 
-  /* ---- a new DJ Suite: a quiet strip under the bar, hidden while Serato is open */
+  /* ---- a new Setwing: a quiet strip under the bar, hidden while Serato is open */
   .updbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 16px; font-size: 12px; color: var(--text-2);
     background: linear-gradient(90deg, color-mix(in srgb, var(--live) 14%, var(--panel)), var(--panel)); border-bottom: 1px solid var(--line-2); }
   .updbar[hidden] { display: none; }
@@ -82,6 +85,35 @@
   .updbar .btn.main { background: var(--live); }
   .updbar .bar { width: 120px; height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; flex: none; }
   .updbar .bar i { display: block; height: 100%; width: 0; background: var(--live); transition: width .3s; }
+
+  /* ---- the crash report question: in the middle, over everything, until it's answered. Never while Serato
+     is open. Both answers look the same: neither is picked for you */
+  .ask { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: rgba(5, 5, 8, .78); }
+  .ask[hidden] { display: none; }
+  .ask .box { width: 520px; max-width: 100%; padding: 34px 36px 26px; border-radius: 20px; text-align: center;
+    background: var(--panel); border: 1px solid color-mix(in srgb, var(--live) 55%, var(--line-2)); box-shadow: 0 30px 90px -10px #000; }
+  .ask .mark { display: inline-grid; place-items: center; width: 60px; height: 60px; border-radius: 17px; color: var(--live);
+    background: color-mix(in srgb, var(--live) 16%, transparent); }
+  .ask .mark .ico { width: 30px; height: 30px; }
+  .ask h2 { margin: 18px 0 10px; font-size: 23px; line-height: 1.25; }
+  .ask p { margin: 0 0 24px; font-size: 15px; line-height: 1.55; color: var(--text-2); }
+  .ask .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .ask .btn { justify-content: center; padding: 15px 18px; font-size: 15px; border-radius: 12px; background: rgba(255, 255, 255, .09); }
+  .ask .btn:hover { background: rgba(255, 255, 255, .16); }
+
+  /* ---- the logo's menu */
+  .menu { position: fixed; top: 50px; left: 12px; z-index: 10; width: 300px; padding: 14px 16px; border-radius: 12px; font-size: 12px;
+    color: var(--text-2); background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 20px 50px -10px rgba(0, 0, 0, .8); }
+  .menu[hidden] { display: none; }
+  .menu label { display: flex; align-items: center; gap: 9px; margin: 10px 0 6px; color: var(--text); font-weight: 650; cursor: pointer; }
+  .menu input { width: 15px; height: 15px; margin: 0; accent-color: var(--live); }
+  button.brand { background: none; border: 0; padding: 4px 6px; margin: 0 -6px; border-radius: 9px; }
+  button.brand:not(:disabled) { cursor: pointer; }
+  button.brand:not(:disabled):hover { background: rgba(255, 255, 255, .05); }
+
+  button.chip, a.chip { cursor: pointer; text-decoration: none; padding: 5px 11px; font: inherit; font-size: 12px; font-weight: 600; }
+  button.chip:hover, a.chip:hover { color: var(--text); background: rgba(255, 255, 255, .08); }
+  button.chip[hidden] { display: none; }
 
   /* ---- the tools */
   .stage { position: relative; flex: 1; min-height: 0; }
@@ -173,7 +205,7 @@
   <symbol id="i-plug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></g></symbol>
 </svg>
 <div class="top">
-  <div class="brand" id="brand" title="DJ Suite"><img class="mark" src="/logo.png" alt=""><span class="name">DJ Suite</span></div>
+  <button class="brand" id="brand" title="Setwing" aria-haspopup="true" aria-expanded="false" disabled><img class="mark" src="/logo.png" alt=""><span class="name">Setwing</span><span class="edition" id="edition"></span></button>
   <div class="tabs" id="tabs" role="tablist" aria-label="Tools">
     <span class="ink" id="ink"></span>
     <button class="tab" role="tab" data-tab="live" title="What mixes well next (Ctrl+1)"><svg class="ico"><use href="#i-live"/></svg><span class="dot" data-dot="segue"></span>Live</button>
@@ -182,6 +214,8 @@
     <button class="tab" role="tab" data-tab="cues" title="Phrase hotcues for your tracks (Ctrl+4)"><svg class="ico"><use href="#i-cues"/></svg><span class="dot" data-dot="queset"></span>Cues</button>
   </div>
   <div class="spacer"></div>
+  <button class="chip" id="pop" hidden>Pop out</button>
+  <a class="chip" id="feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSc5WOR0vZgcmiiCqbEloWL8QazfVOhmnQiRQK5Wdb0OTiJJlw/viewform" target="_blank" rel="noopener" title="Opens a short form in your browser">Feedback</a>
   <div class="chip" id="serato-chip" title="Serato DJ Pro"><span class="dot" id="serato-dot"></span><span id="serato-text">Serato</span></div>
 </div>
 <div class="warnbar" id="warn" role="status" hidden><svg class="ico"><use href="#i-warn"/></svg><span class="grow" id="warn-text"></span><button class="btn" id="warn-ok" title="Hide this if your pads already work" hidden>Pads work</button></div>
@@ -192,12 +226,26 @@
   <button class="btn main" id="upd-go" hidden></button>
   <button class="btn" id="upd-later" title="Hide until the next version">Later</button>
 </div>
+<div class="ask" id="rep" role="dialog" aria-modal="true" aria-labelledby="rep-h" aria-describedby="rep-p" hidden>
+  <div class="box">
+    <span class="mark"><svg class="ico"><use href="#i-warn"/></svg></span>
+    <h2 id="rep-h">Send a report when Setwing crashes?</h2>
+    <p id="rep-p">It tells us what broke, so we can fix it.<br>No track names, no files, nothing from Serato.</p>
+    <div class="row"><button class="btn" id="rep-yes">Yes, send reports</button><button class="btn" id="rep-no">No thanks</button></div>
+    <div class="hint">You can change this any time: click the Setwing logo.</div>
+  </div>
+</div>
+<div class="menu" id="menu" hidden>
+  <div id="menu-version"></div>
+  <label><input type="checkbox" id="rep-on">Send crash reports</label>
+  <div>What broke and where in Setwing's code, your Setwing and Windows versions, if Serato was open, and a random number instead of your name. Sent only while Serato is closed.</div>
+</div>
 
 <div class="stage">
   <div class="view" data-view="segue" role="tabpanel">
     <iframe id="segue-frame" title="Live and Sets"></iframe>
     <div class="cover" id="segue-cover"><div class="card">
-      <div class="head"><img class="appmark" src="/logo.png" alt=""><div><h2 id="segue-h">Getting Live and Sets ready</h2><div class="sub">DJ Suite</div></div><span class="spin big" id="segue-spin"></span></div>
+      <div class="head"><img class="appmark" src="/logo.png" alt=""><div><h2 id="segue-h">Getting Live and Sets ready</h2><div class="sub">Setwing</div></div><span class="spin big" id="segue-spin"></span></div>
       <p id="segue-p">One moment…</p>
       <div class="row">
         <button class="btn main" id="segue-start" hidden><svg class="ico"><use href="#i-play"/></svg><span class="label">Try again</span></button>
@@ -209,8 +257,12 @@
   </div>
   <div class="view" data-view="fx" role="tabpanel">
     <iframe id="fxbox-frame" title="FX"></iframe>
+    <div class="cover" id="fx-later" hidden><div class="card">
+      <div class="head"><span class="logo"><svg class="ico"><use href="#i-fx"/></svg></span><div><h2>Coming later</h2><div class="sub">FX</div></div></div>
+      <p style="margin-bottom:0">Pad effects and stems for Serato. They aren't in the Beta yet.</p>
+    </div></div>
     <div class="cover" id="fxbox-cover"><div class="card">
-      <div class="head"><img class="appmark" src="/logo.png" alt=""><div><h2 id="fxbox-h">Getting FX ready</h2><div class="sub">DJ Suite</div></div><span class="spin big" id="fxbox-spin"></span></div>
+      <div class="head"><img class="appmark" src="/logo.png" alt=""><div><h2 id="fxbox-h">Getting FX ready</h2><div class="sub">Setwing</div></div><span class="spin big" id="fxbox-spin"></span></div>
       <p id="fxbox-p">One moment…</p>
       <div class="row">
         <button class="btn main" id="fxbox-start" hidden><svg class="ico"><use href="#i-play"/></svg><span class="label">Try again</span></button>
@@ -223,7 +275,7 @@
   <div class="view" data-view="cues" role="tabpanel">
     <iframe id="queset-frame" title="Cues"></iframe>
     <div class="cover" id="queset-cover"><div class="card">
-      <div class="head"><img class="appmark" src="/logo.png" alt=""><div><h2 id="queset-h">Getting Cues ready</h2><div class="sub">DJ Suite</div></div><span class="spin big" id="queset-spin"></span></div>
+      <div class="head"><img class="appmark" src="/logo.png" alt=""><div><h2 id="queset-h">Getting Cues ready</h2><div class="sub">Setwing</div></div><span class="spin big" id="queset-spin"></span></div>
       <p id="queset-p">One moment…</p>
       <div class="row">
         <button class="btn main" id="queset-start" hidden><svg class="ico"><use href="#i-play"/></svg><span class="label">Try again</span></button>
@@ -236,17 +288,26 @@
 </div>
 
 <div class="offline" id="offline" hidden><div class="card" role="alert">
-  <div class="head"><span class="logo"><svg class="ico"><use href="#i-plug"/></svg></span><div><h2 id="off-h">DJ Suite stopped</h2><div class="sub" id="off-sub">Everything you're playing keeps going</div></div></div>
-  <p id="off-p">Open <b>DJ Suite</b> again and it picks up where it was.</p>
+  <div class="head"><span class="logo"><svg class="ico"><use href="#i-plug"/></svg></span><div><h2 id="off-h">Setwing stopped</h2><div class="sub" id="off-sub">Everything you're playing keeps going</div></div></div>
+  <p id="off-p">Open <b>Setwing</b> again and it picks up where it was.</p>
 </div></div>
 
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
 const TABS = ["live", "sets", "fx", "cues"];
-// The parts of DJ Suite, as Max sees them: its tabs (the tools behind them are never named)
+// The parts of Setwing, as Max sees them: its tabs (the tools behind them are never named)
 const NAMES = { segue: "Live and Sets", fxbox: "FX", queset: "Cues" };
-const TOOLS = ["segue", "fxbox", "queset"];
+// This build (djsuite.py's shell_page): "dev" has everything, "beta" has no FX yet
+const EDITION = document.documentElement.dataset.edition || "", HAS_FX = document.documentElement.dataset.fx !== "later";
+const APP = document.title;
+const TOOLS = HAS_FX ? ["segue", "fxbox", "queset"] : ["segue", "queset"];
+$("#edition").textContent = { dev: "DEV", beta: "Beta" }[EDITION] || "";
+if (!HAS_FX) {
+  $("#fxbox-cover").hidden = true; $("#fx-later").hidden = false;
+  const fx = $('.tab[data-tab="fx"]');
+  fx.title = "Coming later (Ctrl+3)"; fx.querySelector(".dot").remove();
+}
 // Every tab's page stays loaded: a hidden one rests by itself (it asks for updates rarely and
 // draws nothing), so opening a tab is instant, never a reload.
 const POLL_SHOWN = 2500, POLL_HIDDEN = 10000, POLL_OFFLINE = 4000;
@@ -257,7 +318,7 @@ const loaded = { segue: "", fxbox: "", queset: "" };  // the URL each frame has 
 const shownNote = { segue: "", fxbox: "", queset: "" };
 const viewOf = t => t === "live" || t === "sets" ? "segue" : t;
 const toolOf = view => view === "fx" ? "fxbox" : view === "cues" ? "queset" : view;
-const asked = { segue: 0, fxbox: 0, queset: 0 };  // when DJ Suite last asked to (re)start a part
+const asked = { segue: 0, fxbox: 0, queset: 0 };  // when Setwing last asked to (re)start a part
 
 // Only touch the page when something changed: a status arrives every few seconds and is
 // nearly always the same, so this keeps the window from re-laying itself out for nothing.
@@ -270,7 +331,7 @@ async function post(path, body) {
     const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
     return await r.json();
   } catch (e) {
-    return { ok: false, message: "DJ Suite didn't answer. Nothing you're playing is affected; try again in a moment." };
+    return { ok: false, message: "Setwing didn't answer. Nothing you're playing is affected; try again in a moment." };
   }
 }
 function say(id, r) {
@@ -295,7 +356,7 @@ function show(t, fromSegue) {
   });
   const view = viewOf(t);
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.dataset.view === view));
-  if (st) for (const k of TOOLS) paintTool(k, st[k]);
+  if (st) { for (const k of TOOLS) paintTool(k, st[k]); paintPop(st); }
   moveInk();
   // Live and Sets are both Segue: tell it which one to show
   if (view === "segue" && !fromSegue) tellSegue(t);
@@ -312,7 +373,8 @@ window.addEventListener("message", e => {
   const fromQs = e.origin === originOf("queset") && e.source === $("#queset-frame").contentWindow;
   // Ctrl+1..4 pressed inside Segue, fxbox or QueSet: they all pass the key up the same way
   if (e.data.segue === "key" && (fromSegue || fromFx || fromQs)) return show(TABS[e.data.n - 1] || tab);
-  if (!fromSegue) return;
+  // until its page is there it only says where it starts, and that would undo a click on Sets
+  if (!fromSegue || !$("#segue-frame").classList.contains("ready")) return;
   const m = e.data.segue === "mode" ? e.data.mode : "";
   if (m === "sets" && tab !== "sets") show("sets", true);
   else if (m && m !== "sets" && tab === "sets") show("live", true);
@@ -333,7 +395,7 @@ if (document.fonts) document.fonts.ready.then(moveInk);
 
 // ---- the covers: only while a part gets ready (or, rarely, can't), never a tool to launch
 const WORDS = {
-  missing: n => `${n} is missing from DJ Suite's folder. Reinstall DJ Suite (run DJ-Suite-Setup.exe) to put it back.`,
+  missing: n => `${n} is missing from Setwing's folder. Install Setwing again to put it back.`,
   blocked: (n, by) => `Another program is using the spot on this computer that ${n} needs${by && by !== "other" ? ` (${by === "segue" ? "an older Segue" : by})` : ""}. Close that program and ${n} starts by itself.`,
 };
 const STATE = { stopped: "Getting ready", starting: "Getting ready", missing: "Missing", blocked: "Waiting", running: "Ready" };
@@ -353,7 +415,7 @@ function paintTool(name, t) {
       frame.onload = () => {
         frame.classList.add("ready");
         setFlag(cover, "hidden", true);
-        if (name === "segue") { frame.contentWindow.postMessage({ segue: "hello" }, new URL(t.url).origin); if (tab === "live" || tab === "sets") tellSegue(tab); }
+        if (name === "segue") { if (tab === "live" || tab === "sets") tellSegue(tab); frame.contentWindow.postMessage({ segue: "hello" }, new URL(t.url).origin); }
       };
       frame.src = t.url;
     }
@@ -361,8 +423,8 @@ function paintTool(name, t) {
   }
   if (loaded[name]) unload(name, frame);  // it stopped: come back fresh when it's up
   setFlag(cover, "hidden", false);
-  // A part that isn't running starts by itself (DJ Suite also restarts one that stops); a part
-  // DJ Suite gave up on after it stopped several times waits for Try again
+  // A part that isn't running starts by itself (Setwing also restarts one that stops); a part
+  // Setwing gave up on after it stopped several times waits for Try again
   const gaveUp = !!t.gave_up;
   if (t.state === "stopped" && !gaveUp && Date.now() - asked[name] > 20000) {
     asked[name] = Date.now();
@@ -373,7 +435,7 @@ function paintTool(name, t) {
   setFlag($(`#${name}-spin`), "hidden", trouble);
   setText($(`#${name}-p`), t.state === "missing" ? WORDS.missing(NAMES[name])
     : t.state === "blocked" ? WORDS.blocked(NAMES[name], t.blocked_by)
-    : gaveUp ? `${NAMES[name]} stopped a few times in a row, so DJ Suite paused it. The rest of DJ Suite is fine.`
+    : gaveUp ? `${NAMES[name]} stopped a few times in a row, so Setwing paused it. The rest of Setwing is fine.`
     : "One moment…");
   setFlag($(`#${name}-start`), "hidden", !gaveUp);
   setFlag($(`#${name}-pick`), "hidden", t.state !== "missing" || name === "queset");
@@ -393,7 +455,7 @@ let fxMissed = false;
 $("#warn-ok").onclick = () => { fxMissed = false; setFlag($("#warn"), "hidden", true); };
 function paint(s) {
   st = s;
-  $("#brand").title = "DJ Suite " + (s.version || "");
+  $("#brand").title = APP + " " + (s.version || "");
   for (const k of TOOLS) paintTool(k, s[k]);
   setClass($("#serato-dot"), "dot " + (s.serato ? "running" : ""));
   setText($("#serato-text"), s.serato ? "Serato open" : "Serato closed");
@@ -401,7 +463,7 @@ function paint(s) {
   // Serato only looks for MIDI ports when it starts, so fxbox has to be running first.
   // So once FX wasn't up while Serato was, the strip stays until Serato restarts (or Max hides it).
   const up = s.fxbox.state === "running";
-  if (!s.serato) fxMissed = false;
+  if (!s.serato || !HAS_FX) fxMissed = false;
   else if (!up) fxMissed = true;
   setFlag($("#warn"), "hidden", !fxMissed);
   setText($("#warn-text"), up ? "FX is ready. Restart Serato so it finds your pads." : "FX is getting ready. Wait to restart Serato until it's done.");
@@ -419,15 +481,15 @@ function paintUpdate(s) {
   setFlag(bar, "hidden", !show);
   if (!show) return;
   let text = "", btn = "", canGo = true;
-  const v = `<b>DJ Suite ${esc(u.latest)}</b>`;
+  const v = `<b>${esc(APP)} ${esc(u.latest)}</b>`;
   if (u.state === "available") { text = `${v} is out.`; btn = "Update"; }
   else if (u.state === "downloading") { text = `Downloading ${v}… ${u.progress || 0}%`; }
   else if (u.state === "failed") { text = esc(u.message || "The update didn't download."); btn = "Try again"; }
-  else if (u.state === "installing") { text = `Installing ${v}. DJ Suite opens again by itself.`; }
+  else if (u.state === "installing") { text = `Installing ${v}. Setwing opens again by itself.`; }
   else if (u.state === "ready" && u.blocked) {
-    text = `${v} is ready. ${esc(u.blocked)} It installs next time you open DJ Suite.`;
+    text = `${v} is ready. ${esc(u.blocked)} It installs next time you open Setwing.`;
     btn = "Install now"; canGo = false;
-  } else if (u.state === "ready") { text = `${v} is ready. DJ Suite closes for about a minute, then opens again.`; btn = "Install now"; }
+  } else if (u.state === "ready") { text = `${v} is ready. Setwing closes for about a minute, then opens again.`; btn = "Install now"; }
   if (Date.now() < updSaid.until) text = esc(updSaid.text);
   if ($("#upd-text").innerHTML !== text) $("#upd-text").innerHTML = text;
   setFlag($("#upd-bar"), "hidden", u.state !== "downloading");
@@ -456,6 +518,53 @@ $("#upd-later").onclick = () => {
   setFlag($("#upd"), "hidden", true);
 };
 
+// ---- crash reports: only after a yes, which the logo's menu can take back
+let repAnswered = false;
+function paintReports(s) {
+  const r = s.crash_reports || {};
+  if (!r.ask) repAnswered = false;
+  // never a question during a set
+  setFlag($("#rep"), "hidden", !r.ask || repAnswered || s.serato);
+  setFlag($("#brand"), "disabled", !r.available);
+  setText($("#menu-version"), APP + " " + (s.version || ""));
+  if (document.activeElement !== $("#rep-on")) setFlag($("#rep-on"), "checked", !!r.on);
+}
+async function chooseReports(on) {
+  const r = await post("/api/crash-reports", { on });
+  if (st && "on" in r) { st.crash_reports = r; repAnswered = true; }
+  $("#rep-on").checked = "on" in r ? r.on : !on;
+  if (st) paintReports(st);
+}
+$("#rep-yes").onclick = () => chooseReports(true);
+$("#rep-no").onclick = () => chooseReports(false);
+$("#rep-on").onchange = e => chooseReports(e.target.checked);
+function menu(open) {
+  setFlag($("#menu"), "hidden", !open);
+  $("#brand").setAttribute("aria-expanded", open);
+}
+$("#brand").onclick = () => menu($("#menu").hidden);
+document.addEventListener("click", e => { if (!e.target.closest("#menu, #brand")) menu(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
+window.addEventListener("blur", () => menu(false));  // a click inside a tab's own page
+
+// ---- Live in its own small window, in front of Serato
+function paintPop(s) {
+  const w = s.live_window || {}, b = $("#pop");
+  setFlag(b, "hidden", !w.can || viewOf(tab) !== "segue" || s.segue.state !== "running");
+  setText(b, w.open ? "Close pop-out" : "Pop out");
+  b.title = w.note || (w.open ? "Close Live's own window" : "Open Live in its own small window that stays in front of Serato");
+}
+$("#pop").onclick = async () => {
+  const b = $("#pop"), w = st && st.live_window;
+  if (!w) return;
+  b.disabled = true;
+  const r = await post("/api/live-window", { open: !w.open });
+  b.disabled = false;
+  if ("open" in r) w.open = r.open;
+  w.note = r.message || "";
+  paintPop(st);
+};
+
 let pollTimer, misses = 0, inFlight = false;
 async function poll() {
   clearTimeout(pollTimer);
@@ -473,6 +582,8 @@ async function poll() {
     firstVersion = firstVersion || s.version || "";
     paint(s);
     paintUpdate(s);
+    paintReports(s);
+    paintPop(s);
     updating = updating && s.update && s.update.state === "installing";
     misses = 0;
     setFlag($("#offline"), "hidden", true);
@@ -480,7 +591,7 @@ async function poll() {
     // Two misses in a row: the suite's own server is gone (the tools aren't)
     if (++misses >= 2) {
       if (updating) {  // closed on purpose, to update: no tool was running
-        setText($("#off-h"), "Updating DJ Suite"); setText($("#off-sub"), "Back in about a minute");
+        setText($("#off-h"), "Updating Setwing"); setText($("#off-sub"), "Back in about a minute");
         setText($("#off-p"), "This window reconnects by itself.");
       }
       setFlag($("#offline"), "hidden", false); setText($("#serato-text"), "Suite stopped"); next = POLL_OFFLINE;

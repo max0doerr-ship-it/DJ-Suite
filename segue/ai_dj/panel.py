@@ -6,10 +6,14 @@ Edge WebView2 on Windows). Falls back to opening a browser tab if it isn't insta
 
 from __future__ import annotations
 
+import http.client
+import json
 import os
 import platform
 import re
 import threading
+import time
+import urllib.request
 import webbrowser
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -294,7 +298,7 @@ def _set_window_icon(form) -> None:
     from System import Action
     from System.Drawing import Icon
 
-    icon = Icon(str(Path(__file__).with_name("icon.ico")))
+    icon = Icon(os.environ.get("DJSUITE_ICON") or str(Path(__file__).with_name("icon.ico")))  # Setwing's, inside it
 
     def apply():
         form.Icon = icon
@@ -313,6 +317,47 @@ def _allow_focus(window, hwnd) -> None:
     GWL_EXSTYLE, WS_EX_NOACTIVATE = -20, 0x08000000
     window.focus = True  # pywebview re-checks this whenever the window is activated
     user32.SetWindowLongW(hwnd, GWL_EXSTYLE, user32.GetWindowLongW(hwnd, GWL_EXSTYLE) & ~WS_EX_NOACTIVATE)
+
+
+HAND_BACK = 3.0  # seconds after the page has loaded in which Windows may still activate the panel
+
+
+def _hand_back_keyboard(window, stop: threading.Event, seconds: float = HAND_BACK) -> None:
+    """Opened with Serato: pywebview shows its window as the active one even with focus=False, and
+    then what you type goes to Segue instead of Serato. Give the keyboard straight back to the
+    window that had it. A click on Segue is you wanting it there, so that ends this."""
+    import ctypes
+
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+    before, end, given = None, None, False
+
+    def ours(h) -> bool:  # by program: Windows shows the panel before pywebview says which window it is
+        pid = ctypes.c_ulong()
+        user32.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(pid))
+        return pid.value == os.getpid()
+
+    try:
+        while not stop.wait(0.02) and (end is None or time.monotonic() < end):
+            if end is None and window.events.loaded.is_set():
+                end = time.monotonic() + seconds
+            front = user32.GetForegroundWindow()
+            if not front:
+                continue
+            if not ours(front):
+                before = front
+            elif user32.GetAsyncKeyState(0x01) & 0x8000:
+                break
+            else:
+                serato = before if before and user32.IsWindow(ctypes.c_void_p(before)) else _windows_serato()
+                if serato:
+                    ok = user32.SetForegroundWindow(ctypes.c_void_p(getattr(serato, "value", serato)))
+                    if not given:  # once: this looks 50 times a second
+                        print(f"Keyboard: {'given back' if ok else 'Windows kept it on this window'}")
+                    given = True
+    except Exception as exc:  # never let this take the panel down
+        print(f"Keyboard: {exc}")
 
 
 def _keep_on_top(window, stop: threading.Event, every: float = 1.0, dock_first: bool = False) -> None:
@@ -760,12 +805,75 @@ class PanelApi:
             return False
 
 
-def run_panel(server: ThreadingHTTPServer, url: str, drag_file=None, focus: bool = True) -> None:
-    """focus=False when Segue opens because Serato just started, so Serato keeps the keyboard."""
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+def _suite_file(url: str, path: str) -> Path | None:
+    """The file to drag, from the Segue that Setwing runs: only it knows the library."""
+    try:
+        req = urllib.request.Request(f"{url}/api/serato/file", data=json.dumps({"path": path}).encode(), method="POST",
+                                     headers={"Content-Type": "application/json"})
+        with _direct.open(req, timeout=5) as r:
+            found = json.loads(r.read()).get("result")
+    except (OSError, ValueError) as exc:
+        print(f"Drag: {exc}")
+        return None
+    return Path(found) if found else None
+
+
+_direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # this computer, never through a proxy
+
+
+def _whoami(url: str) -> dict | None:
+    """What answers there, or None when nothing does."""
+    try:
+        with _direct.open(f"{url}/api/whoami", timeout=3) as r:
+            d = json.loads(r.read(10_000) or b"{}")
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
+    except (OSError, http.client.HTTPException):
+        return None
+
+
+ALONE = 60.0  # seconds without Setwing and without Segue before Live's window closes itself
+
+
+def follow_suite(close: Callable[[], None], stop: threading.Event, url: str, suite_url: str, run: str,
+                 every: float = 3.0, alone: float = ALONE) -> None:
+    """Setwing closes this window itself. If Setwing crashed instead, the window stays up as long
+    as Segue runs (it may be mid-set), and makes room once Setwing is open again: the new Setwing
+    doesn't know this window and opens its own."""
+    since = None
+    while not stop.wait(every):
+        suite = _whoami(suite_url)
+        if suite and suite.get("app") == "djsuite":
+            since = None
+            if suite.get("run") != run:
+                print("Setwing was opened again: closing this window")
+                return close()
+        elif _whoami(url) is not None:
+            since = None
+        else:
+            since = since or time.monotonic()
+            if time.monotonic() - since >= alone:
+                print("Setwing and Segue are gone: closing this window")
+                return close()
+
+
+def run_window(url: str, focus: bool = True) -> None:
+    """Live in its own window in front of Serato, for the Segue that Setwing already runs. A
+    program of its own: opening or closing it never touches Segue."""
+    run_panel(None, url, lambda path: _suite_file(url, path), focus)
+
+
+def run_panel(server: ThreadingHTTPServer | None, url: str, drag_file=None, focus: bool = True) -> None:
+    """focus=False when Segue opens because Serato just started, so Serato keeps the keyboard.
+    server=None: Setwing's Segue serves the page already, this is only the window."""
+    if server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         import webview
     except ImportError:
+        if not server:
+            raise
         print("pywebview isn't installed, so opening a browser tab instead.")
         print("For the floating panel: python3 -m pip install pywebview")
         webbrowser.open(url)
@@ -796,8 +904,8 @@ def run_panel(server: ThreadingHTTPServer, url: str, drag_file=None, focus: bool
             except TypeError:  # an older pywebview without it: open as usual
                 return webview.create_window(*args, **kw)
     api._window = create(
-        "Segue",
-        f"{url}/?panel=1" + ("&glass=1" if is_mac else "") + ("&native=1" if is_windows else ""),
+        "Segue" if server else "Live",
+        f"{url}/?panel=1" + ("" if server else "&suite=1") + ("&glass=1" if is_mac else "") + ("&native=1" if is_windows else ""),
         js_api=api,
         width=width,
         height=height,
@@ -815,6 +923,9 @@ def run_panel(server: ThreadingHTTPServer, url: str, drag_file=None, focus: bool
     stop = threading.Event()
     api._window.events.closed += lambda *_: stop.set()
     if is_windows:
+        if not focus:
+            threading.Thread(target=_hand_back_keyboard, args=(api._window, stop), daemon=True).start()
+
         def on_key(name):
             if name == "strip":
                 api.strip()
@@ -827,4 +938,11 @@ def run_panel(server: ThreadingHTTPServer, url: str, drag_file=None, focus: bool
         except Exception as exc:
             print(f"Strip keys: {exc}")
         threading.Thread(target=_keep_on_top, args=(api._window, stop), kwargs={"dock_first": not last}, daemon=True).start()
-    webview.start(private_mode=False)  # keep filter choices between launches
+    where = {}
+    if not server:  # Setwing keeps its own settings folder, and says which Setwing this window is of
+        if os.environ.get("DJSUITE_WINDOW_DATA"):
+            where["storage_path"] = os.environ["DJSUITE_WINDOW_DATA"]
+        if os.environ.get("DJSUITE_URL"):
+            threading.Thread(target=follow_suite, daemon=True, args=(
+                api.close, stop, url, os.environ["DJSUITE_URL"], os.environ.get("DJSUITE_RUN", ""))).start()
+    webview.start(private_mode=False, **where)  # keep filter choices between launches

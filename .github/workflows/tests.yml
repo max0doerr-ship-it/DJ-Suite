@@ -1,6 +1,6 @@
 name: Tests
 
-# Every part of DJ Suite, on Windows (what Max runs) and Linux.
+# Every part of Setwing, on Windows (what Max runs) and Linux.
 on:
   push:
     branches: [main]
@@ -81,56 +81,67 @@ jobs:
       - if: runner.os == 'Windows'
         run: python -m pytest -q -rs tests
 
-  # DJ Suite.exe and the one-click setup, for real on Windows: the exe runs every tool inside
+  # Setwing.exe and the one-click setup, for real on Windows: the exe runs every tool inside
   # itself (QueSet's analysis too), restarts a crashed one, opens its own window and closes the
   # tools with it; the setup installs, refuses to touch a running tool, updates in place keeping
   # the tools' settings, and uninstalls.
+  # Both builds (edition.py): Dev with everything, Beta without FX.
   app:
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [Dev, Beta]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build DJ Suite.exe and stage the DJ Suite folder
+      - name: Build Setwing.exe and stage the Setwing folder
         shell: pwsh
-        run: installer\build.ps1 -Out out
-      - name: DJ Suite.exe runs the tools inside itself
+        run: installer\build.ps1 -Edition ${{ matrix.edition }} -Out out
+      - name: Setwing.exe runs the tools inside itself
         shell: pwsh
-        run: installer\test-exe.ps1 -App "out\DJ Suite"
+        run: installer\test-exe.ps1 -App "out\Setwing"
       - name: Build the setup
         shell: pwsh
         run: |
           $iscc = installer\get-iscc.ps1
-          & $iscc /DAppVersion=0.0.1 "/DStage=$PWD\out\DJ Suite" installer\dj-suite.iss
+          $v = [regex]::Match((Get-Content djsuite.py -Raw), '(?m)^VERSION = "([^"]+)"').Groups[1].Value
+          & $iscc /DEdition=${{ matrix.edition }} "/DAppVersion=$v" "/DStage=$PWD\out\Setwing" installer\dj-suite.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: setup-for-robot
-          path: dist/DJ-Suite-Setup.exe
-          retention-days: 3
       - name: Install, run, refuse while a tool runs, update in place, uninstall
         shell: pwsh
-        run: installer\test-installer.ps1 -Setup dist\DJ-Suite-Setup.exe
+        run: installer\test-installer.ps1 -Setup dist\Setwing-${{ matrix.edition }}-Setup.exe
+      # to try a pull request on a real PC before it's released: on its Tests run, under Artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Setwing-${{ matrix.edition }}-Setup-test
+          path: dist/Setwing-${{ matrix.edition }}-Setup.exe
+          retention-days: 14
       - name: Pictures of the setup's pages
         if: success() || failure()
         shell: pwsh
         env:
           SETUP_SHOTS_TO_LOG: "1"
-        run: installer\screenshot-setup.ps1 -Setup dist\DJ-Suite-Setup.exe -Out setup-screenshots
+        run: installer\screenshot-setup.ps1 -Setup dist\Setwing-${{ matrix.edition }}-Setup.exe -Out setup-screenshots
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
-          name: setup-screenshots
+          name: setup-screenshots-${{ matrix.edition }}
           path: setup-screenshots
           if-no-files-found: ignore
 
-  # The robot DJ: uses the installed DJ Suite with the mouse and keyboard, next to a stand-in Serato
-  # and a virtual LPD8, and updates from the last release. See robot/README.md.
+  # The robot DJ: uses the installed Setwing with the mouse and keyboard, next to a stand-in Serato
+  # and a virtual LPD8, and updates from the releases before. See robot/README.md.
   robot:
     needs: app
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [Dev, Beta]
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -141,22 +152,28 @@ jobs:
         run: robot\prepare.ps1
       - uses: actions/download-artifact@v4
         with:
-          name: setup-for-robot
+          name: Setwing-${{ matrix.edition }}-Setup-test
           path: new
-      - name: The last release and the first one with a setup, to update from
-        shell: pwsh
+      - name: The releases to come from (this build's last one, and the older DJ Suite's last and first)
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --pattern DJ-Suite-Setup.exe --dir old
-          gh release download v0.4.1 --pattern DJ-Suite-Setup.exe --dir first
-      - name: Use DJ Suite like a DJ
+          tag=$(gh release list --limit 100 --json tagName -q '[.[].tagName | select(test("${{ matrix.edition == 'Dev' && '^dev-v' || '^v' }}"))][0]')
+          gh release download "$tag" --pattern Setwing-${{ matrix.edition }}-Setup.exe --dir last
+          gh release download v0.5.4 --pattern DJ-Suite-Setup.exe --dir older
+          gh release download v0.4.1 --pattern DJ-Suite-Setup.exe --dir oldest
+      - name: Use Setwing like a DJ
         env:
           ROBOT_SHOTS_TO_LOG: "1"
-        run: python -X utf8 -u robot/run.py --setup new/DJ-Suite-Setup.exe --last-release old/DJ-Suite-Setup.exe --first-release first/DJ-Suite-Setup.exe
+        run: >-
+          python -X utf8 -u robot/run.py --title "Robot DJ, Setwing ${{ matrix.edition }}"
+          --setup new/Setwing-${{ matrix.edition }}-Setup.exe
+          --last-release last/Setwing-${{ matrix.edition }}-Setup.exe
+          --older older/DJ-Suite-Setup.exe --oldest oldest/DJ-Suite-Setup.exe
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
-          name: robot-report
+          name: robot-report-${{ matrix.edition }}
           path: robot-report
           if-no-files-found: ignore

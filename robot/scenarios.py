@@ -1,4 +1,4 @@
-"""What the robot DJ does. Each scenario starts on a fresh computer: DJ Suite just installed, an
+"""What the robot DJ does. Each scenario starts on a fresh computer: Setwing just installed, an
 unused Serato, nothing open. Write one for each bug that a person had to find.
 
 Say what a DJ does and what they should see. A step's name is what the report shows."""
@@ -11,7 +11,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from dj import DJ, PLAIN, PORTS, WORK, Build, Failed, Window, install, port_open, wait_for
+from dj import DJ, EXES, PLAIN, PORTS, REPORTS, WORK, Build, Failed, Window, install, port_open, wait_for
 
 SUGAR, LOSING_IT, DELILAH_X, DELILAH, SPACE_JAM = 1, 2, 3, 4, 5  # the stand-in's tracks
 SNARE, KICK = 50, 51  # the Sampler slots fxbox plays them from
@@ -22,12 +22,12 @@ ROBOT_SET = {"segue_set": 1, "id": "robotset", "name": "Robot set", "tracks": [
 
 
 def first_night(dj: DJ, _):
-    """Open DJ Suite for the first time, look at every tab, open Serato, close it all."""
-    with dj.step("Open DJ Suite"):
-        dj.open()
+    """Open Setwing for the first time, look at every tab, open Serato, close it all."""
+    with dj.step("Open Setwing"):
+        dj.open(answer=False)
         dj.app.sees("How Live works", "Serato closed", seconds=30)
-    if dj.build.name != PLAIN.name:
-        reports_and_feedback(dj)
+    with dj.step("Say no to crash reports: the question goes away"):
+        dj.no_reports()
     with dj.step("Look at Sets"):
         dj.tab("Sets")
         dj.app.sees("No sets yet", "Plan a set")
@@ -47,36 +47,25 @@ def first_night(dj: DJ, _):
     with dj.step("Close Serato"):
         dj.serato.close()
         dj.app.sees("Serato closed", seconds=20)
-    with dj.step("Close DJ Suite: no question asked, nothing left running"):
+    with dj.step("Close Setwing: no question asked, nothing left running"):
         dj.press_close()
         dj.closed()
     with dj.step("Open it again: it doesn't ask what was answered"):
         dj.open()
         time.sleep(4)
-        if "Send a report when" in dj.app.text():
+        if REPORTS in dj.app.text():
             raise Failed("it asks about crash reports again")
-
-
-def reports_and_feedback(dj: DJ) -> None:
-    """Dev and Beta: the question about crash reports, and the Feedback button."""
-    with dj.step("Say no to crash reports: the question goes away"):
-        dj.app.sees("Send a report when DJ Suite crashes?")
-        dj.app.click("No thanks", "Button")
-        dj.app.gone("Send a report when DJ Suite crashes?")
-    with dj.step("Send feedback"):
-        dj.app.click("Feedback", "Button")
-        dj.app.sees("What's broken, missing or good?")
-        dj.app.click("Your feedback", "Edit")
-        dj.keys("The robot was here")
-        dj.app.click("Send", "Button")
-        dj.app.sees("Thanks!")
-        dj.keys("{ESC}")
-        dj.app.gone("What's broken, missing or good?")
+    with dj.step("Press Feedback: the form opens in the browser"):  # never sent from here
+        dj.app.click("Feedback", "Hyperlink")
+        form = Window(".*(Edge|Chrome|Firefox)$")
+        if not wait_for(form.exists, 30):
+            raise Failed("no browser opened")
+        form.sees("docs.google.com", seconds=30)
 
 
 def playing_a_gig(dj: DJ, _):
     """Follow a set from the phone through a gig, and use Live's suggestions."""
-    with dj.step("Open Serato and DJ Suite, load a track on deck 1"):
+    with dj.step("Open Serato and Setwing, load a track on deck 1"):
         dj.serato.open()
         dj.open()
         dj.serato.load(SUGAR, deck=1)
@@ -111,9 +100,45 @@ def playing_a_gig(dj: DJ, _):
         dj.app.sees("All 3 tracks played")
 
 
+def in_front_of_serato(dj: DJ, _):
+    """Live's own window: it comes and goes with Serato, and works like the Live tab."""
+    s, live = dj.serato, dj.pop_out
+    with dj.step("Open Setwing, then Serato: Live's own window opens in front of it"):
+        dj.open()
+        s.open()
+        if not wait_for(live.exists, 40):
+            raise Failed("Live's own window didn't open")
+    with dj.step("Load a track: the window follows"):
+        s.load(SUGAR, deck=1)
+        live.sees("Sugar (feat. Wynter)", "Space Jam (Extended Mix)", seconds=30)
+    with dj.step("Click a suggestion in it: Serato's search finds it"):
+        live.click("Space Jam (Extended Mix)")
+        if not wait_for(lambda: "Space Jam" in s.state().get("search", ""), 10):
+            raise Failed(f"Serato's search box says {s.state().get('search')!r}")
+    with dj.step("Close it from Setwing: it stays closed, and the Live tab still works"):
+        dj.app.click("Close pop-out", "Button")
+        if not wait_for(lambda: not live.exists(), 10):
+            raise Failed("the window is still there")
+        s.load(SPACE_JAM, deck=2)
+        dj.app.sees("Deck 2")
+        time.sleep(6)
+        if live.exists():
+            raise Failed("the window came back by itself")
+    with dj.step("Press Pop out: it's back"):
+        dj.app.click("Pop out", "Button")
+        if not wait_for(live.exists, 30):
+            raise Failed("the window didn't open")
+        live.sees("Space Jam (Extended Mix)", seconds=30)
+    with dj.step("Close Serato: the window goes with it, Setwing stays"):
+        s.close()
+        if not wait_for(lambda: not live.exists(), 30):
+            raise Failed("Live's own window is still there without Serato")
+        dj.app.sees("Serato closed", seconds=20)
+
+
 def planning_a_set(dj: DJ, _):
     """Build a set in the set builder, then add it to Serato's Prepare, with an interruption."""
-    with dj.step("Click Sets while DJ Suite is still opening: it stays on Sets", carry_on=True):
+    with dj.step("Click Sets while Setwing is still opening: it stays on Sets", carry_on=True):
         dj.serato.open()
         dj.open()
         dj.tab("Sets")
@@ -134,7 +159,7 @@ def planning_a_set(dj: DJ, _):
         builder.click("Set name", "Edit")
         dj.keys("Friday")
         time.sleep(2)
-    with dj.step("The set is in DJ Suite"):
+    with dj.step("The set is in Setwing"):
         dj.app.front()
         dj.app.sees("Friday")
         dj.app.click("Friday")
@@ -189,7 +214,7 @@ def ready_for_pads(dj: DJ) -> None:
 def pads(dj: DJ, _):
     """Drum build-ups on the beat, stems, a new song, and PANIC."""
     s, lpd8 = dj.serato, dj.lpd8
-    with dj.step("Plug in the LPD8, open Serato and DJ Suite"):
+    with dj.step("Plug in the LPD8, open Serato and Setwing"):
         ready_for_pads(dj)
         dj.app.sees("locked to Serato's beat", "128.0")
     with dj.step("Hold the 1/4 kick for 5 seconds: every hit is on Serato's beat"):
@@ -310,10 +335,11 @@ def cueing_tracks(dj: DJ, _):
 
 
 def crash(part: str) -> None:
-    """End one of DJ Suite's parts the hard way, by a word in how it's started."""
+    """End one of the app's parts the hard way, by a word in how it's started."""
     import psutil
     found = [p for p in psutil.process_iter(["name", "cmdline"])
-             if p.info["name"] == "DJ Suite.exe" and any(part in a for a in p.info["cmdline"] or [])]
+             if p.info["name"] in EXES and any(part in a for a in p.info["cmdline"] or [])
+             and "--window" not in p.info["cmdline"]]  # not Live's own window
     if not found:
         raise RuntimeError(f"couldn't find the {part} process to crash")
     for p in found:
@@ -352,9 +378,9 @@ def fx_goes_wrong(dj: DJ, _):
 
 
 def things_go_wrong(dj: DJ, _):
-    """Live crashing mid-gig, Serato closing, and closing DJ Suite by mistake."""
+    """Live crashing mid-gig, Serato closing, and closing Setwing by mistake."""
     s = dj.serato
-    with dj.step("Open Serato and DJ Suite, load a track"):
+    with dj.step("Open Serato and Setwing, load a track"):
         s.open()
         dj.open()
         s.load(SUGAR, deck=1)
@@ -364,7 +390,7 @@ def things_go_wrong(dj: DJ, _):
         time.sleep(5)
         s.load(LOSING_IT, deck=2)
         dj.app.sees("Losing It", "Deck 2", seconds=60)
-    with dj.step("Close DJ Suite while Serato is open: it asks, No keeps it open"):
+    with dj.step("Close Setwing while Serato is open: it asks, No keeps it open"):
         dj.press_close()
         if not wait_for(dj.question.exists, 10):
             raise Failed("it didn't ask")
@@ -372,7 +398,7 @@ def things_go_wrong(dj: DJ, _):
         dj.question.click("No", "Button")
         time.sleep(2)
         dj.app.sees("Losing It")
-    with dj.step("Serato closes: DJ Suite stays open and says so"):
+    with dj.step("Serato closes: Setwing stays open and says so"):
         s.close()
         dj.app.sees("Serato closed", seconds=30)
     with dj.step("Serato comes back"):
@@ -437,40 +463,17 @@ def no_help_in_live(dj: DJ) -> None:
 
 
 def updating(dj: DJ, options):
-    """Go from the last release to this version and keep what the DJ set up."""
-    new, old = dj.build, Build.of(options.last_release)
+    """Go from this build's last release to this version and keep what the DJ set up."""
     with dj.step("Install the last release and set it up"):
-        shutil.rmtree(new.folder, ignore_errors=True)
+        shutil.rmtree(dj.build.folder, ignore_errors=True)
         install(options.last_release)
-        dj.use(old)
         nudge = set_it_up(dj)
-    side_by_side = old.name != new.name
-    if side_by_side:
-        with dj.step(f"Install {new.name} next to it and open it too soon: it says to close {old.name} first"):
-            install(options.setup, close=False)
-            subprocess.Popen([str(new.folder / "DJ Suite.exe")])
-            box = Window(f"^{new.name}$", Window.POPUP)
-            if not wait_for(box.exists, 30):
-                raise Failed("it didn't say anything")
-            box.sees(f"{old.name} is open. Close it first")
-            box.click("OK", "Button")
-            dj.app.sees("Robot set")
-    with dj.step("Close it" + ("" if side_by_side else " and install this version over it")):
+    with dj.step("Close it and install this version over it"):
         dj.press_close()
         dj.closed()
-        (dj.downloads() / "robot.segue-set.json").unlink()  # so the set can only come from the old one
-        if not side_by_side:
-            install(options.setup)
-    dj.use(new)
+        install(options.setup)
     still_set_up(dj, nudge)
     no_help_in_live(dj)
-    if side_by_side:
-        with dj.step(f"Close it: {old.name} still works as before"):
-            dj.press_close()
-            dj.closed()
-        dj.use(old)
-        still_set_up(dj, nudge)
-        no_help_in_live(dj)
 
 
 def going_back(dj: DJ, options):
@@ -483,11 +486,77 @@ def going_back(dj: DJ, options):
         install(options.last_release)
     still_set_up(dj, nudge)
     no_help_in_live(dj)
-    with dj.step("With Serato and the LPD8, the pads play on the beat, nudge included"):
+    if dj.build.has_fx:
+        with dj.step("With Serato and the LPD8, the pads play on the beat, nudge included"):
+            dj.press_close()
+            dj.closed()
+            ready_for_pads(dj)
+            hold_a_kick(dj, nudge)
+
+
+def moving_over(dj: DJ, options):
+    """Install Setwing next to the older DJ Suite: it takes the settings over, and the old one still works."""
+    new = dj.build
+    with dj.step("Set the older DJ Suite up"):
+        install(options.older)
+        dj.use(PLAIN)
+        nudge = set_it_up(dj)
+    with dj.step("Open Setwing too soon: it says to close DJ Suite first"):
+        dj.use(new)
+        dj.start()
+        if not wait_for(dj.question.exists, 30):
+            raise Failed("it didn't say anything")
+        dj.question.sees("DJ Suite is open. Close it first")
+        dj.question.click("OK", "Button")
+        dj.use(PLAIN)
+        dj.app.sees("Robot set")
+    with dj.step("Close DJ Suite"):
         dj.press_close()
         dj.closed()
-        ready_for_pads(dj)
-        hold_a_kick(dj, nudge)
+        (dj.downloads() / "robot.segue-set.json").unlink()  # so the set can only come from the old one
+    dj.use(new)
+    still_set_up(dj, nudge)
+    no_help_in_live(dj)
+    with dj.step("Close Setwing: DJ Suite still works as before"):
+        dj.press_close()
+        dj.closed()
+    dj.use(PLAIN)
+    still_set_up(dj, nudge)
+    no_help_in_live(dj)
+
+
+def moving_over_after_a_crash(dj: DJ, options):
+    """The older DJ Suite crashed and left its parts running: Setwing asks to close them, then opens."""
+    import psutil
+    new = dj.build
+    with dj.step("Set the older DJ Suite up, then crash its window"):
+        install(options.older)
+        dj.use(PLAIN)
+        nudge = set_it_up(dj)
+        for p in psutil.process_iter(["name", "cmdline"]):
+            if p.info["name"] == PLAIN.exe and len(p.info["cmdline"] or []) == 1:  # the parts are started with more
+                p.kill()
+        if not wait_for(lambda: not dj.app.exists(), 10) or not port_open(8766):
+            raise RuntimeError("that didn't leave the parts running without a window")
+        (dj.downloads() / "robot.segue-set.json").unlink()
+    with dj.step("Open Setwing: it asks to close what's left, Yes opens it"):
+        dj.use(new)
+        dj.start()
+        if not wait_for(dj.question.exists, 40):
+            raise Failed("it didn't ask")
+        dj.question.sees("still run in the background")
+        dj.question.click("Yes", "Button")
+        if not wait_for(dj.app.exists, 60):
+            raise Failed("Setwing didn't open")
+        dj.no_reports()
+    with dj.step("The set came along"):
+        time.sleep(5)
+        dj.tab("Sets")
+        dj.app.sees("Robot set", seconds=30)
+    if new.has_fx:
+        with dj.step(f"FX has the nudge ({nudge})"):
+            dj.tab("FX")
+            dj.app.sees(nudge, seconds=30)
 
 
 def hold_a_kick(dj: DJ, nudge: str) -> None:
@@ -499,8 +568,8 @@ def hold_a_kick(dj: DJ, nudge: str) -> None:
     on_the_beat(dj.serato.hits(KICK, since), 1, 7, nudge=float(nudge.split()[0]))
 
 
-def updating_from_041(dj: DJ, options):
-    """Go from 0.4.1, which ran on the computer's own Python, with the tempo tapped by hand there."""
+def moving_over_from_041(dj: DJ, options):
+    """Come from 0.4.1, which ran on the computer's own Python, with the tempo tapped by hand there."""
     import sys
     import urllib.request
 
@@ -516,8 +585,7 @@ def updating_from_041(dj: DJ, options):
         return out
 
     with dj.step("Install 0.4.1 and use it, with a tapped tempo, a nudge and a set"):
-        shutil.rmtree(dj.build.folder, ignore_errors=True)
-        install(options.first_release)
+        install(options.oldest)
         settings = PLAIN.folder / "fxbox" / "settings.json"
         settings.write_text(json.dumps({"tempo": "manual", "manual_bpm": 134.0, "sync_nudge": 5}))
         save_robot_set(dj)
@@ -528,7 +596,7 @@ def updating_from_041(dj: DJ, options):
             if "Robot set" not in sets.read().decode():
                 raise RuntimeError("0.4.1 didn't pick the set up")
         time.sleep(3)
-    with dj.step("Close it and install this version"):
+    with dj.step("Close it, for Setwing to take over"):
         def gone():
             for p in old_parts():
                 try:
@@ -541,9 +609,6 @@ def updating_from_041(dj: DJ, options):
                                       if c.status == "LISTEN" and c.laddr.port in PORTS], flush=True)
             raise RuntimeError("0.4.1 is still running")
         (dj.downloads() / "robot.segue-set.json").unlink()  # so the set can only come from 0.4.1's folder
-        install(options.setup)
-        if (dj.build.folder / "DJ Suite.bat").exists():
-            raise Failed("0.4.1's launcher is still there")
     nudge = "5 ms later"
     still_set_up(dj, nudge)
     if not dj.build.has_fx:
@@ -555,18 +620,15 @@ def updating_from_041(dj: DJ, options):
         hold_a_kick(dj, nudge)
 
 
-ALL = {f.__name__: f for f in (first_night, playing_a_gig, planning_a_set, pads, cueing_tracks, fx_goes_wrong,
-                               things_go_wrong, updating, going_back, updating_from_041)}
+ALL = {f.__name__: f for f in (first_night, playing_a_gig, in_front_of_serato, planning_a_set, pads, cueing_tracks,
+                               fx_goes_wrong, things_go_wrong, updating, going_back, moving_over,
+                               moving_over_after_a_crash, moving_over_from_041)}
 
 
 def fits(name: str, build: Build, options) -> bool:
     """Can this scenario be played with this build and the setups that were given?"""
+    needs = {"updating": options.last_release, "going_back": options.last_release, "moving_over": options.older,
+             "moving_over_after_a_crash": options.older, "moving_over_from_041": options.oldest}
     if name in ("pads", "fx_goes_wrong"):
         return build.has_fx
-    if name == "updating":
-        return bool(options.last_release)
-    if name == "going_back":  # only over the same one: another build is installed next to it
-        return bool(options.last_release) and Build.of(options.last_release).name == build.name
-    if name == "updating_from_041":
-        return bool(options.first_release)
-    return True
+    return bool(needs.get(name, True))

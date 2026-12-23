@@ -1,5 +1,5 @@
 """Written by installer/exe_deps.py: every module fxbox, Segue and QueSet import, so
-PyInstaller packs them into DJ Suite.exe. Don't edit: run `python installer/exe_deps.py`."""
+PyInstaller packs them into Setwing.exe. Don't edit: run `python installer/exe_deps.py`."""
 # flake8: noqa
 # fmt: off
 
@@ -129,6 +129,10 @@ except Exception:
     pass
 try:
     import html
+except Exception:
+    pass
+try:
+    from http import client
 except Exception:
     pass
 try:
@@ -453,6 +457,10 @@ except Exception:
     pass
 try:
     from urllib.parse import parse_qs
+except Exception:
+    pass
+try:
+    from urllib.parse import quote
 except Exception:
     pass
 try:

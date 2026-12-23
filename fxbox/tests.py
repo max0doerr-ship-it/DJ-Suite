@@ -766,6 +766,55 @@ def test_hub_settings_are_checked():
     assert hub.missing_packages() is not None
 
 
+def test_effect_does_not_stick_when_the_port_dies():
+    """The MIDI port to Serato died while ECHO was held: after reconnecting,
+    the echo stayed on for good (its button is a toggle, so the next press
+    switched it off)."""
+    for pids, off in (([7], True), ([8], False)):       # Serato still running / restarted: all off by itself
+        hub, h = _fake_hub()
+        sent, dead = [], []
+        old, hub.serato_pids = hub.serato_pids, lambda: [7]
+
+        class Port:
+            def send_raw(self, m):
+                if dead:
+                    raise OSError("gone")
+                sent.append(m)
+
+            def close(self):
+                pass
+
+        def open_out():
+            h.serato_out = h.serato_out or Port()
+            return True
+        h._open_out, h.link, h.info = open_out, None, ""
+        h._start_link = lambda: None
+
+        def settle():
+            time.sleep(0.15)
+        try:
+            h.settings["fx_pads"], h.serato_out = se.CLASSIC_PADS, None
+            h.controls = h._new_controls()
+            h.start()
+            h.brain._shift_key(0, 2)
+            h.controls.pad(se.CLASSIC_PADS.index("ECHO"), True, "lpd8")
+            h.brain.poke(); settle()
+            echo = se.message_for(0, "FX1")
+            assert sent[-2:] == echo
+            dead.append(1)
+            h.controls.pad(se.CLASSIC_PADS.index("ECHO"), False, "lpd8")
+            h.brain.poke(); settle()
+            assert h.serato_out is None and not h._alive()
+            del sent[:], dead[:]
+            hub.serato_pids = lambda: pids
+            h.start(); settle()                         # what the watchdog does
+            assert sent == (echo if off else []), sent
+            assert h.brain.key_now[0] == (2 if off else 0) and h.left_on is None
+        finally:
+            h.stop()
+            hub.serato_pids = old
+
+
 def test_pad_wakes_a_stopped_fxbox():
     """4.19: hitting a pad while fxbox is stopped starts it again (not while updating)."""
     import hub
@@ -855,6 +904,30 @@ def test_key_knob():
     assert b.key_now == {0: 0, 1: 0} and [m for m in out if m[2] == 60]
     import serato_preset
     assert 'static_value="Up"' in serato_preset.build_xml() and "key_shift" in serato_preset.build_xml()
+
+
+def test_stop_puts_the_key_back():
+    """Stop (or a reconnect) forgot how far KEY had shifted the deck: after
+    Start the knob's middle did nothing and the song stayed out of key."""
+    c, b, out = brain(se.PADS)
+    k = se.KNOB_NAMES.index("KEY")
+    b.tick()
+    c.knob(k, 0.75); b.tick()
+    assert b.key_now == {0: 3, 1: 0}
+    out.clear()
+    b.all_off()                                      # what Stop does
+    downs = [m for m in out if m[:3] == ("note_on", 13, 60) and m[3] == 127]
+    assert len(downs) == 3 and b.key_now == {0: 0, 1: 0}, out
+    b2 = se.Brain(c, out.append, b.clock)            # Start again
+    out.clear(); b2.tick()
+    assert not out                                   # the knob still sits there: nothing sent
+    c.knob(k, 0.5); b2.tick()
+    assert not out and b2.key_now[0] == 0            # and the middle is the song's own key
+
+    def gone(m):                                     # the cable is gone: Stop still works
+        raise OSError("gone")
+    b2.key_now[0], b2.send = 2, gone
+    b2.all_off()
 
 
 def test_update_frees_tagged_samples():
@@ -1019,7 +1092,7 @@ def test_only_fxbox_can_quit_fxbox():
 
 
 def test_tab_shortcuts_never_play_a_pad():
-    """4.34: Ctrl+1..4 switch DJ Suite's tabs; the page's 1-8 test keys took
+    """4.34: Ctrl+1..4 switch Setwing's tabs; the page's 1-8 test keys took
     them as pads too, so switching tabs played a drum or cut a stem."""
     with open(os.path.join(HERE, "hub.html"), encoding="utf-8") as f:
         page = f.read()
@@ -1171,6 +1244,54 @@ def test_link_takes_over_from_a_tapped_bpm():
         hub.SETTINGS_PATH = old
 
 
+def test_tap_with_link_on_keeps_seratos_tempo():
+    """The first tap switched to the BPM typed or tapped some time ago."""
+    link = _Link(1)
+    ck = se.Clock(link, 90.0)
+    now = time.perf_counter()
+    ck.tap(now)
+    assert ck.mode() == "MANUAL" and ck.bpm_beat(now) == (128.0, 0.0)      # same tempo, the beat is on the tap
+    ck.tap(now + 0.5)
+    assert ck.bpm_beat(now)[0] == 120.0                                    # tapping on sets your own
+    # ... also when Link blinks: what you tapped stays
+    link.n = 0
+    assert ck.bpm_beat(now)[0] == 120.0
+
+
+def test_losing_link_carries_on_at_its_tempo():
+    """Serato's Link going off made the drums jump to an old BPM, off the beat."""
+    hub, h = _fake_hub()
+    _, path = _settings_file(None)
+    old, hub.SETTINGS_PATH = hub.SETTINGS_PATH, path
+    h.link, h.link_seen, h.over_link = _Link(1), None, False
+    h.settings["manual_bpm"] = 90.0
+    h.brain = se.Brain(h.controls, lambda m: None, se.Clock(h.link, 90.0))
+    ck = h.brain.clock
+    try:
+        h._apply_sync()
+        h._link_check()
+        assert h.settings["manual_bpm"] == 90.0
+        now = time.perf_counter()
+        bpm, beat = ck.bpm_beat(now)
+        assert bpm == 128.0
+        h.link.n = 0
+        bpm, later = ck.bpm_beat(now + 60.0 / 128)
+        assert bpm == 128.0 and abs(later - beat - 1.0) < 1e-6             # one beat on
+        h._link_check()
+        assert h.settings["manual_bpm"] == 128.0
+        h.update_settings({"sync_nudge": 10})                              # and nothing brings the old one back
+        assert ck.bpm_beat(now)[0] == 128.0
+        h.update_settings({"tempo": "manual", "manual_bpm": 100.0})        # typing one still does
+        assert ck.bpm_beat(now)[0] == 100.0
+        h.link.n = 1
+        h.update_settings({"tempo": "auto"})
+        assert ck.bpm_beat(now)[0] == 128.0
+        h.update_settings({"tempo": "manual", "manual_bpm": 100.0})        # the same one again, with Link on
+        assert ck.bpm_beat(now)[0] == 100.0
+    finally:
+        hub.SETTINGS_PATH = old
+
+
 def test_fine_timer_kept_while_hidden():
     """4.35: Windows 11 may drop the 1 ms timer of a program without a
     visible window: fxbox switches that off, and an older Windows is fine."""
@@ -1252,7 +1373,7 @@ def json_dumps(x):
 def test_bad_posts_are_refused_not_crashed():
     """4.31: junk sent to fxbox gets a plain 400, never a crash (500) or a
     stuck request; a web site open in the browser can't press fxbox's
-    buttons (403), fxbox's own pages, the DJ Suite and the phone page can."""
+    buttons (403), fxbox's own pages, Setwing and the phone page can."""
     hub, h = _fake_hub()
     got = []
     h.midi.message = lambda *a, **k: got.append((a, k))
@@ -1442,6 +1563,60 @@ def test_drum_hits_land_on_time_with_the_real_loop():
     assert b.alive()
 
 
+def _to_stems(c, b):
+    """What the hub does when the first stem pad (LPD8 program 2) is hit."""
+    c.pad_names = list(se.STEM_PADS)
+    c.owners.clear()
+    c.held.clear()
+    b.layout = "stems"
+
+
+def test_stems_screen_ends_the_drums_and_builds():
+    """Going to the stem pads while a drum rolled out or a BUILD ran left
+    that half finished: fxbox ticked up to thousands of times a second
+    (never asleep) until the effect pads were used again, the drums stayed
+    at the faded volume, and a drum still held came back by itself."""
+    # let go, and still rolling out
+    c, b, out = brain(se.PADS)
+    c.knob(se.KNOB_NAMES.index("KICK VOLUME"), 1.0)
+    b.clock.anchor = 0.0                               # 120 BPM, times below are seconds
+    t = 100.0
+    kick = se.PADS.index("KICK 1/8")
+    c.pad(kick, True, "lpd8"); c.stamps["KICK 1/8"] = t
+    b.tick(t)
+    c.pad(kick, False, "lpd8")
+    for i in range(80):                                # 0.8 s: well into the fade
+        b.tick(t + 0.01 * i)
+    assert b.rollout and b.cc[(0, "KICK LVL")] < 100
+    _to_stems(c, b)
+    out.clear()
+    for i in range(80, 200):
+        b.tick(t + 0.01 * i)
+    assert not [m for m in out if m[2] == 51 and m[0] == "note_on"]     # still no drums there
+    assert b.next_wait() == se.IDLE_WAIT and not b.busy()
+    assert b.cc[(0, "KICK LVL")] == 127                # the next kick is at the knob's volume
+
+    # a BUILD running
+    c, b, out = brain()
+    c.pad(se.CLASSIC_PADS.index("BUILD"), True, "lpd8"); b.tick()
+    _to_stems(c, b)
+    b.tick()
+    assert not b.state and b.next_wait() == se.IDLE_WAIT
+
+    # a drum still held: no kicks of its own when the effect pads come back
+    c, b, out = brain(se.PADS)
+    b.clock.anchor = 0.0
+    c.pad(kick, True, "lpd8"); c.stamps["KICK 1/8"] = t
+    b.tick(t)
+    _to_stems(c, b)
+    b.tick(t + 1)
+    c.pad_names, b.layout = list(se.PADS), "fx"
+    out.clear()
+    for i in range(200):
+        b.tick(t + 10 + 0.01 * i)
+    assert not [m for m in out if m[2] == 51 and m[0] == "note_on"], out
+
+
 def test_brain_loop_survives_and_reports():
     """4.31: an error while working out how long to sleep can't end the
     brain's thread, and a thread that did end shows as not alive (the hub's
@@ -1546,6 +1721,95 @@ def test_status_waits_for_a_change():
         assert first["key"] == h.status_key(st)
     finally:
         srv.shutdown(); srv.server_close()
+
+
+def test_start_again_while_a_pad_is_held():
+    """Start (or a new Serato port) while ECHO was held: the old brain ticked
+    once more on the new port, so Serato's echo was tapped twice (off), and
+    letting go switched it on for good."""
+    c, old, out = brain()
+    old.tick()
+    c.pad(0, True, "lpd8")                           # ECHO
+    old.tick()
+    old.stop.set()                                   # what Start does with the old one
+    old.all_off()
+    new = se.Brain(c, out.append, old.clock)
+    out.clear()
+    new.tick()
+    old.tick()                                       # it was still asleep
+    taps = [m for m in out if m == ("note_on", 13, 0, 127)]
+    assert len(taps) == 1, out
+    c.pad(0, False, "lpd8")
+    new.tick()
+    assert len([m for m in out if m == ("note_on", 13, 0, 127)]) == 2, out    # on, off
+
+
+def test_echo_out_is_not_a_new_track():
+    """Letting go of ECHO OUT brings all four stems back and Serato lights
+    them all, just like for a new song: fxbox took it for one and forgot the
+    key shift, so PANIC and Stop left the song out of key."""
+    hub, h = _fake_hub()
+    c, b, out = brain()
+    h.brain = b
+    lights = [bytes([0x9D, n, 127]) for n in range(30, 34)]
+    k = se.KNOB_NAMES.index("KEY")
+    b.tick()
+    c.knob(k, 0.75); b.tick()
+    assert b.key_now[0] == 3
+    c.pad(4, True, "lpd8")                           # ECHO OUT
+    b.tick(time.perf_counter() + 1)
+    assert sum(key.startswith("STEM") for _, key in b.state) == 4
+    c.pad(4, False, "lpd8")
+    b.tick()
+    for data in lights:
+        h._from_serato(data)
+    assert b.key_now[0] == 3
+    c.panic(); out.clear(); b.tick()
+    assert len([m for m in out if m == ("note_on", 13, 60, 127)]) == 3 and b.key_now[0] == 0
+    c.knob(k, 0.9); b.tick()
+    for data in lights:                              # really a new song: its own key
+        h._from_serato(data)
+    assert b.key_now[0] == 0
+
+
+def test_switching_pads_never_waits_for_the_disk():
+    """The pad hit that switches effects / stems also saved settings.json: with
+    the file held (antivirus, OneDrive, read-only) that hit came a second late."""
+    hub, h = _fake_hub()
+    saved, go = threading.Event(), threading.Event()
+    old = hub.save_settings
+
+    def held(s):
+        go.wait(10)
+        saved.set()
+    hub.save_settings = held
+    try:
+        t = threading.Thread(target=h.set_layout, args=("stems",), daemon=True)
+        t.start(); t.join(5)
+        assert not t.is_alive(), "the pad waits for the disk"
+        assert h.controls.pad_names == se.STEM_PADS
+        go.set()
+        assert saved.wait(5)                         # and it is still saved
+    finally:
+        go.set(); t.join(5)
+        hub.save_settings = old
+
+
+def test_closed_page_is_no_error():
+    """Closing the window while its page was being answered wrote an error into fxbox.log."""
+    import contextlib, io
+    import hub
+    srv = hub.Server(("127.0.0.1", 0), hub.SplashHandler)
+    try:
+        for err, logged in ((ConnectionAbortedError(), False), (BrokenPipeError(), False), (ValueError("real"), True)):
+            with contextlib.redirect_stderr(io.StringIO()) as out:
+                try:
+                    raise err
+                except Exception:
+                    srv.handle_error(None, ("127.0.0.1", 1))
+            assert bool(out.getvalue()) == logged, err
+    finally:
+        srv.server_close()
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

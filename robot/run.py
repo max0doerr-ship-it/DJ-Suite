@@ -1,9 +1,9 @@
 """Runs the robot DJ on this computer. Meant for GitHub's Windows machines (the "robot" job in
 .github/workflows/tests.yml): it takes over the mouse and keyboard and deletes Serato's library and
-DJ Suite's data between scenarios, so it refuses to run anywhere else.
+Setwing's data between scenarios, so it refuses to run anywhere else.
 
-    python robot/run.py --setup DJ-Suite-Setup.exe [--last-release old\\DJ-Suite-Setup.exe]
-                        [--first-release 0.4.1\\DJ-Suite-Setup.exe] [--report folder] [scenario ...]
+    python robot/run.py --setup Setwing-Dev-Setup.exe [--last-release last\\Setwing-Dev-Setup.exe]
+                        [--older 0.5.4\\DJ-Suite-Setup.exe] [--oldest 0.4.1\\DJ-Suite-Setup.exe] [--report folder] [scenario ...]
 
 Exit code 0: every scenario passed. The report is <folder>/index.html, with a picture per step."""
 
@@ -94,7 +94,7 @@ HARMLESS = ("ConnectionAbortedError", "ConnectionResetError", "BrokenPipeError")
 
 
 def crashes() -> list[str]:
-    """Errors DJ Suite's parts wrote to their logs while the robot used them."""
+    """Errors Setwing's parts wrote to their logs while the robot used them."""
     from dj import BUILDS, ROAMING
     out = []
     for folder in (ROAMING / "QueSet", *(f for b in BUILDS for f in (b.data, b.folder / "fxbox", b.folder / "segue"))):
@@ -109,14 +109,15 @@ def crashes() -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--setup", type=Path, required=True)
-    ap.add_argument("--last-release", type=Path)
-    ap.add_argument("--first-release", type=Path, help="0.4.1's setup, the first one there was")
+    ap.add_argument("--last-release", type=Path, help="this build's last release")
+    ap.add_argument("--older", type=Path, help="0.5.4's setup, the last one of the plain DJ Suite")
+    ap.add_argument("--oldest", type=Path, help="0.4.1's setup, the first one there was")
     ap.add_argument("--report", type=Path, default=Path("robot-report"))
     ap.add_argument("--title", default="Robot DJ")
     ap.add_argument("scenario", nargs="*")
     a = ap.parse_args()
     if os.name != "nt" or os.environ.get("GITHUB_ACTIONS") != "true":
-        print("The robot DJ deletes Serato's library and DJ Suite's data between scenarios: it only runs on GitHub's machines.")
+        print("The robot DJ deletes Serato's library and Setwing's data between scenarios: it only runs on GitHub's machines.")
         return 2
     from dj import CLEAN, DJ, Build, install, mirror
     from scenarios import ALL, fits

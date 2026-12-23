@@ -1,4 +1,4 @@
-# Prints the path of the Inno Setup compiler (ISCC.exe) that builds DJ-Suite-Setup.exe.
+# Prints the path of the Inno Setup compiler (ISCC.exe) that builds Setwing's setups.
 # Always the same pinned version (6.6+ is needed for Setup's dark look), unpacked from its NuGet
 # package (Tools.InnoSetup) into installer\.iscc, so every build looks the same whatever Inno
 # Setup the computer has. Used by the release and test workflows:

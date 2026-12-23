@@ -6,7 +6,7 @@
 <title>QueSet</title>
 <link rel="icon" type="image/png" href="/icon.png">
 <style>
-  /* The DJ Suite design: one palette for the suite, Segue, fxbox and QueSet */
+  /* The Setwing design: one palette for the suite, Segue, fxbox and QueSet */
   :root {
     --bg: #0B0B0E; --deep: #08080A; --panel: #131317; --panel-2: #1C1C22; --hover: #26262C; --line: rgba(255, 255, 255, .07); --line-2: rgba(255, 255, 255, .12);
     --text: #F4F4F6; --text-2: #A6A6AF; --text-3: #6C6C76;
@@ -213,8 +213,8 @@ const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const EMBED = params.get("embed") === "1";
 if (EMBED) document.body.classList.add("embed");
-// Inside DJ Suite this is simply its Cues tab: messages name the app you're looking at
-const APP = EMBED ? "DJ Suite" : "QueSet";
+// Inside Setwing this is simply its Cues tab: messages name the app you're looking at
+const APP = EMBED ? "Setwing" : "QueSet";
 const named = t => EMBED ? String(t || "").replace(/\bQueSet\b/g, APP) : String(t || "");
 const KIND_ORDER = ["intro", "build", "predrop", "drop", "breakdown", "groove", "outro", "phrase"];
 
@@ -274,7 +274,7 @@ async function poll() {
   pollTimer = setTimeout(poll, next);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
-// Inside DJ Suite another tab may be showing: then this page asks less often (an iframe isn't "hidden")
+// Inside Setwing another tab may be showing: then this page asks less often (an iframe isn't "hidden")
 let onScreen = true;
 if (EMBED && "IntersectionObserver" in window) new IntersectionObserver(es => {
   const was = onScreen; onScreen = es.some(e => e.isIntersecting);
@@ -286,7 +286,8 @@ function paint(s) {
   st = s;
   $("#ver").textContent = "v" + s.version;
   const status = $("#status");
-  status.textContent = s.counts.total || s.busy || s.status_kind === "err" || s.status_kind === "warn" ? named(s.status) : "";  // an empty list says it all itself status.className = "status " + s.status_kind;
+  status.textContent = s.counts.total || s.busy || s.status_kind === "err" || s.status_kind === "warn" ? named(s.status) : "";  // an empty list says it all itself
+  status.className = "status " + s.status_kind;
   const [n, of] = s.progress || [0, 0];
   $("#progress").hidden = !s.busy || !of;
   $("#progress i").style.width = of ? (100 * n / of) + "%" : "0";
@@ -297,6 +298,7 @@ function paint(s) {
   if (s.rows) { rows = s.rows; rev = s.rev; renderList(); }
   else rev = s.rev;
   buttons();
+  if (!opts) legend();  // Cues didn't answer when the page opened
   // the open track changed (analyzed, written, edited): fetch it again
   if (cur) {
     const r = rows.find(r => r.key === cur);
@@ -495,9 +497,14 @@ function pads(cues, playable, soundcloud, heading) {
   p.innerHTML = html; p.hidden = false;
   p.querySelectorAll(".pad[data-t]").forEach(el => { if (el.dataset.t !== "") el.onclick = () => play(+el.dataset.t); });
 }
+async function loadOpts() {  // keeps the last ones when Cues doesn't answer
+  const o = await api("/api/options");
+  if (o.cue_types) opts = o;
+  return o;
+}
 async function legend() {
-  if (!opts) opts = await api("/api/options");
-  if (cur) return;
+  if (!opts) await loadOpts();
+  if (cur || !opts) return;
   const t = opts.cue_types;
   $("#legend").innerHTML = '<details><summary>What the cues mean</summary><div class="legend">' + KIND_ORDER.filter(k => t[k]).map(k =>
     `<i style="background:${screen(t[k].color)}"></i><b>${esc(t[k].name)}</b><span>${esc(t[k].help)}</span>`).join("") + "</div></details>";
@@ -871,7 +878,7 @@ if ("ResizeObserver" in window) new ResizeObserver(() => wave.draw()).observe($(
 document.addEventListener("keydown", e => {
   const typing = e.target.matches("input, select, textarea");
   if (e.ctrlKey && !e.altKey && !e.shiftKey && ["1", "2", "3", "4"].includes(e.key) && EMBED) {
-    // DJ Suite's tab keys work in here too
+    // Setwing's tab keys work in here too
     e.preventDefault(); parent.postMessage({ segue: "key", n: +e.key }, suiteOrigin()); return;
   }
   if (typing || $(".scrim")) return;
@@ -1014,8 +1021,9 @@ $("#opts").onclick = () => {
   ]);
 };
 async function cueOptions() {
-  opts = await api("/api/options");
-  const o = opts, colors = Object.entries(o.colors);
+  const o = await loadOpts();
+  if (!o.cue_types) return said(o);
+  const colors = Object.entries(o.colors);
   const sel = (id, vals, v) => `<select id="${id}">${vals.map(([t, x]) => `<option value="${x}" ${String(x) === String(v) ? "selected" : ""}>${t}</option>`).join("")}</select>`;
   const loopVals = [["None", 0], ["4 bars", 4], ["8 bars", 8], ["16 bars", 16], ["32 bars", 32]];
   const rowsHtml = KIND_ORDER.filter(k => o.cue_types[k]).map(k => `<span>${esc(o.cue_types[k].help)}</span><input type="text" maxlength="30" data-k="${k}" value="${esc(o.cue_types[k].name)}">` +
@@ -1035,7 +1043,7 @@ async function cueOptions() {
         intro_loop_bars: +s.querySelector("#o-il").value, outro_loop_bars: +s.querySelector("#o-ol").value, use_serato_grid: s.querySelector("#o-grid").checked, cue_types: types });
     };
   });
-  if (v) { const r = await act("/api/options", v); opts = await api("/api/options"); if (!cur) legend(); }
+  if (v) { const r = await act("/api/options", v); await loadOpts(); if (!cur) legend(); }
 }
 
 // ------------------------------------------------------------------ go

@@ -424,14 +424,22 @@ const SegueStore = {
   },
   async tracks() { return this.catalog; },
   async listSets() { return (await (await fetch("/api/sets")).json()).sets || []; },
-  async getSet(id) { const d = await (await fetch("/api/set?id=" + encodeURIComponent(id))).json(); return d.error ? null : d; },
+  seen: {},   // set id -> the version this page last loaded or saved, so Segue can tell if another device changed it
+  copies: {},  // set id -> the copy it was saved as, because another device had
+  async getSet(id) { const d = await (await fetch("/api/set?id=" + encodeURIComponent(id))).json(); if (d.error) return null; this.seen[id] = d.updated; delete this.copies[id]; return d; },
   async post(action, body) {
     const r = await fetch("/api/sets/" + action, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
     const d = await r.json();
     if (d.error) throw new Error(d.error);
     return d;
   },
-  async putSet(set) { await this.post("save", {set}); },
+  async putSet(set) {
+    const id = this.copies[set.id] || set.id;
+    const d = await this.post("save", {set: {...set, id}, base: this.seen[id] || ""});
+    this.seen[d.id] = d.updated;
+    if (d.id !== id) this.copies[set.id] = d.id;
+    return d;
+  },
   async delSet(id) { await this.post("delete", {id}); },
 };
 
@@ -832,18 +840,21 @@ function changed(now) {
   stopMix();  // the pair it was playing may have moved
   set.updated = new Date().toISOString();
   renderSet(); renderLibrary();
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer = null;
   if (!set.tracks.length) return;
   saveTimer = setTimeout(save, now ? 0 : 700);
 }
 async function save() {
+  saveTimer = null;
   const snapshot = JSON.parse(JSON.stringify({...set, name: set.name.trim() || "Untitled set"}));
   saving = saving.then(async () => {
     try {
-      await store.putSet(snapshot);
+      const d = await store.putSet(snapshot);
+      const copy = d && d.id !== snapshot.id;
+      if (copy && set.id === snapshot.id) { set.id = d.id; set.name = d.name; }
       sets = await store.listSets();
       renderSet();
-      note(store.kind === "segue" ? "Saved. It's in the Sets tab in Segue." : store.kind === "db"
+      note(copy ? `This set was also changed somewhere else. Yours is saved as “${d.name}”.` :store.kind === "segue" ? "Saved. It's in the Sets tab in Segue." : store.kind === "db"
         ? "Saved here. Open this page on the Segue computer and press Send to Segue." : "Saved in this browser.", "ok");
     } catch (e) { note(e.message || "Couldn't save the set.", "err"); }
   });
@@ -945,7 +956,8 @@ $("#delete").onclick = async () => {
 };
 $("#sets").onchange = async () => {
   const v = $("#sets").value;
-  clearTimeout(saveTimer); await saving;
+  if (saveTimer) { clearTimeout(saveTimer); save(); }  // a change made just before switching
+  await saving;
   if (v === "+") set = blankSet();
   else if (v) set = (await store.getSet(v)) || blankSet();
   set.tracks = (set.tracks || []).map(setTrack);

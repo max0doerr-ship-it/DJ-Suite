@@ -1,4 +1,4 @@
-"""DJ Suite (suite/djsuite.py): finds the tools, tells them apart, restarts a crashed one, and stops
+"""Setwing (suite/djsuite.py): finds the tools, tells them apart, restarts a crashed one, and stops
 one only when the app closes."""
 import json
 import sys
@@ -12,11 +12,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import djsuite  # noqa: E402
+import edition  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def no_bundled_tools(tmp_path_factory, monkeypatch):
-    """Most tests are about finding tools elsewhere: hide DJ Suite's own copies from them."""
+    """Most tests are about finding tools elsewhere: hide Setwing's own copies from them."""
     monkeypatch.setattr(djsuite, "BUNDLE", tmp_path_factory.mktemp("empty-bundle"))
 
 
@@ -87,6 +88,19 @@ def test_start_leaves_a_running_tool_alone(tmp_path, monkeypatch):
         srv.server_close()
 
 
+def test_nothing_starts_once_the_window_is_gone(tmp_path, monkeypatch):
+    """The window closed right after opening: parts still being started were left running."""
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
+    fx = make_fxbox(tmp_path)
+    s.settings["fxbox_dir"] = str(fx)
+    spawned = []
+    monkeypatch.setattr(djsuite, "spawn", lambda *a, **k: spawned.append(a) or Alive())
+    s.over = True
+    s.closing = True
+    s.autostart()
+    assert spawned == [] and s.closing
+
+
 def test_starts_a_stopped_tool_detached(tmp_path, monkeypatch):
     fx = tmp_path / "fxbox"
     fx.mkdir()
@@ -144,16 +158,17 @@ def test_page_and_api_only_for_this_computer(tmp_path):
     try:
         d = json.loads(urllib.request.urlopen(base + "/api/status", timeout=5).read())
         assert d["app"] == "djsuite" and d["segue"]["state"] in ("stopped", "missing")
-        assert b"DJ Suite" in urllib.request.urlopen(base + "/", timeout=5).read()
+        assert b"Setwing" in urllib.request.urlopen(base + "/", timeout=5).read()
         # another site's name pointed at 127.0.0.1
         with pytest.raises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(urllib.request.Request(base + "/api/status", headers={"Host": "evil.example"}), timeout=5)
         assert e.value.code == 403
         # a plain form post from a web page
-        with pytest.raises(urllib.error.HTTPError) as e:
-            urllib.request.urlopen(urllib.request.Request(base + "/api/start", data=b"tool=fxbox", method="POST",
-                                                          headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=5)
-        assert e.value.code == 403
+        for ctype in ("application/x-www-form-urlencoded", "text/plain; x=application/json"):
+            with pytest.raises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(urllib.request.Request(base + "/api/start", data=b"{}", method="POST",
+                                                              headers={"Content-Type": ctype}), timeout=5)
+            assert e.value.code == 403
     finally:
         srv.shutdown()
         srv.server_close()
@@ -514,7 +529,7 @@ def test_port_taken_by_another_program_exits_cleanly(monkeypatch):
 
 
 def test_opened_twice_shows_the_running_one(monkeypatch):
-    srv, posts = serve({"/api/whoami": (200, b'{"app": "djsuite"}')})
+    srv, posts = serve({"/api/whoami": (200, b'{"app": "djsuite", "edition": "dev"}')})
     try:
         assert djsuite.main(["--port", str(srv.server_address[1]), "--no-window", "--no-autostart"]) == 0
         assert posts == []
@@ -526,7 +541,9 @@ def test_opened_twice_shows_the_running_one(monkeypatch):
 def test_only_closing_the_app_stops_a_tool():
     """Live safety, checked in the code itself: the only code that quits or ends a tool is
     Suite.close_tools, and only closing the window (main) and Update call it. The page has no
-    way to stop one."""
+    way to stop one. The one exception: parts the older app left behind, at the very first start,
+    after a yes and only while Serato is closed (close_older). Live's own window isn't a tool:
+    _end_live may end that one program, and only that one."""
     import ast
     import re
     here = Path(djsuite.__file__).parent
@@ -537,16 +554,24 @@ def test_only_closing_the_app_stops_a_tool():
         assert not re.search(b, page), ("shell.html", b)
     src = (here / "djsuite.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
-    callers, rest = set(), src
+    callers, askers, rest = set(), {}, src
     for fn in ast.walk(tree):
         if isinstance(fn, ast.FunctionDef):
-            if fn.name == "close_tools":
+            for n in ast.walk(fn):
+                if isinstance(n, ast.Name) and n.id in ("ask_to_quit", "close_older"):
+                    askers.setdefault(n.id, set()).add(fn.name)
+            if fn.name == "_end_live":
+                touched = {n.attr for n in ast.walk(fn) if isinstance(n, ast.Attribute)
+                           and isinstance(n.value, ast.Name) and n.value.id == "self"}
+                assert touched == {"live"}, touched
+            if fn.name in ("close_tools", "ask_to_quit", "_end_live"):
                 rest = rest.replace(ast.get_source_segment(src, fn), "")
             elif any(isinstance(n, ast.Attribute) and n.attr == "close_tools" for n in ast.walk(fn)):
                 callers.add(fn.name)
     for b in bad[:-1]:
         assert not re.search(b, rest.lower()), ("djsuite.py outside close_tools", b)
     assert callers == {"main", "update_action"}, callers
+    assert askers == {"ask_to_quit": {"close_tools", "close_older"}, "close_older": {"first_start"}}, askers
 
 
 def tool_server(app, quit_answer=b"{}"):
@@ -590,6 +615,8 @@ class FakeProc:
     def kill(self):
         self.killed = True
         self.returncode = -9
+
+    terminate = kill
 
 
 def test_closing_asks_each_tool_to_quit_and_ends_a_helper_that_doesnt(tmp_path):
@@ -636,7 +663,7 @@ def test_a_crashed_tool_restarts_by_itself_a_few_times_then_waits(tmp_path, monk
     assert "stopped restarting" in s.note["fxbox"]
     monkeypatch.undo()
     assert s.tool("fxbox")["gave_up"]
-    # The page starts stopped parts by itself, but not one DJ Suite gave up on: only Try again does
+    # The page starts stopped parts by itself, but not one Setwing gave up on: only Try again does
     real = []
     monkeypatch.setattr(s, "start", lambda name: real.append(name) or {"state": "starting"})
     srv, base = suite_server(s)
@@ -715,8 +742,8 @@ def test_update_needs_serato_closed_and_then_closes_the_tools(tmp_path, monkeypa
 
 def test_dj_suite_exe_runs_the_tools_itself(monkeypatch):
     monkeypatch.setattr(djsuite, "FROZEN", True)
-    monkeypatch.setattr(djsuite.sys, "executable", "C:/DJ Suite/DJ Suite.exe")
-    assert djsuite.tool_python() == ["C:/DJ Suite/DJ Suite.exe"]
+    monkeypatch.setattr(djsuite.sys, "executable", "C:/Setwing/Setwing.exe")
+    assert djsuite.tool_python() == ["C:/Setwing/Setwing.exe"]
 
 
 def test_dj_suite_exe_runs_quesets_page_from_its_code(tmp_path, monkeypatch):
@@ -726,9 +753,9 @@ def test_dj_suite_exe_runs_quesets_page_from_its_code(tmp_path, monkeypatch):
     (q / "queset" / "web.py").write_text("")
     monkeypatch.setattr(djsuite, "BUNDLE", tmp_path)
     monkeypatch.setattr(djsuite, "FROZEN", True)
-    monkeypatch.setattr(djsuite.sys, "executable", "DJ Suite.exe")
+    monkeypatch.setattr(djsuite.sys, "executable", "Setwing.exe")
     cmd, folder, kind = djsuite.queset_page_cmd()
-    assert cmd[:2] == ["DJ Suite.exe", "main.py"] and "--web" in cmd and folder == q and kind == "python"
+    assert cmd[:2] == ["Setwing.exe", "main.py"] and "--web" in cmd and folder == q and kind == "python"
 
 
 def test_something_else_grabbing_a_tools_port_between_looks_is_noticed(tmp_path, monkeypatch):
@@ -745,7 +772,7 @@ def test_something_else_grabbing_a_tools_port_between_looks_is_noticed(tmp_path,
         srv.server_close()
 
 
-# ------------------------------------------------------------------ DJ Suite's own copies
+# ------------------------------------------------------------------ Setwing's own copies
 
 def _bundle(root: Path) -> Path:
     (root / "segue" / "ai_dj").mkdir(parents=True)
@@ -768,7 +795,7 @@ def test_the_real_repo_carries_all_three_tools():
 
 
 def test_bundled_copies_come_first(tmp_path, monkeypatch):
-    b = _bundle(tmp_path / "DJ Suite")
+    b = _bundle(tmp_path / "Setwing")
     monkeypatch.setattr(djsuite, "BUNDLE", b)
     other = tmp_path / "elsewhere" / "fxbox"
     other.mkdir(parents=True)
@@ -789,7 +816,7 @@ def test_bundled_copies_come_first(tmp_path, monkeypatch):
 
 
 def test_bundled_fxbox_takes_the_old_settings_once(tmp_path):
-    b = _bundle(tmp_path / "DJ Suite")
+    b = _bundle(tmp_path / "Setwing")
     old = tmp_path / "AI PROJECTS" / "fxbox"
     old.mkdir(parents=True)
     for f in ("hub.py", "fxbox.py"):
@@ -804,7 +831,7 @@ def test_bundled_fxbox_takes_the_old_settings_once(tmp_path):
 
 
 def test_suite_starts_its_own_fxbox_and_segue(tmp_path, monkeypatch):
-    b = _bundle(tmp_path / "DJ Suite")
+    b = _bundle(tmp_path / "Setwing")
     monkeypatch.setattr(djsuite, "BUNDLE", b)
     spawned = []
     monkeypatch.setattr(djsuite, "spawn", lambda cmd, cwd, env=None: spawned.append((cmd, cwd)) or _Alive())
@@ -852,7 +879,7 @@ def _queset_code(b: Path) -> None:
 
 
 def test_how_queset_page_starts(tmp_path, monkeypatch):
-    b = _bundle(tmp_path / "DJ Suite")
+    b = _bundle(tmp_path / "Setwing")
     monkeypatch.setattr(djsuite, "BUNDLE", b)
     monkeypatch.delenv("LOCALAPPDATA", raising=False)
     assert djsuite.queset_page_cmd() is None  # a QueSet from before its page existed: only its window
@@ -874,7 +901,7 @@ def test_how_queset_page_starts(tmp_path, monkeypatch):
 
 
 def test_queset_first_run_setup_shows_and_keeps_starting(tmp_path, monkeypatch):
-    b = _bundle(tmp_path / "DJ Suite")
+    b = _bundle(tmp_path / "Setwing")
     _queset_code(b)
     monkeypatch.setattr(djsuite, "BUNDLE", b)
     monkeypatch.setattr(djsuite, "queset_page_cmd", lambda: (["cmd.exe", "/c", "run_queset.bat", "--web"],
@@ -902,7 +929,7 @@ def test_queset_first_run_setup_shows_and_keeps_starting(tmp_path, monkeypatch):
 
 
 def test_queset_crash_says_where_to_look(tmp_path, monkeypatch):
-    b = _bundle(tmp_path / "DJ Suite")
+    b = _bundle(tmp_path / "Setwing")
     _queset_code(b)
     monkeypatch.setattr(djsuite, "BUNDLE", b)
     monkeypatch.setattr(djsuite, "_has_queset_parts", lambda: True)
@@ -920,7 +947,7 @@ def test_queset_crash_says_where_to_look(tmp_path, monkeypatch):
 
 
 def test_every_part_starts_with_dj_suite_fxbox_first(tmp_path, monkeypatch):
-    """One app: nothing to launch. Every tab's part starts when DJ Suite opens, whatever an old
+    """One app: nothing to launch. Every tab's part starts when Setwing opens, whatever an old
     "Start tools with the suite" setting said; fxbox first, since Serato needs its MIDI port."""
     started = []
     s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=free_port(), queset_port=free_port())
@@ -962,10 +989,10 @@ def test_the_cues_tab_is_a_page_like_the_others():
 
 def test_dj_suite_exe_acts_as_python_for_the_tools():
     import djsuite_exe as x
-    assert x.python_args([]) is None  # DJ Suite itself
+    assert x.python_args([]) is None  # Setwing itself
     assert x.python_args(["--no-window", "--port", "8790"]) is None
     assert x.python_args(["-m", "ai_dj", "--headless"]) == ("module", "ai_dj", ["--headless"])
-    assert x.python_args(["C:/DJ Suite/fxbox/hub.py", "--no-browser"]) == ("script", "C:/DJ Suite/fxbox/hub.py", ["--no-browser"])
+    assert x.python_args(["C:/Setwing/fxbox/hub.py", "--no-browser"]) == ("script", "C:/Setwing/fxbox/hub.py", ["--no-browser"])
     assert x.python_args(["-u", "tests.py"]) == ("script", "tests.py", [])  # fxbox's own self-test
     assert x.python_args(["-X", "utf8", "main.py", "--web"]) == ("script", "main.py", ["--web"])
     assert x.python_args(["-c", "print(1)", "a"]) == ("code", "print(1)", ["a"])
@@ -985,6 +1012,24 @@ def test_dj_suite_exe_runs_a_script_like_python(tmp_path, monkeypatch):
     assert out.read_text() == "7 __main__"  # its own folder is importable, and it runs as __main__
 
 
+@pytest.mark.parametrize("name", ["fxbox", "segue"])
+def test_a_part_that_cant_start_leaves_its_error_in_the_log_the_window_names(tmp_path, monkeypatch, name):
+    """The window says "Details: ...": the error has to be in that file."""
+    monkeypatch.setattr(djsuite, "FROZEN", True)
+    monkeypatch.setattr(djsuite, "APP_DIR", tmp_path / "appdata" / edition.FOLDERS[edition.EDITION])
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    (tmp_path / "ai_dj").mkdir()
+    # Like Segue, which moves its output to a log of its own first
+    broken = "import sys\nsys.stdout = sys.stderr = open('own.log', 'w')\n" if name == "segue" else ""
+    for f in ("hub.py", "ai_dj/__main__.py"):
+        (tmp_path / f).write_text(broken + "raise RuntimeError('no such luck')\n")
+    exe = [sys.executable, str(Path(djsuite.__file__).parent / "djsuite_exe.py")]  # stands in for Setwing.exe
+    p = djsuite.spawn([*exe, *(["hub.py"] if name == "fxbox" else ["-m", "ai_dj"])], tmp_path)
+    assert p.wait(30) == 1
+    log = Path(djsuite.where_errors(name).removeprefix("Details: "))
+    assert "no such luck" in log.read_text(encoding="utf-8")
+
+
 def test_every_library_the_tools_import_is_packed_into_the_exe():
     """installer/exe_imports.py lists what fxbox, Segue and QueSet import; it must follow their code."""
     import subprocess
@@ -997,3 +1042,288 @@ def test_every_library_the_tools_import_is_packed_into_the_exe():
         assert lib in text, lib
     for own in ("import ai_dj", "import queset", "import hub", "import lpd8"):
         assert own not in text, own  # the tools' own code runs from their folders, never from the exe
+
+
+# ------------------------------------------------------------------ Dev and Beta
+
+@pytest.fixture
+def beta(monkeypatch):
+    monkeypatch.setattr(edition, "EDITION", "beta")
+    monkeypatch.setattr(djsuite, "BUILD", "beta")
+    monkeypatch.setattr(djsuite, "APP_NAME", "Setwing Beta")
+    monkeypatch.setattr(djsuite, "TOOLS", ("segue", "queset"))
+
+
+def test_which_build_a_folder_is(tmp_path):
+    (tmp_path / "edition.txt").write_text("beta\r\n")
+    assert edition.read(tmp_path) == "beta"
+    (tmp_path / "edition.txt").write_text("dev")
+    assert edition.read(tmp_path) == "dev"
+    (tmp_path / "edition.txt").unlink()
+    assert edition.read(tmp_path) == "beta"  # no FX in it: it must never take Dev's updates
+    (tmp_path / "fxbox").mkdir()
+    assert edition.read(tmp_path) == "dev"
+
+
+def test_beta_never_touches_fx(tmp_path, monkeypatch, beta):
+    fx, posts = serve({"/api/whoami": (200, b'{"app": "fxbox"}')})
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=fx.server_address[1], queset_port=free_port())
+    started = []
+    monkeypatch.setattr(s, "start", lambda name: started.append(name))
+    s.autostart()
+    s.close_tools(wait=0.1)
+    assert started == ["segue", "queset"] and posts == []
+    assert s.status()["fxbox"] == {"state": "later"}
+    page = djsuite.shell_page().decode()
+    assert 'data-edition="beta" data-fx="later"' in page and "<title>Setwing Beta</title>" in page
+    fx.shutdown()
+
+
+@pytest.mark.parametrize("answer,name", [
+    (b'{"app": "djsuite", "edition": "dev"}', "Setwing Dev is open"),
+    (b'{"app": "djsuite"}', "DJ Suite is open"),  # 0.5.4 and before
+])
+def test_the_other_build_open_is_said_and_left_alone(monkeypatch, beta, answer, name):
+    srv, posts = serve({"/api/whoami": (200, answer)})
+    said = []
+    monkeypatch.setattr(djsuite, "_cant_start", lambda m: said.append(m) or 1)
+    monkeypatch.setattr(djsuite, "show_existing", lambda url: said.append("shown"))
+    assert djsuite.main(["--port", str(srv.server_address[1])]) == 1
+    assert len(said) == 1 and said[0].startswith(name) and posts == []
+    srv.shutdown()
+
+
+def test_a_part_the_other_build_left_running_is_never_taken_over(monkeypatch, beta):
+    srv, posts = serve({"/api/whoami": (200, b'{"app": "queset", "edition": "dev"}')})
+    for p in ("FXBOX_PORT", "SEGUE_PORT"):
+        monkeypatch.setattr(djsuite, p, free_port())
+    monkeypatch.setattr(djsuite, "QUESET_PORT", srv.server_address[1])
+    assert "Setwing Dev is still finishing" in djsuite.parts_of_other() and posts == []
+    monkeypatch.setattr(edition, "EDITION", "dev")
+    assert djsuite.parts_of_other() == ""  # its own part from before: picked up, as always
+    srv.shutdown()
+
+
+def _old_suite(tmp_path, monkeypatch):
+    for v in ("APPDATA", "LOCALAPPDATA"):
+        monkeypatch.setenv(v, str(tmp_path / v))
+    files = {"APPDATA/DJ Suite/settings.json": "old", "APPDATA/DJ Suite/window/EBWebView/Default/Local Storage/1.log": "tab",
+             "APPDATA/DJ Suite/window/EBWebView/Default/Cache/big": "no", "APPDATA/QueSet/backups/run-1.json": "undo",
+             "APPDATA/QueSet/cache/t.json.gz": "analysis", "LOCALAPPDATA/Programs/DJ Suite/segue/sets/fri.segue-set.json": "set",
+             "LOCALAPPDATA/Programs/DJ Suite/segue/ai_dj/app.py": "old code", "LOCALAPPDATA/Programs/DJ Suite/fxbox/settings.json": "pads"}
+    for f, text in files.items():
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text(text)
+    monkeypatch.setattr(djsuite, "FROZEN", True)
+    monkeypatch.setattr(djsuite, "HERE", tmp_path / "new")
+    monkeypatch.setattr(djsuite, "APP_DIR", tmp_path / "APPDATA" / "DJ Suite Dev")
+    monkeypatch.setattr(djsuite, "LOG", tmp_path / "log")
+    for p in ("FXBOX_PORT", "SEGUE_PORT", "QUESET_PORT"):
+        monkeypatch.setattr(djsuite, p, free_port())
+    return files
+
+
+def test_the_first_start_copies_everything_of_the_older_dj_suite_once(tmp_path, monkeypatch):
+    files = _old_suite(tmp_path, monkeypatch)
+    own, new = tmp_path / "APPDATA" / "DJ Suite Dev", tmp_path / "new"
+    (new / "fxbox").mkdir(parents=True)
+    assert djsuite.first_start() == ""
+    for t in threading.enumerate():
+        if t.name == "copy-cache":
+            t.join(10)
+    assert (own / "settings.json").read_text() == "old"
+    assert (own / "window/EBWebView/Default/Local Storage/1.log").read_text() == "tab"
+    assert not (own / "window/EBWebView/Default/Cache").exists()
+    assert (own / "QueSet/backups/run-1.json").read_text() == "undo"
+    assert (own / "QueSet/cache/t.json.gz").read_text() == "analysis"
+    assert (new / "segue/sets/fri.segue-set.json").read_text() == "set"
+    assert (new / "fxbox/settings.json").read_text() == "pads"
+    assert not (new / "segue/ai_dj").exists()  # settings only, never old code
+    assert all((tmp_path / f).read_text() == text for f, text in files.items())  # the old one is as it was
+    (new / "fxbox/settings.json").unlink()
+    djsuite.first_start()
+    assert not (new / "fxbox/settings.json").exists()  # once
+
+
+def test_the_first_start_waits_for_the_older_dj_suite_and_never_overwrites(tmp_path, monkeypatch):
+    _old_suite(tmp_path, monkeypatch)
+    srv, posts = serve({"/api/whoami": (200, b'{"app": "segue"}')})
+    monkeypatch.setattr(djsuite, "SEGUE_PORT", srv.server_address[1])
+    monkeypatch.setattr(djsuite, "ask_yes_no", lambda q: False)
+    assert "still running" in djsuite.first_start() and posts == []
+    monkeypatch.setattr(djsuite, "ask_yes_no", lambda q: True)
+    monkeypatch.setattr(djsuite, "running_programs", lambda: {"serato dj pro.exe"})
+    assert "Serato is open" in djsuite.first_start() and posts == []  # never while Serato is open
+    assert not (tmp_path / "new").exists()
+    srv.shutdown()
+    monkeypatch.setattr(djsuite, "SEGUE_PORT", free_port())
+    (tmp_path / "new/fxbox").mkdir(parents=True)
+    (tmp_path / "new/fxbox/settings.json").write_text("mine")
+    assert djsuite.first_start() == ""
+    assert (tmp_path / "new/fxbox/settings.json").read_text() == "mine"
+
+
+def test_a_part_the_older_app_left_behind_closes_after_a_yes(tmp_path, monkeypatch):
+    """Its window is gone, so nobody can close it: that must not keep the new app from opening."""
+    _old_suite(tmp_path, monkeypatch)
+    srv, posts = serve({"/api/whoami": (200, b'{"app": "segue"}'), "/api/quit": (200, b"{}")})
+    monkeypatch.setattr(djsuite, "SEGUE_PORT", srv.server_address[1])
+    monkeypatch.setattr(djsuite, "CLOSE_OLDER_WAIT", 0.5)
+    asked = []
+    monkeypatch.setattr(djsuite, "ask_yes_no", lambda q: asked.append(q) or True)
+    assert "Restart your computer" in djsuite.first_start() and len(posts) == 1  # it didn't close
+    assert "Live and Sets" in asked[0] and not (tmp_path / "new").exists()
+    quit_ = djsuite.ask_to_quit
+    monkeypatch.setattr(djsuite, "ask_to_quit", lambda n, p: (quit_(n, p), srv.shutdown(), srv.server_close())[0])
+    assert djsuite.first_start() == "" and (tmp_path / "new/segue/sets").is_dir()
+
+
+def test_another_program_on_a_port_doesnt_look_like_the_older_app(tmp_path, monkeypatch):
+    _old_suite(tmp_path, monkeypatch)
+    srv, posts = serve({"/": (200, b"hello")})
+    monkeypatch.setattr(djsuite, "SEGUE_PORT", srv.server_address[1])
+    assert djsuite.first_start() == "" and posts == []
+    srv.shutdown()
+
+
+def test_beta_leaves_the_older_fx_settings_where_they_are(tmp_path, monkeypatch, beta):
+    _old_suite(tmp_path, monkeypatch)
+    djsuite.first_start()
+    assert (tmp_path / "new/segue/sets").is_dir() and not (tmp_path / "new/fxbox").exists()
+
+
+def test_each_build_keeps_its_own_cue_settings(tmp_path, monkeypatch):
+    p = djsuite.spawn([sys.executable, "-c", "import os; open('env', 'w').write(os.environ['QUESET_DATA'] + '|' + os.environ['DJSUITE_EDITION'])"], tmp_path)
+    assert p.wait(20) == 0
+    assert (tmp_path / "env").read_text() == f"{djsuite.APP_DIR / 'QueSet'}|dev"
+
+
+def test_beta_packs_nothing_only_fx_needs(tmp_path):
+    import subprocess
+    root = Path(djsuite.__file__).parent
+    out = tmp_path / "exe_imports.py"
+    subprocess.run([sys.executable, str(root / "installer" / "exe_deps.py"), "--beta", str(out)], check=True)
+    text = out.read_text()
+    assert "import av" in text and "import mutagen" in text and "import tkinter" in text
+    for lib in ("aalink", "sounddevice", "mido", "rtmidi"):
+        assert lib not in text, lib
+
+
+def test_dev_keeps_the_settings_folder_it_had_as_dj_suite_dev(monkeypatch, tmp_path):
+    """The new name must not cost Max their settings: only the name people see changed."""
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setattr(edition, "EDITION", "dev")
+    assert edition.data_dir() == tmp_path / "DJ Suite Dev" and edition.NAMES["dev"] == "Setwing Dev"
+    monkeypatch.setattr(edition, "EDITION", "beta")
+    assert edition.data_dir() == tmp_path / "Setwing Beta"
+
+
+def test_the_crash_report_question_picks_nothing_for_you():
+    """Big, in the middle (Max: "too easily missable"), but both answers look alike."""
+    page = (Path(djsuite.__file__).parent / "shell.html").read_text(encoding="utf-8")
+    ask = page[page.index('id="rep"'):page.index('id="menu"')]
+    assert 'role="dialog"' in ask and "btn main" not in ask and "autofocus" not in ask
+    assert '<button class="btn" id="rep-yes">' in ask and '<button class="btn" id="rep-no">' in ask
+
+
+# ---------------------------------------------------------------- Live's own window, in front of Serato
+
+SERATO = {"serato dj pro.exe", "explorer.exe"}
+
+
+@pytest.fixture
+def live(tmp_path, monkeypatch):
+    """A Suite whose Segue answers, with the window's process and the running programs faked."""
+    se, quits = tool_server("segue")
+    s = djsuite.Suite(tmp_path / "s.json", segue_port=se.server_address[1], fxbox_port=free_port(),
+                      queset_port=free_port())
+    folder = tmp_path / "segue"
+    folder.mkdir()
+    s.live_can, s.url, s.opened, s.quits, s.names, s.where = True, "http://127.0.0.1:1", [], quits, {"explorer.exe"}, folder
+    monkeypatch.setattr(s, "folder", lambda name: folder)
+    monkeypatch.setattr(s, "programs", lambda: s.names)
+    monkeypatch.setattr(djsuite, "spawn", lambda cmd, cwd, env=None, **k: s.opened.append((cmd, env)) or FakeProc())
+    yield s
+    se.shutdown()
+    se.server_close()
+
+
+def test_live_pops_out_with_serato_and_closes_with_it(live):
+    live.follow_serato()
+    assert not live.opened  # no Serato yet
+    live.names = SERATO
+    live.follow_serato()
+    live.follow_serato()
+    (cmd, env), = live.opened  # once
+    assert "--window" in cmd and "--from-serato" in cmd  # Serato keeps the keyboard
+    assert env["DJSUITE_RUN"] == live.run
+    window = live.live
+    live.names = {"explorer.exe"}
+    live.follow_serato()
+    assert not window.killed  # one odd look isn't enough
+    live.names = set()  # nor is Windows not answering
+    live.follow_serato()
+    assert not window.killed
+    live.names = {"explorer.exe"}
+    live.follow_serato()
+    assert window.killed and not live.live_open()
+    live.names = SERATO  # Serato again: so does Live
+    live.follow_serato()
+    assert len(live.opened) == 2
+    assert live.quits == [] and live.procs == {}  # Segue itself was never touched
+
+
+def test_live_closed_by_hand_stays_closed_and_a_crash_brings_it_back(live):
+    live.names = SERATO
+    live.follow_serato()
+    live.live.returncode = 0  # its own X
+    live.follow_serato()
+    live.follow_serato()
+    assert len(live.opened) == 1
+    assert live.live_window(True)["open"]  # Pop out
+    assert "--from-serato" not in live.opened[-1][0]
+    for _ in range(djsuite.RESTARTS + 2):
+        if live.live:
+            live.live.returncode = 1
+        live.follow_serato()
+    assert len(live.opened) == 2 + djsuite.RESTARTS
+    assert "keeps stopping" in live.live_note
+    assert live.quits == []
+
+
+def test_live_window_switch_off_and_not_while_closing(live):
+    (live.where / "segue-settings.json").write_text('{"follow_serato": false}')
+    live.names = SERATO
+    live.follow_serato()
+    assert not live.opened
+    assert live.live_window(True)["open"]  # the button still works
+    window = live.live
+    live.close_tools(wait=0.1)
+    assert window.killed
+    assert not live.live_window(True)["ok"] and len(live.opened) == 1
+
+
+def test_live_window_button(live):
+    srv, base = suite_server(live)
+
+    def post(body):
+        req = urllib.request.Request(base + "/api/live-window", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        return json.loads(urllib.request.urlopen(req, timeout=5).read())
+    try:
+        assert post({"open": True})["open"] is True
+        s = json.loads(urllib.request.urlopen(base + "/api/status", timeout=20).read())
+        assert s["live_window"] == {"can": True, "open": True, "note": ""}
+        assert post({"open": False})["open"] is False
+        with pytest.raises(urllib.error.HTTPError):
+            post({"open": "yes"})
+        assert json.loads(urllib.request.urlopen(base + "/api/whoami", timeout=5).read())["run"] == live.run
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_feedback_opens_the_form_in_the_browser():
+    page = (Path(djsuite.__file__).parent / "shell.html").read_text(encoding="utf-8")
+    link = page[page.index('<a class="chip" id="feedback"'):].split(">", 1)[0]
+    assert 'href="https://docs.google.com/forms/' in link and 'target="_blank"' in link

@@ -122,8 +122,15 @@ def test_soundcloud_write_can_skip_the_serato_check(tmp_path, monkeypatch):
     xml = tmp_path / "SoundCloud" / f"{SC_TRACK}.xml"
     xml.parent.mkdir()
     shutil.copy(SC_DATA / f"{SC_TRACK}.xml", xml)
-    monkeypatch.setattr(sc, "serato_running", lambda: pytest.fail("checked again"))
-    sc.write_xml_cues(xml, [sc.XmlCue(0, 1000, "CC0000", "Intro")], check_serato=False)
+    looks = []
+    monkeypatch.setattr(sc, "serato_running", lambda: bool(looks.append(1)))
+    cues = [sc.XmlCue(0, 1000, "CC0000", "Intro")]
+    sc.write_xml_cues(xml, cues)
+    assert len(looks) == 1
+    monkeypatch.setattr(sc.time, "monotonic", lambda now=sc.time.monotonic(): now)      # the next tracks, right after
+    for _ in range(3):
+        sc.write_xml_cues(xml, cues, check_serato=False)
+    assert len(looks) == 1, "checked again"
     assert sc.read_xml_cues(xml)[0].name == "Intro"
 
 

@@ -14,7 +14,9 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shutil
 import struct
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -239,14 +241,18 @@ def _kind(path: Path) -> str:
     raise ValueError(f"unsupported file type: {ext}")
 
 
-def _open(path: Path):
-    kind = _kind(path)
+def _open(path: Path, copy: Path | None = None):
+    """The tags of `path`, or of `copy`, a copy of it under another name."""
+    kind, ext = _kind(path), path.suffix.lower()
+    path = copy or path
     if kind == "id3":
-        ext = path.suffix.lower()
         # WAV: Serato keeps an ID3 tag in a lowercase "id3 " RIFF chunk, which is what mutagen writes
-        f = AIFF(str(path)) if ext in (".aiff", ".aif") else WAVE(str(path)) if ext == ".wav" else MP3(str(path))
+        cls = AIFF if ext in (".aiff", ".aif") else WAVE if ext == ".wav" else MP3
+        f = cls(str(path))
         if f.tags is None:
             f.add_tags()
+        elif f.tags.version[1] == 3:
+            f = cls(str(path), translate=False)     # the frames as they are, not turned into their v2.4 versions
         return kind, f
     if kind == "mp4":
         f = MP4(str(path))
@@ -261,11 +267,67 @@ def _open(path: Path):
 
 def _save(kind, f) -> None:
     """Saves the tags. An ID3 tag keeps its version: mutagen would turn every ID3v2.3 tag (what most music
-    software writes) into v2.4, which older players, car stereos and Windows 7's Explorer can't read."""
+    software writes) into v2.4, which older players, car stereos and Windows 7's Explorer can't read. Its other
+    frames stay as they were (the year is TYER in v2.3, TDRC in v2.4; several artists stay several)."""
     if kind == "id3" and getattr(f.tags, "version", (2, 4, 0))[1] == 3:
-        f.save(v2_version=3)
+        f.save(v2_version=3, v23_sep=None)
     else:
         f.save()
+
+
+def _change(path: Path, change, before_swap=None) -> None:
+    """Changes a track's tags with `change(kind, f)`, which returns the frame that must be in the file afterwards (or
+    None). The change is made in a copy, and only a finished, checked copy takes the track's place: an unplugged USB
+    stick, a full drive or a crash halfway through leaves the track as it was. (New tags often move all the audio in
+    the file, so a save cut short there ruined the track.)"""
+    real = Path(os.path.realpath(path))
+    before = os.stat(real)
+    with open(real, "r+b"):             # read-only or locked: say so before doing anything
+        pass
+    _remove_leftovers(real.parent)
+    copy = None
+    try:
+        fd, copy = tempfile.mkstemp(prefix="queset-", suffix=".tmp", dir=real.parent)
+        os.close(fd)
+        shutil.copy2(real, copy)
+        kind, f = _open(path, Path(copy))
+        must_have = change(kind, f)
+        _save(kind, f)
+        if must_have and must_have not in _raw_frames(*_open(path, Path(copy))).values():
+            raise ValueError("cues can't be saved in this file, its header is damaged. Convert it to a new file")
+        with open(copy, "r+b") as fh:
+            os.fsync(fh.fileno())       # really on the drive before it replaces the track
+        now = os.stat(real)
+        if (now.st_size, now.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+            raise RuntimeError("another program changed the file just now: write it again")
+        if before_swap:
+            before_swap()
+        try:
+            os.replace(copy, real)
+        except PermissionError:
+            # open in another program (Serato, with the track on a deck) that lets it be changed, not replaced
+            kind, f = _open(path)
+            change(kind, f)
+            _save(kind, f)
+    finally:
+        if copy and os.path.exists(copy):
+            os.unlink(copy)
+
+
+_looked_in: set[Path] = set()
+
+
+def _remove_leftovers(folder: Path) -> None:
+    """Copies left behind when QueSet was stopped in the middle of a write (looked for once in each folder)."""
+    if folder in _looked_in:
+        return
+    _looked_in.add(folder)
+    for old in folder.glob("queset-*.tmp"):
+        try:
+            if old.stat().st_mtime < time.time() - 3600 and old.stat().st_ctime < time.time() - 3600:
+                old.unlink()
+        except OSError:
+            pass
 
 
 def _raw_frames(kind, f) -> dict[str, str]:
@@ -305,6 +367,11 @@ GEOB_GRID = "Serato BeatGrid"
 MP4_GRID = "----:com.serato.dj:beatgrid"
 FLAC_GRID = "SERATO_BEATGRID"
 GRID_PREFIX = b"application/octet-stream\x00\x00Serato BeatGrid\x00"
+# Serato DJ Pro 5 keeps its grid here. It no longer makes the BeatGrid tag, and leaves an old one as it was.
+GEOB_TEMPO = "Serato Tempo Map"
+MP4_TEMPO = "----:com.serato.dj:tempomap"
+FLAC_TEMPO = "SERATO_TEMPOMAP"
+TEMPO_PREFIX = b"application/octet-stream\x00\x00Serato Tempo Map\x00"
 
 
 def _parse_grid(data: bytes) -> list[tuple[float, float | int]]:
@@ -323,33 +390,45 @@ def _parse_grid(data: bytes) -> list[tuple[float, float | int]]:
     return out
 
 
-def _grid_data(path: Path) -> bytes | None:
+def _grid_data(path: Path) -> tuple[bytes | None, bytes | None]:
+    """The data of Serato's Tempo Map tag (Serato 5) and of its BeatGrid tag (older)."""
     kind, f = _open(path)
+    if f.tags is None:
+        return None, None
     if kind == "id3":
-        frame = f.tags.get(f"GEOB:{GEOB_GRID}") if f.tags is not None else None
-        return frame.data if frame else None
-    key = MP4_GRID if kind == "mp4" else FLAC_GRID
-    raw = f.tags.get(key) if f.tags is not None else None
-    if not raw:
-        return None
-    text = bytes(raw[0]) if kind == "mp4" else raw[0].encode("ascii", "ignore")
-    outer = _b64_decode_loose(text)
-    return outer[len(GRID_PREFIX):] if outer.startswith(GRID_PREFIX) else None
+        frames = [f.tags.get(f"GEOB:{name}") for name in (GEOB_TEMPO, GEOB_GRID)]
+        return tuple(frame.data if frame else None for frame in frames)
+    keys = (MP4_TEMPO, MP4_GRID) if kind == "mp4" else (FLAC_TEMPO, FLAC_GRID)
+    out = []
+    for key, prefix in zip(keys, (TEMPO_PREFIX, GRID_PREFIX)):
+        raw = f.tags.get(key)
+        outer = b""
+        if raw:
+            outer = _b64_decode_loose(bytes(raw[0]) if kind == "mp4" else raw[0].encode("ascii", "ignore"))
+        out.append(outer[len(prefix):] if outer.startswith(prefix) else None)
+    return tuple(out)
 
 
 def read_tempo_grid(path: str | Path) -> TempoGrid | None:
     """Serato's beat grid (in Serato time), with every tempo marker. None if the track has no grid; ValueError if
     it has one QueSet can't read."""
+    from .soundcloud import parse_tempo_map
     try:
-        data = _grid_data(Path(path))
+        tempo_map, beatgrid = _grid_data(Path(path))
     except Exception:
         return None
-    if not data:
-        return None
-    try:
-        return from_serato_beatgrid(_parse_grid(data))
-    except (ValueError, struct.error) as exc:
-        raise ValueError(f"unreadable Serato BeatGrid: {exc}") from None
+    error = None
+    # the Tempo Map first: it is the grid Serato 5 shows, the other one can be years old
+    for data, parse in ((tempo_map, lambda d: TempoGrid(tuple(parse_tempo_map(d)))),
+                        (beatgrid, lambda d: from_serato_beatgrid(_parse_grid(d)))):
+        if data:
+            try:
+                return parse(data)
+            except (ValueError, struct.error) as exc:
+                error = error or exc
+    if error:
+        raise ValueError(f"unreadable Serato beat grid: {error}") from None
+    return None
 
 
 def read_beatgrid(path: str | Path) -> tuple[float, float] | None:
@@ -377,9 +456,11 @@ def read_cues(path: str | Path) -> list[Cue]:
     return out
 
 
-def write_cues(path: str | Path, cues: list[Cue], loops: list[Loop] | None = None) -> dict[str, str]:
+def write_cues(path: str | Path, cues: list[Cue], loops: list[Loop] | None = None,
+               log: BackupLog | None = None) -> dict[str, str]:
     """Replaces every hotcue in the file with `cues`; keeps flips and the rest. With `loops`, QueSet's saved loops
-    are replaced by these (the DJ's own loops stay); without, loops are left alone. Returns the old frames."""
+    are replaced by these (the DJ's own loops stay); without, loops are left alone. Returns the old frames,
+    which go into `log` before the file changes: a track whose old cues can't be kept for Undo isn't written."""
     path = Path(path)
     kind, f = _open(path)
     backup = _raw_frames(kind, f)
@@ -401,54 +482,57 @@ def write_cues(path: str | Path, cues: list[Cue], loops: list[Loop] | None = Non
     entries = color + [cue_entry(c) for c in sorted(cues, key=lambda c: c.pad)] + loop_entries + tail
     payload = build_payload(entries)
 
-    if kind == "id3":
-        old = f.tags.get(f"GEOB:{GEOB_V2}")
-        data = encode_id3(payload, len(old.data) if old else 0)
-        f.tags.delall(f"GEOB:{GEOB_V2}")
-        f.tags.add(GEOB(encoding=0, mime="application/octet-stream", desc=GEOB_V2, data=data))
-        # a stale v1 tag can make Serato show the old cues
-        f.tags.delall(f"GEOB:{GEOB_V1}")
-        _save(kind, f)
-    elif kind == "mp4":
-        f.tags[MP4_V2] = [MP4FreeForm(encode_envelope(payload).encode(), dataformat=AtomDataType.UTF8)]
-        f.tags.pop(MP4_V1, None)
-        _save(kind, f)
-    else:
-        last = b"A"
-        if FLAC_V2 in f.tags and f.tags[FLAC_V2][0]:
-            old = f.tags[FLAC_V2][0][-1:]
-            # only a base64 character: a damaged tag must not make the track impossible to write
-            if old.isascii() and (old.isalnum() or old in "+/"):
-                last = old.encode()
-        f.tags[FLAC_V2] = encode_envelope(payload, flac=True, last_flac_char=last)
-        if FLAC_V1 in f.tags:
-            del f.tags[FLAC_V1]
-        _save(kind, f)
+    def change(kind, f) -> str:
+        if kind == "id3":
+            old = f.tags.get(f"GEOB:{GEOB_V2}")
+            data = encode_id3(payload, len(old.data) if old else 0)
+            f.tags.delall(f"GEOB:{GEOB_V2}")
+            f.tags.add(GEOB(encoding=0, mime="application/octet-stream", desc=GEOB_V2, data=data))
+            # a stale v1 tag can make Serato show the old cues
+            f.tags.delall(f"GEOB:{GEOB_V1}")
+        elif kind == "mp4":
+            data = encode_envelope(payload).encode()
+            f.tags[MP4_V2] = [MP4FreeForm(data, dataformat=AtomDataType.UTF8)]
+            f.tags.pop(MP4_V1, None)
+        else:
+            last = b"A"
+            if FLAC_V2 in f.tags and f.tags[FLAC_V2][0]:
+                old = f.tags[FLAC_V2][0][-1:]
+                # only a base64 character: a damaged tag must not make the track impossible to write
+                if old.isascii() and (old.isalnum() or old in "+/"):
+                    last = old.encode()
+            f.tags[FLAC_V2] = encode_envelope(payload, flac=True, last_flac_char=last)
+            data = f.tags[FLAC_V2][0].encode()
+            if FLAC_V1 in f.tags:
+                del f.tags[FLAC_V1]
+        return base64.b64encode(data).decode()
+
+    _change(path, change, lambda: log.add(path, backup) if log else None)
     return backup
 
 
 def restore_frames(path: str | Path, frames: dict[str, str]) -> None:
     """Puts the Serato marker frames back exactly as `write_cues` found them."""
-    path = Path(path)
-    kind, f = _open(path)
-    if kind == "id3":
-        for key in (GEOB_V2, GEOB_V1):
-            f.tags.delall(f"GEOB:{key}")
-            if key in frames:
-                f.tags.add(GEOB(encoding=0, mime="application/octet-stream", desc=key,
-                                data=base64.b64decode(frames[key])))
-    elif kind == "mp4":
-        for key in (MP4_V2, MP4_V1):
-            f.tags.pop(key, None)
-            if key in frames:
-                f.tags[key] = [MP4FreeForm(base64.b64decode(frames[key]), dataformat=AtomDataType.UTF8)]
-    else:
-        for key in (FLAC_V2, FLAC_V1):
-            if key in f.tags:
-                del f.tags[key]
-            if key in frames:
-                f.tags[key] = base64.b64decode(frames[key]).decode()
-    _save(kind, f)
+    def change(kind, f) -> None:
+        if kind == "id3":
+            for key in (GEOB_V2, GEOB_V1):
+                f.tags.delall(f"GEOB:{key}")
+                if key in frames:
+                    f.tags.add(GEOB(encoding=0, mime="application/octet-stream", desc=key,
+                                    data=base64.b64decode(frames[key])))
+        elif kind == "mp4":
+            for key in (MP4_V2, MP4_V1):
+                f.tags.pop(key, None)
+                if key in frames:
+                    f.tags[key] = [MP4FreeForm(base64.b64decode(frames[key]), dataformat=AtomDataType.UTF8)]
+        else:
+            for key in (FLAC_V2, FLAC_V1):
+                if key in f.tags:
+                    del f.tags[key]
+                if key in frames:
+                    f.tags[key] = base64.b64decode(frames[key]).decode()
+
+    _change(Path(path), change)
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -479,6 +563,8 @@ class BackupLog:
         with open(self.path, "r+b") as fh:
             fh.seek(-2, os.SEEK_END)          # before the closing "\n]"
             fh.write(b",\n" + data + b"\n]")
+            fh.flush()
+            os.fsync(fh.fileno())             # on the drive before the track itself changes
 
 
 def latest_backup(folder: Path) -> Path | None:
@@ -489,16 +575,36 @@ def latest_backup(folder: Path) -> Path | None:
 def backup_has_soundcloud(backup_file: Path) -> bool:
     from .soundcloud import XML_BACKUP_KEY
     try:
-        return any(XML_BACKUP_KEY in item.get("frames", {})
-                   for item in json.loads(backup_file.read_text(encoding="utf-8")))
-    except (OSError, ValueError, AttributeError):
+        return any(XML_BACKUP_KEY in item["frames"] for item in read_backup(backup_file))
+    except OSError:
         return False
 
 
+def read_backup(backup_file: Path) -> list[dict]:
+    """The tracks of a run and their old tags. Of a file cut short by a crash or a full drive, every whole line."""
+    text = backup_file.read_text(encoding="utf-8", errors="replace")
+    try:
+        items = json.loads(text)
+    except ValueError:
+        items = []
+        for line in text.splitlines():
+            try:
+                items.append(json.loads(line.rstrip(",")))
+            except ValueError:
+                pass
+    return [i for i in items if isinstance(i, dict) and isinstance(i.get("path"), str)
+            and isinstance(i.get("frames"), dict)] if isinstance(items, list) else []
+
+
 def undo_backup(backup_file: Path) -> tuple[int, list[str]]:
-    items = json.loads(backup_file.read_text(encoding="utf-8"))
-    errors, done = [], 0
-    for item in items:
+    """Puts a run's old tags back. Tracks that couldn't be reached (a USB stick that isn't in) stay in the backup, so
+    Undo can be clicked again; if none of them can be reached that time either, the run is closed."""
+    items = read_backup(backup_file)
+    if not items:
+        backup_file.replace(backup_file.with_suffix(".undone"))     # out of the way of the older ones
+        raise ValueError("it's damaged")
+    errors, done, left = [], 0, []
+    for item in reversed(items):        # a track written twice in the run gets its first tags back
         try:
             from .soundcloud import XML_BACKUP_KEY, restore_xml
             if XML_BACKUP_KEY in item["frames"]:
@@ -508,5 +614,11 @@ def undo_backup(backup_file: Path) -> tuple[int, list[str]]:
             done += 1
         except Exception as exc:  # keep going, report at the end
             errors.append(f"{item['path']}: {exc}")
-    backup_file.replace(backup_file.with_suffix(".undone"))
+            left.insert(0, {**item, "tried": True})
+    if left and (done or not all(i.get("tried") for i in items)):
+        tmp = backup_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(left, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, backup_file)
+    else:
+        backup_file.replace(backup_file.with_suffix(".undone"))
     return done, errors

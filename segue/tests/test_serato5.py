@@ -110,6 +110,34 @@ class Serato5(unittest.TestCase):
         self.assertEqual(len(played), 3)
         self.assertIsNotNone(latest["start_time"].year)  # a datetime, like the session files give
 
+    def test_reading_leaves_nothing_in_seratos_folder(self):
+        """Serato is closed: reading its database must not leave a -wal and a -shm file next to it."""
+        c = sqlite3.connect(self.db)
+        c.execute("PRAGMA journal_mode=WAL")
+        c.close()
+        before = {f.name: f.read_bytes() for f in self.v4.iterdir()}
+        src = SeratoSource(legacy_dir=self.legacy, v4_dir=self.v4, extra_dirs=[])
+        self.assertTrue(src.load_library() and src.now_playing()[0])
+        self.assertEqual({f.name: f.read_bytes() for f in self.v4.iterdir()}, before)
+
+    def test_reads_what_an_open_serato_just_wrote(self):
+        c = sqlite3.connect(self.db)
+        try:
+            c.execute("PRAGMA journal_mode=WAL")
+            c.execute("UPDATE history_entry SET name='Just loaded'")
+            c.commit()  # in the -wal file only, until Serato tidies up
+            src = SeratoSource(legacy_dir=self.legacy, v4_dir=self.v4, extra_dirs=[])
+            self.assertEqual(src.now_playing()[0]["title"], "Just loaded")
+        finally:
+            c.close()
+
+    def test_folder_with_a_hash_in_its_name(self):
+        """C:/Users/DJ #1/...: SQLite would stop at the #, and make an empty "DJ " file."""
+        v4 = self.v4.rename(self.v4.with_name("DJ #1 100%25"))
+        src = SeratoSource(legacy_dir=self.legacy, v4_dir=v4, extra_dirs=[])
+        self.assertTrue(src.history_session_files()[-1][0].name.startswith("serato-"))
+        self.assertFalse((v4.parent / "DJ ").exists())
+
     def test_drive_tracks_get_their_drive(self):
         hist = self.src.session_history()
         self.assertEqual(Path(hist[1]["path"]), Path("D:/") / "2026/dark zombienation.wav")

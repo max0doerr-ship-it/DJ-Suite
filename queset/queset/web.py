@@ -1,6 +1,6 @@
-"""QueSet as a page: the Cues tab of DJ Suite, and a browser version of QueSet on its own.
+"""QueSet as a page: the Cues tab of Setwing, and a browser version of QueSet on its own.
 
-`QueSet --web` (or `python main.py --web`) serves the page at http://127.0.0.1:8767/. DJ Suite shows it in its Cues tab,
+`QueSet --web` (or `python main.py --web`) serves the page at http://127.0.0.1:8767/. Setwing shows it in its Cues tab,
 the way it shows Segue and fxbox. Everything that touches files (analysis, writing, backups, Undo) is the same code
 the QueSet window uses (core.py, worker.py, serato.py), so the two give the same cues and share one cache, one
 "written" log and one set of backups.
@@ -32,7 +32,7 @@ from .audio import SUPPORTED_EXTENSIONS
 from .core import Track
 from .cuetypes import SERATO_COLORS
 
-PORT = 8767                 # fxbox 8765, Segue 8766, QueSet 8767, DJ Suite 8770
+PORT = 8767                 # fxbox 8765, Segue 8766, QueSet 8767, Setwing 8770
 POOL_IDLE = 180.0           # seconds without analysis before the worker processes are let go (memory back)
 QUIT_IDLE = 20 * 60.0       # an empty QueSet nobody has looked at for this long closes itself
 SERATO_EVERY = 4.0          # seconds between two looks for Serato DJ Pro
@@ -93,7 +93,7 @@ class Session:
         self.message = ("", "idle")           # the last thing that happened, for the status line
         self.pending_write: dict[str, Track] = {}
         self.writes = False                   # the job that keeps QueSet busy writes files (not just analysis)
-        self.quit_when_idle = False           # DJ Suite closed: close once no write is waiting or running
+        self.quit_when_idle = False           # Setwing closed: close once no write is waiting or running
         self.quit_now = threading.Event()
         self.sc_lengths: dict[str, int] = {}
         self._jobs: list = []
@@ -637,7 +637,7 @@ class Session:
             return bool(self.pending_write) or (self.busy and self.writes)
 
     def quit(self, when_idle: bool) -> dict:
-        """DJ Suite is closing (or updating). A write in progress or waiting for Serato is finished first,
+        """Setwing is closing (or updating). A write in progress or waiting for Serato is finished first,
         then QueSet closes by itself: {"held": true}. An analysis is just stopped."""
         if when_idle and self.writing():
             self.quit_when_idle = True
@@ -666,10 +666,11 @@ class Session:
         threading.Thread(target=self._worker, args=(targets, self._cfg(), write), daemon=True).start()
 
     def _worker(self, targets: list[Track], cfg: dict, write: bool):
-        written, failed = 0, 0
+        written, failed, broke = 0, 0, False
         try:
             written, failed = self._work(targets, cfg, write)
         except Exception as exc:     # never stay stuck on "busy"
+            broke = True
             updater.log(f"web: worker failed: {exc!r}")
             with self.lock:
                 self._say(f"Something went wrong: {type(exc).__name__}: {exc}", "err")
@@ -682,7 +683,7 @@ class Session:
                 if stopped:
                     self._jobs.clear()
                     self._say("Stopped.", "idle")
-                elif write:
+                elif write and not broke:       # broke: what went wrong is already there
                     msg = f"Wrote cues to {written} track(s)."
                     if failed:
                         msg += f" {failed} failed."
@@ -803,11 +804,10 @@ class Session:
         def run():
             msg, kind = "", "ok"
             try:
-                try:
-                    restored = [item["path"] for item in json.loads(last.read_text(encoding="utf-8"))]
-                except Exception:
-                    restored = []
+                restored = [item["path"] for item in serato.read_backup(last)]
                 done, errors = serato.undo_backup(last)
+                left = {item["path"] for item in serato.read_backup(last)} if last.exists() else set()
+                restored = [p for p in restored if p not in left]
                 try:
                     written_log.forget(restored)
                 except OSError:
@@ -819,6 +819,8 @@ class Session:
                 msg = f"Restored {done} track(s)."
                 if errors:
                     msg += f" {len(errors)} couldn't be restored: " + "; ".join(errors[:3])
+                    if left:
+                        msg += ". If the drive is unplugged, plug it in and click Undo again."
                     kind = "warn"
             except Exception as exc:
                 msg, kind = f"Undo failed: couldn't read the backup {last.name}: {exc}", "err"
@@ -1003,7 +1005,8 @@ def make_handler(session: Session):
                 f = base_dir() / "assets" / ("icon.png" if p == "/icon.png" else "icon.ico")
                 return self._send(200, f.read_bytes(), "image/png" if p == "/icon.png" else "image/x-icon")
             if p == "/api/whoami":
-                return self._send(200, {"app": "queset", "version": __version__})
+                return self._send(200, {"app": "queset", "version": __version__,
+                                        "edition": os.environ.get("DJSUITE_EDITION", "")})
             if p == "/api/state":
                 since = q.get("rev", [""])[0]
                 return self._send(200, session.state(int(since) if since.lstrip("-").isdigit() else None))
@@ -1032,7 +1035,8 @@ def make_handler(session: Session):
                 self.close_connection = True
                 return self._send(400, {"error": "bad length"})
             raw = self.rfile.read(n)
-            if not self._local() or "application/json" not in (self.headers.get("Content-Type") or ""):
+            if not self._local() or (
+                    self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
                 return self._send(403, {"error": "forbidden"})
             try:
                 b = json.loads(raw or b"{}")
@@ -1091,9 +1095,9 @@ def _already_here(port: int) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="QueSet --web", description="QueSet as a page (DJ Suite's Cues tab)")
+    ap = argparse.ArgumentParser(prog="QueSet --web", description="QueSet as a page (Setwing's Cues tab)")
     ap.add_argument("--port", type=int, default=PORT)
-    ap.add_argument("--no-browser", action="store_true", help="don't open a browser (DJ Suite shows the page)")
+    ap.add_argument("--no-browser", action="store_true", help="don't open a browser (Setwing shows the page)")
     ap.add_argument("--stay", action="store_true", help="never close by itself when idle")
     a = ap.parse_args(argv)
     url = f"http://127.0.0.1:{a.port}/"
@@ -1114,7 +1118,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         while not session.quit_now.wait(5):
             if session.quit_when_idle and not session.writing():
-                updater.log("web: the cues are written, closing as DJ Suite asked")
+                updater.log("web: the cues are written, closing as Setwing asked")
                 break
             session.let_go_of_pool()
             # Nothing in the list, nothing to do, and no page has asked for a while: close, so an unused QueSet

@@ -1,5 +1,5 @@
-"""The robot DJ's hands and eyes: it uses the installed DJ Suite through Windows, with the real
-mouse and keyboard, the way a person does. It never looks inside DJ Suite: what counts is what's on
+"""The robot DJ's hands and eyes: it uses the installed Setwing through Windows, with the real
+mouse and keyboard, the way a person does. It never looks inside Setwing: what counts is what's on
 screen, and what reaches Serato (here the stand-in, fake_serato.py)."""
 
 from __future__ import annotations
@@ -24,29 +24,35 @@ WORK = Path(os.environ.get("RUNNER_TEMP") or os.environ["TEMP"]) / "robot"
 CONTROL = WORK / "serato"
 CLEAN = WORK / "clean install"
 PORTS = (8765, 8766, 8767, 8770)
-# Crash reports and feedback from the robot go nowhere, instead of to DJ Suite's real Sentry project
+# Crash reports from the robot go nowhere, instead of to Setwing's real Sentry project
 os.environ.setdefault("DJSUITE_CRASH_DSN", "http://test@127.0.0.1:9/1")
 
 
-class Build:
-    """One of the DJ Suites that can be on a computer next to each other: DJ Suite Dev, DJ Suite Beta
-    (without FX), or the plain DJ Suite of 0.5.4 and before."""
+REPORTS = "Send a report when Setwing crashes?"
 
-    def __init__(self, name: str):
+
+class Build:
+    """One of the apps that can be on a computer next to each other: Setwing Dev, Setwing Beta (without
+    FX), or the plain DJ Suite it was up to 0.5.4."""
+
+    def __init__(self, name: str, exe: str, data: str):
         self.name = name  # its window's title too
+        self.exe = exe
         self.folder = LOCAL / "Programs" / name
-        self.data = ROAMING / name
-        self.has_fx = name != "DJ Suite Beta"
+        self.data = ROAMING / data
+        self.has_fx = name != "Setwing Beta"
 
     @classmethod
     def of(cls, setup: Path) -> "Build":
         """The one this setup installs, by its file name."""
-        m = re.match(r"DJ-Suite-(Dev|Beta)-Setup", setup.name)
-        return cls(f"DJ Suite {m[1]}") if m else PLAIN
+        m = re.match(r"Setwing-(Dev|Beta)-Setup", setup.name)
+        return next(b for b in BUILDS if b.name == f"Setwing {m[1]}") if m else PLAIN
 
 
-PLAIN = Build("DJ Suite")
-BUILDS = (PLAIN, Build("DJ Suite Dev"), Build("DJ Suite Beta"))
+PLAIN = Build("DJ Suite", "DJ Suite.exe", "DJ Suite")
+BUILDS = (PLAIN, Build("Setwing Dev", "Setwing.exe", "DJ Suite Dev"),  # Dev's settings kept their old folder
+          Build("Setwing Beta", "Setwing.exe", "Setwing Beta"))
+EXES = ("Setwing.exe", "DJ Suite.exe")
 
 
 class Failed(Exception):
@@ -94,14 +100,14 @@ def install(setup: Path, close: bool = True) -> None:
         raise Failed(f"{setup.name} stopped with code {code}")
     time.sleep(2)
     if close:
-        kill("DJ Suite.exe")  # the setup may open it; the robot opens it itself
+        kill(Build.of(setup).exe)  # the setup may open it; the robot opens it itself
 
 
 class Serato:
     """The stand-in Serato, and the ways a DJ touches it."""
 
     def __init__(self):
-        # DJ Suite recognises Serato by its program's name, so this Python gets that name
+        # Setwing recognises Serato by its program's name, so this Python gets that name
         self.exe = Path(sys.base_prefix) / "Serato DJ Pro.exe"
         if not self.exe.exists():
             shutil.copy(Path(sys.base_prefix) / "python.exe", self.exe)
@@ -132,8 +138,11 @@ class Serato:
     def load(self, track: int, deck: int) -> None:
         self.tell(load=track, deck=deck)
 
+    def running(self) -> bool:
+        return bool(self.process) and self.process.poll() is None
+
     def close(self) -> None:
-        if self.process and self.process.poll() is None:
+        if self.running():
             self.tell(quit=True)
             self.process.wait(10)
         self.process = None
@@ -264,26 +273,29 @@ class Window:
 
 
 class DJ:
-    """The DJ, with DJ Suite, Serato and an LPD8 in front of them."""
+    """The DJ, with Setwing, Serato and an LPD8 in front of them."""
 
     def __init__(self, report, build: Build):
         self.report, self.tested = report, build
+        self.pop_out = Window("^Live$", "WindowsForms.*")  # Live's own window, in front of Serato
+        self.answered = False
         self.use(build)
         self.serato = Serato()
         self.lpd8 = LPD8()
 
     def use(self, build: Build) -> None:
-        """Which DJ Suite the DJ opens from now on."""
+        """Which app the DJ opens from now on."""
         self.build = build
         self.app = Window(f"^{build.name}$", "WindowsForms.*")
         self.question = Window(f"^{build.name}$", Window.POPUP)  # its message boxes
 
     # ---- before and after each scenario
     def fresh_computer(self) -> None:
-        """DJ Suite as just installed, an unused Serato, nothing left from the scenario before."""
+        """Setwing as just installed, an unused Serato, nothing left from the scenario before."""
         from ai_dj.serato import default_legacy_dir
         self.lpd8.unplug()
-        kill("DJ Suite.exe")
+        for exe in EXES:
+            kill(exe)
         kill("Serato DJ Pro.exe")
         kill("msedge.exe")
         others = [b.folder for b in BUILDS if b.name != self.tested.name]
@@ -292,6 +304,7 @@ class DJ:
         for f in self.downloads().glob("*segue-set*"):
             f.unlink()
         self.use(self.tested)
+        self.answered = False
         mirror(CLEAN, self.build.folder)
 
     @staticmethod
@@ -302,16 +315,33 @@ class DJ:
         return d
 
     # ---- opening and closing
-    def open(self, seconds: float = 60) -> None:
-        subprocess.Popen([str(self.build.folder / "DJ Suite.exe")])
+    def start(self) -> None:
+        subprocess.Popen([str(self.build.folder / self.build.exe)])
+
+    def open(self, seconds: float = 60, answer: bool = True) -> None:
+        """Open it, on the left of the screen: Serato is on the right, with Live's own window over it.
+        answer: say no to its question about crash reports, which covers the tabs the first time."""
+        self.start()
         if not wait_for(self.app.exists, seconds):
-            raise Failed(f"DJ Suite's window didn't open within {seconds:g} s")
+            raise Failed(f"{self.build.name}'s window didn't open within {seconds:g} s")
         self.app.front()
+        import ctypes
+        import ctypes.wintypes
+        ctypes.windll.user32.SetWindowPos.argtypes = [ctypes.wintypes.HWND] * 2 + [ctypes.c_int] * 4 + [ctypes.c_uint]
+        ctypes.windll.user32.SetWindowPos(self.app.spec().handle, None, 20, 40, 0, 0, 0x5)  # not its size or order
         self.app.sees("Live", "Sets", "FX", "Cues", seconds=30)
+        if answer and self.build is not PLAIN and not self.answered and not self.serato.running():
+            self.no_reports()
+
+    def no_reports(self) -> None:
+        self.app.sees(REPORTS)
+        self.app.click("No thanks", "Button")
+        self.app.gone(REPORTS)
+        self.answered = True
 
     def closed(self, seconds: float = 20) -> None:
-        if not wait_for(lambda: not processes("DJ Suite.exe"), seconds):
-            raise Failed(f"DJ Suite is still running {seconds:g} s after closing it")
+        if not wait_for(lambda: not processes(self.build.exe), seconds):
+            raise Failed(f"{self.build.name} is still running {seconds:g} s after closing it")
         still = [p for p in PORTS if port_open(p)]
         if still:
             raise Failed(f"something still answers on {still} after closing")

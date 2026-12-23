@@ -1,5 +1,6 @@
 """Decoding audio files to mono float32 with PyAV (bundled FFmpeg, no install needed on Windows)."""
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,10 +19,30 @@ class DecodedAudio:
     sr: int                 # always ANALYSIS_SR
     source_sr: int          # the file's own sample rate
     codec: str              # e.g. "mp3", "flac", "aac"
+    lead: int = 0           # samples (at source_sr) that Serato plays before the first one here
 
     @property
     def duration(self) -> float:
         return len(self.samples) / self.sr
+
+
+# an MP3's first frame can hold only facts about the file (its length, the encoder) instead of sound
+_INFO_FRAME = re.compile(rb"\xff[\xe2-\xff]...{0,38}(?:Xing|Info|VBRI)", re.S)
+
+
+def _mp3_lead(path: str | Path, stream, first_packet: int | None, source_sr: int) -> int:
+    """How many samples Serato plays that FFmpeg leaves out. Serato plays every frame of an MP3 from the very start;
+    FFmpeg skips the info frame, and the silence the encoder put in front (0, 12 or 25 ms, depending on the file)."""
+    lead = 0
+    if stream.start_time and stream.time_base:
+        lead = max(0, round(float(stream.start_time * stream.time_base) * source_sr))
+    if first_packet:
+        with open(path, "rb") as f:
+            f.seek(max(0, first_packet - 1500))
+            before = f.read(min(1500, first_packet))
+        if _INFO_FRAME.search(before):
+            lead += 1152 if source_sr >= 32000 else 576
+    return lead
 
 
 def decode(path: str | Path) -> DecodedAudio:
@@ -41,29 +62,29 @@ def decode(path: str | Path) -> DecodedAudio:
         # a file whose header gives no length (or a wrong one) is still stopped at the limit, instead of decoding
         # a two-hour recording into gigabytes
         limit, have = int((MAX_MINUTES * 60 + 1) * ANALYSIS_SR), 0
-        for frame in container.decode(stream):
-            for out in resampler.resample(frame):
-                chunks.append(out.to_ndarray().reshape(-1))
-                have += len(chunks[-1])
-            if have > limit:
-                raise ValueError(f"over {MAX_MINUTES} minutes long: QueSet cues single tracks, not mixes")
+        first = None
+        for packet in container.demux(stream):
+            if first is None:
+                first = packet.pos
+            for frame in packet.decode():
+                for out in resampler.resample(frame):
+                    chunks.append(out.to_ndarray().reshape(-1))
+                    have += len(chunks[-1])
+                if have > limit:
+                    raise ValueError(f"over {MAX_MINUTES} minutes long: QueSet cues single tracks, not mixes")
         for out in resampler.resample(None):
             chunks.append(out.to_ndarray().reshape(-1))
+        lead = _mp3_lead(path, stream, first, int(source_sr)) if codec.startswith("mp3") else 0
     if not chunks:
         raise ValueError("file decoded to no audio")
     samples = np.concatenate(chunks).astype(np.float32, copy=False)
-    return DecodedAudio(samples, ANALYSIS_SR, int(source_sr), codec)
+    return DecodedAudio(samples, ANALYSIS_SR, int(source_sr), codec, lead)
 
 
 def serato_offset_ms(audio: DecodedAudio) -> float:
-    """Milliseconds to add to an FFmpeg-decoded position to get Serato's position.
-
-    For MP3, Serato's decoder keeps one more 1152-sample frame at the start than FFmpeg does (Mixxx measured
-    -26 ms at 44.1 kHz and -24 ms at 48 kHz for Serato cues read with FFmpeg). Other formats line up.
-    """
-    if audio.codec.startswith("mp3"):
-        return 1152 / audio.source_sr * 1000.0
-    return 0.0
+    """Milliseconds to add to a position in `audio` to get Serato's position. Only MP3s differ, each by its own
+    amount: see _mp3_lead."""
+    return audio.lead / audio.source_sr * 1000.0
 
 
 def overview(audio: DecodedAudio, columns: int | None = None) -> dict:

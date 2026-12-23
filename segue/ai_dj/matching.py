@@ -81,7 +81,7 @@ def to_bpm(v: Any) -> float | None:
         f = float(v)
     except (TypeError, ValueError):
         return None
-    return f if f > 0 else None
+    return f if 0 < f < 10_000 else None  # no infinity: a page can't read an answer with one in it
 
 
 def bpm_score(a: Any, b: Any, tolerance_pct: float) -> float | None:

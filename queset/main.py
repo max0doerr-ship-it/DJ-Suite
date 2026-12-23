@@ -1,5 +1,5 @@
 """Start QueSet. `QueSet --cli [--write] PATH ...` runs without the window; `QueSet --web` serves QueSet as a page
-(DJ Suite's Cues tab, or a browser on its own)."""
+(Setwing's Cues tab, or a browser on its own)."""
 
 import multiprocessing
 import sys

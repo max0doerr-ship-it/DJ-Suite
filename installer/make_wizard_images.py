@@ -1,10 +1,10 @@
-"""Draws the setup wizard's pictures from logo.png (run once, the PNGs are committed).
+"""Draws the setup wizard's pictures, Dev's and Beta's (run once, the PNGs are committed).
 
     python installer/make_wizard_images.py
 
 wizard-<w>.png: the tall picture on the Welcome and Finished pages. wizard-small-<w>.png: the
 logo at the top right of the other pages. Several sizes each, so Setup stays sharp at any
-Windows display scaling (Inno Setup picks the closest). Colors are DJ Suite's shared design:
+Windows display scaling (Inno Setup picks the closest). Colors are Setwing's shared design:
 background #0B0B0E, tab accents Live #2E8BFF, Sets #B45CFF, FX #FF6A2B, Cues #2FD67B.
 Needs Pillow; uses the Inter font when it is installed (falls back to DejaVu Sans).
 """
@@ -15,8 +15,9 @@ import random
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOGO = os.path.join(HERE, "..", "logo.png")
-OUT = os.path.join(HERE, "wizard")
+# Per build: its logo, name, line under it
+BUILDS = {"dev": ("logo-dev.png", "Setwing Dev", "LIVE  \u00b7  SETS  \u00b7  FX  \u00b7  CUES"),
+          "beta": ("logo.png", "Setwing Beta", "LIVE  \u00b7  SETS  \u00b7  CUES")}
 
 BG = (11, 11, 14)
 TEXT = (244, 244, 246)
@@ -55,7 +56,7 @@ def glow(size, center, radius, color, strength):
     return layer.filter(ImageFilter.GaussianBlur(radius * 0.55))
 
 
-def big(w, h):
+def big(w, h, logo_file, name, line):
     s = w / 164  # scale against the 100% size
     # Drawn at 2x, then scaled down: smooth edges on the bars and text
     W, H = w * 2, h * 2
@@ -90,7 +91,7 @@ def big(w, h):
 
     # Logo with a soft shadow
     ls = int(92 * S)
-    logo = Image.open(LOGO).convert("RGBA").resize((ls, ls), Image.LANCZOS)
+    logo = Image.open(os.path.join(HERE, "..", logo_file)).convert("RGBA").resize((ls, ls), Image.LANCZOS)
     lx, ly = (W - ls) // 2, int(H * 0.30 - ls / 2 - 10 * S)
     shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     shadow.paste((0, 0, 0, 170), (lx, ly + int(6 * S), lx + ls, ly + ls + int(6 * S)), logo.split()[3])
@@ -99,32 +100,34 @@ def big(w, h):
 
     # Name and line under it
     d = ImageDraw.Draw(img)
-    f1 = font("bold", int(25 * S))
+    f1 = font("bold", int(20 * S))
     f2 = font("medium", int(9.5 * S))
     ty = ly + ls + 18 * S
-    d.text((W / 2, ty), "DJ Suite", font=f1, fill=TEXT, anchor="mt")
-    ty += 34 * S
-    d.text((W / 2, ty), "SEGUE  \u00b7  FXBOX  \u00b7  QUESET", font=f2, fill=TEXT_2, anchor="mt")
+    d.text((W / 2, ty), name, font=f1, fill=TEXT, anchor="mt")
+    ty += 30 * S
+    d.text((W / 2, ty), line, font=f2, fill=TEXT_2, anchor="mt")
 
     return img.resize((w, h), Image.LANCZOS).convert("RGB")
 
 
-def small(w, h):
+def small(w, h, logo_file):
     # Just the logo, on a see-through background so it sits cleanly in the header
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ls = int(min(w, h) * 0.92)
-    logo = Image.open(LOGO).convert("RGBA").resize((ls, ls), Image.LANCZOS)
+    logo = Image.open(os.path.join(HERE, "..", logo_file)).convert("RGBA").resize((ls, ls), Image.LANCZOS)
     img.alpha_composite(logo, ((w - ls) // 2, (h - ls) // 2))
     return img
 
 
 def main():
-    os.makedirs(OUT, exist_ok=True)
-    for w, h in BIG:
-        big(w, h).save(os.path.join(OUT, f"wizard-{w}.png"))
-    for w, h in SMALL:
-        small(w, h).save(os.path.join(OUT, f"wizard-small-{w}.png"))
-    print("wrote", len(BIG) + len(SMALL), "pictures to", OUT)
+    for build, (logo_file, name, line) in BUILDS.items():
+        out = os.path.join(HERE, "wizard", build)
+        os.makedirs(out, exist_ok=True)
+        for w, h in BIG:
+            big(w, h, logo_file, name, line).save(os.path.join(out, f"wizard-{w}.png"))
+        for w, h in SMALL:
+            small(w, h, logo_file).save(os.path.join(out, f"wizard-small-{w}.png"))
+        print("wrote", len(BIG) + len(SMALL), "pictures to", out)
 
 
 if __name__ == "__main__":
