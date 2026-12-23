@@ -109,6 +109,14 @@ Must (@($h | Where-Object { $_.CommandLine -like "*-m ai_dj*" }).Count -eq 1) "S
 $py = Get-CimInstance Win32_Process | Where-Object { $_.Name -like "python*" -and $_.CommandLine -like "*$App*" }
 Must (-not $py) "no Python of the computer runs a tool"
 
+# 1b. The set builder on a phone: turned on next to everything else, it answers on the network with its link only
+$phone = Post-Json "http://127.0.0.1:8766/api/phone/on" @{}
+Must ($phone.running -and $phone.url) "the set builder on the phone turns on $($phone.error)"
+Must ((Invoke-WebRequest $phone.url -TimeoutSec 10).Content -match "<title>") "the phone's link opens the set builder"
+$r = Invoke-WebRequest ($phone.url -replace "\?.*", "") -TimeoutSec 10 -SkipHttpErrorCheck
+Must ($r.StatusCode -eq 403) "without the link nobody gets in"
+Post-Json "http://127.0.0.1:8766/api/phone/off" @{} | Out-Null
+
 # 2. QueSet's page, and an analysis in its worker processes
 Post-Json "http://127.0.0.1:8790/api/start" @{ tool = "queset" } | Out-Null
 Must (Wait-For { (Status).queset.state -eq "running" } 90) "QueSet's page runs"
