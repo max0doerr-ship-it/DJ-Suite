@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .updater import APP_DIR
 
-PORT = 8766
+PORT = 8768  # not 8766: Segue itself listens there, and Windows and Linux refuse the same port twice
 CONFIG = APP_DIR / "phone.json"
 COOKIE = "segue_phone"
 # What the set builder uses. Everything else (settings, update key, quitting) stays local.

@@ -31,7 +31,7 @@ function stopOurs(marker) {
 }
 
 (async () => {
-  for (const port of [8765, 8766, 8767, 8770])
+  for (const port of [8765, 8766, 8767, 8768, 8770])
     if (await get(`http://127.0.0.1:${port}/`) !== null) { console.error(`port ${port} is in use: stop that copy first`); process.exit(2); }
   fs.mkdirSync(out, { recursive: true });
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dj-suite-try-'));

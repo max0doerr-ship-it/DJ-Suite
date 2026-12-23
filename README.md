@@ -42,7 +42,8 @@ writing cues (or waiting for Serato to close to write them) finishes first, then
 itself crashes, the tools keep running and the next Setwing picks them up.
 
 **Ports.** fxbox 8765, Segue 8766 (Segue 1.6 and newer; before that it also used 8765, and its "quit the
-old copy" message could stop fxbox), QueSet's page 8767, the suite 8770.
+old copy" message could stop fxbox), QueSet's page 8767, the set builder on your
+phone 8768 (only once it is turned on), the suite 8770.
 
 **Live in front of Serato.** When Serato opens, Live also opens in its own small window that stays in front of
 Serato, and closes with it. Closed by hand, it stays closed until **Pop out** (top right on Live and Sets) or the next
@@ -64,7 +65,7 @@ Setwing is its own project, and this repo (`DJ-Suite`) is the one home for all o
 
 | Folder | What | Version | Runs on its own with |
 |---|---|---|---|
-| (top) | the suite: `djsuite.py`, `shell.html`, its updater `suite_update.py`; `Setwing.exe` (built from `djsuite_exe.py` by `installer/dj-suite.spec`) | 0.6.2 | `python djsuite.py` |
+| (top) | the suite: `djsuite.py`, `shell.html`, its updater `suite_update.py`; `Setwing.exe` (built from `djsuite_exe.py` by `installer/dj-suite.spec`) | 0.6.3 | `python djsuite.py` |
 | `segue/` | Segue (live mix suggestions, set builder) | 1.7.1 | `python -m ai_dj` in `segue` |
 | `fxbox/` | fxbox (Serato FX and stems from the LPD8) | 4.35 | `fxbox hub.bat` in `fxbox` |
 | `queset/` | QueSet (phrase hotcues) | bug check 3 | `queset\run_queset.bat`, or `queset\dist\QueSet\QueSet.exe` once built |
@@ -105,9 +106,7 @@ name, a folder, an error's free text or a log. Reports wait in `crash-reports` i
 background while Serato is closed, the same crash once a day. They go to the address in
 `SENTRY_DSN` (`crash_reports.py`); empty it to turn all of this off.
 
-**Feedback.** The Feedback button sends what the tester writes, and a name or email if they give one, with the versions of
-Setwing and Windows. It goes to the same place as crash reports, also only while Serato is closed, but doesn't need a yes
-to those: pressing Send is enough.
+**Feedback.** The Feedback button opens a Google form in the browser. Setwing itself sends nothing for it.
 
 **Tests** (all run on every pull request, Windows and Linux):
 
@@ -118,7 +117,8 @@ to those: pressing Send is enough.
 - fxbox: `cd fxbox` then `python tests.py` (55 tests)
 - QueSet: `cd queset` then `python -m pytest tests` (153 tests; needs its requirements and Tk)
 
-**Changes.** 0.6.2: Live opens in its own small window in front of Serato again, when Serato opens.
+**Changes.** 0.6.3: building sets on a phone works, and the Feedback button opens a form in the browser.
+0.6.2: Live opens in its own small window in front of Serato again, when Serato opens.
 0.6.1 (0.6.0 and 0.6.1 were test builds only): the app is called Setwing now, not DJ Suite, and there are two builds that install side by side, Setwing Dev and Setwing Beta (FX comes later there). Both can send
 crash reports, after a yes, and have a Feedback button.
 0.5.4: bug fixes. Cues land on the beat, with Serato 5's own grid where a track has one (analyze and write

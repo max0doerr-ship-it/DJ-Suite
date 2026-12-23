@@ -109,6 +109,14 @@ Must (@($h | Where-Object { $_.CommandLine -like "*-m ai_dj*" }).Count -eq 1) "S
 $py = Get-CimInstance Win32_Process | Where-Object { $_.Name -like "python*" -and $_.CommandLine -like "*$App*" }
 Must (-not $py) "no Python of the computer runs a tool"
 
+# 1b. The set builder on a phone: turned on next to everything else, it answers on the network with its link only
+$phone = Post-Json "http://127.0.0.1:8766/api/phone/on" @{}
+Must ($phone.running -and $phone.url) "the set builder on the phone turns on $($phone.error)"
+Must ((Invoke-WebRequest $phone.url -TimeoutSec 10).Content -match "<title>") "the phone's link opens the set builder"
+$r = Invoke-WebRequest ($phone.url -replace "\?.*", "") -TimeoutSec 10 -SkipHttpErrorCheck
+Must ($r.StatusCode -eq 403) "without the link nobody gets in"
+Post-Json "http://127.0.0.1:8766/api/phone/off" @{} | Out-Null
+
 # 2. QueSet's page, and an analysis in its worker processes
 Post-Json "http://127.0.0.1:8790/api/start" @{ tool = "queset" } | Out-Null
 Must (Wait-For { (Status).queset.state -eq "running" } 90) "QueSet's page runs"
@@ -134,8 +142,6 @@ Must (Wait-For { Test-Path "$own\crash-reports\report-*.json" } 15) "a report ab
 $report = Get-Content (Get-ChildItem "$own\crash-reports\report-*.json" | Select-Object -First 1).FullName -Raw
 Write-Host "  $($report -replace '\s+', ' ')"
 Must ($report -match "`"environment`": `"$edition`"" -and $report -notmatch [regex]::Escape($env:USERNAME)) "it says $edition, and nothing about who"
-$said = Post-Json "http://127.0.0.1:8790/api/feedback" @{ text = "a test"; contact = "" }
-Must ($said.ok -and (Test-Path "$own\feedback\report-*.json")) "feedback is kept to be sent"
 
 # 3a. Live's own window: opens with Serato, in front of it without taking the keyboard, and closes with it.
 # A stand-in Serato: a full-screen window with its title, from a program with its name.
