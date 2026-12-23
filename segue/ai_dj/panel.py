@@ -331,20 +331,21 @@ def _hand_back_keyboard(window, stop: threading.Event, seconds: float = HAND_BAC
     user32 = ctypes.windll.user32
     user32.GetForegroundWindow.restype = ctypes.c_void_p
     user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
-    before, hwnd, end, given = None, None, None, False
+    before, end, given = None, None, False
+
+    def ours(h) -> bool:  # by program: Windows shows the panel before pywebview says which window it is
+        pid = ctypes.c_ulong()
+        user32.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(pid))
+        return pid.value == os.getpid()
+
     try:
         while not stop.wait(0.02) and (end is None or time.monotonic() < end):
-            if not hwnd:
-                from webview.platforms.winforms import BrowserView
-
-                form = BrowserView.instances.get(window.uid)
-                hwnd = form.Handle.ToInt64() if form else None
-            if hwnd and end is None and window.events.loaded.is_set():
+            if end is None and window.events.loaded.is_set():
                 end = time.monotonic() + seconds
             front = user32.GetForegroundWindow()
             if not front:
                 continue
-            if front != hwnd:
+            if not ours(front):
                 before = front
             elif user32.GetAsyncKeyState(0x01) & 0x8000:
                 break
