@@ -319,7 +319,7 @@ def _allow_focus(window, hwnd) -> None:
     user32.SetWindowLongW(hwnd, GWL_EXSTYLE, user32.GetWindowLongW(hwnd, GWL_EXSTYLE) & ~WS_EX_NOACTIVATE)
 
 
-HAND_BACK = 5.0  # seconds after opening in which Windows may still bring the panel to the front
+HAND_BACK = 3.0  # seconds after the page has loaded in which Windows may still activate the panel
 
 
 def _hand_back_keyboard(window, stop: threading.Event, seconds: float = HAND_BACK) -> None:
@@ -331,7 +331,7 @@ def _hand_back_keyboard(window, stop: threading.Event, seconds: float = HAND_BAC
     user32 = ctypes.windll.user32
     user32.GetForegroundWindow.restype = ctypes.c_void_p
     user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
-    before, hwnd, end = None, None, None
+    before, hwnd, end, given = None, None, None, False
     try:
         while not stop.wait(0.02) and (end is None or time.monotonic() < end):
             if not hwnd:
@@ -339,7 +339,7 @@ def _hand_back_keyboard(window, stop: threading.Event, seconds: float = HAND_BAC
 
                 form = BrowserView.instances.get(window.uid)
                 hwnd = form.Handle.ToInt64() if form else None
-            if hwnd and end is None and user32.IsWindowVisible(ctypes.c_void_p(hwnd)):
+            if hwnd and end is None and window.events.loaded.is_set():
                 end = time.monotonic() + seconds
             front = user32.GetForegroundWindow()
             if not front:
@@ -351,7 +351,10 @@ def _hand_back_keyboard(window, stop: threading.Event, seconds: float = HAND_BAC
             else:
                 serato = before if before and user32.IsWindow(ctypes.c_void_p(before)) else _windows_serato()
                 if serato:
-                    user32.SetForegroundWindow(serato)
+                    ok = user32.SetForegroundWindow(ctypes.c_void_p(getattr(serato, "value", serato)))
+                    if not given:  # once: this looks 50 times a second
+                        print(f"Keyboard: {'given back' if ok else 'Windows kept it on this window'}")
+                    given = True
     except Exception as exc:  # never let this take the panel down
         print(f"Keyboard: {exc}")
 
