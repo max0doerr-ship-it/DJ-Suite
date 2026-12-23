@@ -1092,7 +1092,7 @@ def test_only_fxbox_can_quit_fxbox():
 
 
 def test_tab_shortcuts_never_play_a_pad():
-    """4.34: Ctrl+1..4 switch DJ Suite's tabs; the page's 1-8 test keys took
+    """4.34: Ctrl+1..4 switch Setwing's tabs; the page's 1-8 test keys took
     them as pads too, so switching tabs played a drum or cut a stem."""
     with open(os.path.join(HERE, "hub.html"), encoding="utf-8") as f:
         page = f.read()
@@ -1373,7 +1373,7 @@ def json_dumps(x):
 def test_bad_posts_are_refused_not_crashed():
     """4.31: junk sent to fxbox gets a plain 400, never a crash (500) or a
     stuck request; a web site open in the browser can't press fxbox's
-    buttons (403), fxbox's own pages, the DJ Suite and the phone page can."""
+    buttons (403), fxbox's own pages, Setwing and the phone page can."""
     hub, h = _fake_hub()
     got = []
     h.midi.message = lambda *a, **k: got.append((a, k))

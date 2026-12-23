@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as _dt
 import json
 import os
@@ -18,7 +19,7 @@ from urllib.parse import parse_qs, urlparse
 from .learning import StyleModel
 from . import mashup
 from .matching import Settings, camelot_str, energy_of, suggest, to_bpm, to_camelot
-from .panel import run_panel
+from .panel import run_panel, run_window
 from .serato import SeratoSource, stream_service
 from . import controller, follow_serato, phone, prepare, recap, sets, setprep, stats
 from .serato_meta import art_file, sc_id, summaries, track_meta
@@ -36,6 +37,7 @@ class State:
                  ctl: controller.Controller | None = None):
         self.source = source
         self.controller = ctl or controller.Controller()
+        self.window = LiveWindow()
         self.sets = set_store or sets.SetStore(downloads=sets.downloads_dir())
         self.loaded: list[dict] = []  # every track loaded onto a deck this session
         self.lock = threading.Lock()
@@ -117,6 +119,32 @@ class State:
         with self.lock:
             known = any(t.get("path") == path for t in self.files)
         return self.source.local_file(path) if known else None
+
+
+class LiveWindow:
+    """Whether Live's own window (Setwing) is open: its page is always waiting for a controller
+    button, apart from a moment between two waits."""
+
+    def __init__(self, gap: float = 5.0):
+        self.gap, self.waiting, self.last, self.lock = gap, 0, None, threading.Lock()
+
+    @contextlib.contextmanager
+    def listening(self, is_window: bool):
+        if not is_window:
+            yield
+            return
+        with self.lock:
+            self.waiting += 1
+        try:
+            yield
+        finally:
+            with self.lock:
+                self.waiting -= 1
+                self.last = time.monotonic()
+
+    def open(self) -> bool:
+        with self.lock:
+            return self.waiting > 0 or (self.last is not None and time.monotonic() - self.last < self.gap)
 
 
 TAGGED_MIN = 5  # fewer tagged tracks than this and a filter on that tag does next to nothing
@@ -511,7 +539,7 @@ def make_handler(state: State):
             if body is None:
                 return
             if path == "/api/quit":  # a newer start of Segue is taking over, or Serato closed
-                # Inside DJ Suite, Segue is a part of the app: it stays open after Serato closes
+                # Inside Setwing, Segue is a part of the app: it stays open after Serato closes
                 if body.get("from_serato") and (updater.in_dj_suite() or close_with_serato(state)):
                     return self._send(b'{"held": true}', "application/json")
                 self._send(b"{}", "application/json")
@@ -525,7 +553,10 @@ def make_handler(state: State):
             if path == "/api/whats-new/seen":
                 changelog.mark_seen(__version__)
                 return self._send(b"{}", "application/json")
-            if path.startswith("/api/serato/"):  # the panel's Find / Load, for Segue inside the DJ Suite
+            if path.startswith("/api/serato/"):  # the panel's Find / Load, for Segue inside Setwing
+                if path == "/api/serato/file":  # Live's window drags a file out: only one from the library
+                    file = state.drag_file(str(body.get("path") or ""))
+                    return self._send(json.dumps({"result": str(file or "")}).encode(), "application/json")
                 return self._send(json.dumps({"result": serato_post(path, body)}).encode(), "application/json")
             if path.startswith("/api/controller/"):
                 return self._send(json.dumps(controller_post(state.controller, path, body)).encode(), "application/json")
@@ -554,7 +585,8 @@ def make_handler(state: State):
             if url.path == "/api/phone":
                 return self._send(json.dumps(state.phone.view() if state.phone else {"on": False, "error": "Not available"}).encode(), "application/json")
             if url.path == "/api/whoami":  # so other apps on this computer can tell it's Segue
-                return self._send(json.dumps({"app": "segue", "version": __version__}).encode(), "application/json")
+                return self._send(json.dumps({"app": "segue", "version": __version__,
+                                              "edition": os.environ.get("DJSUITE_EDITION", "")}).encode(), "application/json")
             if url.path == "/icon.ico":
                 return self._send(ICON, "image/x-icon")
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -586,7 +618,10 @@ def make_handler(state: State):
                     after = int(q.get("after", "-1"))
                 except ValueError:
                     after = -1
-                return self._send(json.dumps(state.controller.wait(after)).encode(), "application/json")
+                # Setwing's Live tab and Live's own window both listen: only the window acts then
+                with state.window.listening(q.get("window") == "1"):
+                    got = state.controller.wait(after)
+                return self._send(json.dumps({**got, "window": state.window.open()}).encode(), "application/json")
             if url.path == "/api/stats":
                 return self._send(json.dumps(stats_view(state, q.get("period", "all")), default=str).encode(), "application/json")
             if url.path == "/api/recap":
@@ -745,7 +780,10 @@ def main() -> None:
     ap.add_argument("--headless", action="store_true", help="just run the server")
     ap.add_argument("--no-update", action="store_true", help="skip the update check")
     ap.add_argument("--from-serato", action="store_true", help="opened because Serato started: don't take focus")
+    ap.add_argument("--window", action="store_true", help="only the floating window, for a Segue that already runs (Setwing)")
     a = ap.parse_args()
+    if a.window:
+        return run_window(f"http://127.0.0.1:{a.port}", focus=not a.from_serato)
 
     state = State(SeratoSource(a.serato_dir, a.serato4_dir))
     state.refresh()

@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-# The DJ Suite design, shared with fxbox, Segue and the suite: one palette across every tool.
+# The Setwing design, shared with fxbox, Segue and the suite: one palette across every tool.
 BG = "#0B0B0E"          # window
 BG_DEEP = "#08080A"     # waveform well
 PANEL = "#131317"       # cards

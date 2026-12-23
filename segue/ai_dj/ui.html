@@ -610,12 +610,12 @@
   #shortlist-box .section { align-items: center; }
   /* Settings: the see-through slider (Windows panel only), and its Keep prompt. */
   .native-only { display: none; }
-  /* Inside the DJ Suite: the suite's window has its own buttons, so only the gear stays. */
+  /* Inside Setwing: the suite's window has its own buttons, so only the gear stays. */
   html.embed .app { max-width: 640px; animation: none; transform: none; overflow: visible; }  /* the suite's window is wide: a readable column, not a stretched list */
   html.embed .light.dock, html.embed .light.fold, html.embed .light.mini, html.embed .light.close { display: none; }
-  /* one app: DJ Suite's bar says what this is, and its Live / Sets tabs pick the view */
-  .suite-name, html.embed .own-name { display: none; }
-  html.embed .suite-name { display: inline; }
+  /* one app: Setwing's bar says what this is, and its Live / Sets tabs pick the view */
+  .suite-name, html.insuite .own-name, html.insuite #upd-row { display: none; }
+  html.insuite .suite-name { display: inline; }
   html.embed .bar { display: none; }  /* its buttons are window buttons, hidden in a page anyway */
   .embed-gear, html.no-track:not(.mode-set) .chips, html.no-track #list-title { display: none; }
   html.embed .own-row { display: none; }
@@ -774,7 +774,7 @@
     .topkeys { grid-template-columns: 1fr 1fr; gap: 8px 10px; }
   }
 
-  /* ── DJ Suite design (shared with fxbox, QueSet and the suite) ─────────────
+  /* ── Setwing design (shared with fxbox, QueSet and the suite) ─────────────
      One palette, one type scale and one set of corners across every tool, so the suite reads
      as one app. Segue keeps violet as its own accent. Everything below only overrides rules above. */
   :root { --bg: #0B0B0E; --glass: #0B0B0E; --card: #131317; --card-alt: #111115; --card-hover: #1C1C22; --head: #111115;
@@ -790,7 +790,7 @@
 <body>
 <div class="app">
   <div class="bar pywebview-drag-region">
-    <div class="brand"><span class="mark"></span><h1 id="title">Segue</h1><span class="live" id="live" title="Watching Serato"></span></div>
+    <div class="brand"><span class="mark"></span><h1 id="title"><span class="own-name">Segue</span><span class="suite-name">Live</span></h1><span class="live" id="live" title="Watching Serato"></span></div>
     <div class="peek" id="peek"></div>
     <div class="lights">
       <button class="light" id="gear" title="Settings" onclick="toggleSettings()"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M12.7 6.6 L14.5 6.9 L14.5 9.1 L12.7 9.4 L12.3 10.3 L13.4 11.8 L11.8 13.4 L10.3 12.3 L9.4 12.7 L9.1 14.5 L6.9 14.5 L6.6 12.7 L5.7 12.3 L4.2 13.4 L2.6 11.8 L3.7 10.3 L3.3 9.4 L1.5 9.1 L1.5 6.9 L3.3 6.6 L3.7 5.7 L2.6 4.2 L4.2 2.6 L5.7 3.7 L6.6 3.3 L6.9 1.5 L9.1 1.5 L9.4 3.3 L10.3 3.7 L11.8 2.6 L13.4 4.2 L12.3 5.7Z"/><circle cx="8" cy="8" r="2.1"/></svg></button>
@@ -879,7 +879,7 @@
       <div class="pref native-only"><span>See-through</span><span class="range"><input type="range" id="see" min="40" max="100" step="5" value="100" title="Let Serato show through Segue"><b id="see-v">100%</b></span></div>
       <div class="pref native-only see-keep" id="see-keep" hidden><span>Goes back to solid in <b id="see-n"></b>s unless you keep it. Ctrl+Alt+S makes Segue solid any time.</span><button id="see-ok">Keep</button></div>
       <div class="pref own-row"><span>Fold while mixing</span><button class="switch" id="auto-fold" title="Fold down to the bar when you leave Segue alone for a while, and open again when you load a new track"></button></div>
-      <div class="pref" id="follow-row" hidden><span>Open with Serato</span><button class="switch" id="follow" title="Open Segue when Serato opens, and close it when Serato closes"></button></div>
+      <div class="pref" id="follow-row" hidden><span><span class="own-name">Open with Serato</span><span class="suite-name">Pop out with Serato</span></span><button class="switch" id="follow" title="Open Segue when Serato opens, and close it when Serato closes"></button></div>
       <div class="pref native-only"><span>Strip in Serato's bottom bar<br><span class="muted-t">Ctrl+Alt+Space swaps between the corner and the bar</span></span><button class="switch-link" onclick="api('strip', true)">Show</button></div>
       <div class="pref native-only"><span>Strip covers Autoplay<br><span class="muted-t">Uses the whole bar, right to the left edge</span></span><button class="switch" id="strip-full" title="Let the strip cover Serato's Autoplay button and use all of the bottom bar"></button></div>
       <div class="pref"><span>Controller buttons</span><button class="switch-link" id="ctl-show">Set up</button></div>
@@ -922,12 +922,14 @@ const toast = (() => {
 })();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const q = new URLSearchParams(location.search);
-// Inside DJ Suite this is simply its Live and Sets tabs, so messages name DJ Suite
-const APP = q.get("embed") && window.parent !== window ? "DJ Suite" : "Segue";
+// Inside Setwing this is simply its Live and Sets tabs, so messages name Setwing
+const inSuite = (q.get("embed") && window.parent !== window) || !!q.get("suite");  // a tab, or Live's own window
+const APP = inSuite ? "Setwing" : "Segue";
 const STOPPED = APP === "Segue" ? `<div class="empty"><b>Segue stopped working in the background</b>Close it and open it again.</div>`
-  : `<div class="empty"><b>One moment…</b>This tab comes back by itself.</div>`;
+  : `<div class="empty"><b>One moment…</b>This comes back by itself.</div>`;
+if (inSuite) document.documentElement.classList.add("insuite");
 if (q.get("panel")) document.documentElement.classList.add("panel");
-// Inside the DJ Suite (its Live and Sets tabs): no window of its own, and Find / Load go
+// Inside Setwing (its Live and Sets tabs): no window of its own, and Find / Load go
 // through Segue's server, which does exactly what the floating panel does.
 const embedded = !!q.get("embed") && window.parent !== window;
 if (embedded) {
@@ -1232,7 +1234,7 @@ async function tickOnce() {
 }
 const UPD = {
   up_to_date: v => `Up to date · v${v}`, updated: v => `Updated to v${v}. Close and reopen Segue`,
-  needs_key: () => "Paste your update key to turn on", offline: v => `Couldn't check · v${v}`, failed: v => `Update didn't install, will try again · v${v}`, off: v => `v${v}`, suite: v => `v${v} · updates with DJ Suite`,
+  needs_key: () => "Paste your update key to turn on", offline: v => `Couldn't check · v${v}`, failed: v => `Update didn't install, will try again · v${v}`, off: v => `v${v}`, suite: v => `v${v} · updates with Setwing`,
 };
 function renderUpdate(u) {
   if (!u) return;
@@ -1274,7 +1276,7 @@ document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
   else if (prefs.mode === "sets") loadSets(); else if (prefs.mode === "recap") { openGig = ""; gigList = false; loadRecap(); }
   else { lastKey = ""; tick(); }
 });
-// The DJ Suite's Live and Sets tabs follow Segue's own Live / Sets buttons, and the other way round.
+// Setwing's Live and Sets tabs follow Segue's own Live / Sets buttons, and the other way round.
 // While another suite tab is showing, Segue's page rests (an iframe can't tell it's hidden otherwise).
 let onScreen = true;
 if (embedded) {
@@ -2133,7 +2135,7 @@ let ctlSeq = -1, ctlStatus = null;
 async function ctlLoop() {
   for (;;) {
     try {
-      const d = await (await fetch(`/api/controller?after=${ctlSeq}`)).json();
+      const d = await (await fetch(`/api/controller?after=${ctlSeq}${inSuite && !embedded ? "&window=1" : ""}`)).json();
       const first = ctlSeq < 0;
       ctlSeq = d.seq; ctlStatus = d.status;
       if (first) { renderCtl(ctlStatus); continue; }  // presses from before the panel opened don't count
@@ -2144,7 +2146,7 @@ async function ctlLoop() {
             await new Promise(r => setTimeout(r, 450));  // let "Got it" show
             if (wizard) { wizard.i++; wizardStep(); }
           } else toast(`${ctlStatus.names[e.action]} is set`);
-        } else if (e.type !== "status") { flashRow(e.type); await onButton(e.type); }
+        } else if (e.type !== "status") { flashRow(e.type); if (!embedded || !d.window) await onButton(e.type); }  // popped out: that window acts, or a track loads twice
       }
       // Learning stops by itself after a minute: keep the step waiting while the card is open.
       if (wizard && !wizard.got && !ctlStatus.learning && !$("#ctl").hidden) wizardStep();
@@ -2301,6 +2303,7 @@ $("#see-ok").onclick = () => { api("keep_opacity"); seeCountdown(false); };
 // ---------------------------------------------------------------- open with Serato
 // Lives in Segue itself (the watcher reads it), so it's saved there, not in the page.
 let followBusy = false;
+if (inSuite) $("#follow").title = "Open Live in its own window, in front of Serato, when Serato opens, and close it when Serato closes";
 function renderFollow(on) {
   if (on == null) return;  // not on Windows
   $("#follow-row").hidden = false;

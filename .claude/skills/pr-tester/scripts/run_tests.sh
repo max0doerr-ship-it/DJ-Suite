@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the four test suites of a DJ Suite checkout side by side (Linux). Run setup.sh first.
+# Runs the four test suites of a Setwing checkout side by side (Linux). Run setup.sh first.
 # Usage: run_tests.sh [checkout] [suite|segue|fxbox|queset ...]   (default: this checkout, all four)
 # Full output of each is in $TMPDIR/dj-suite-tests/<part>.log. Exit 0: all passed.
 set -uo pipefail

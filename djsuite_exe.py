@@ -1,17 +1,17 @@
-"""DJ Suite.exe's entry point (built by installer/dj-suite.spec).
+"""Setwing.exe's entry point (built by installer/dj-suite.spec).
 
-DJ Suite.exe is the whole app: it opens DJ Suite's window, and it also runs fxbox, Segue and
+Setwing.exe is the whole app: it opens Setwing's window, and it also runs fxbox, Segue and
 QueSet, as hidden helpers of itself. For that it acts like Python for the tools' own code, which
-stays as plain files in DJ Suite's folder (segue/, fxbox/, queset/), exactly as in a git checkout:
+stays as plain files in Setwing's folder (segue/, fxbox/, queset/), exactly as in a git checkout:
 
-    DJ Suite.exe                      the suite and its window
-    DJ Suite.exe -m ai_dj --headless  Segue (in segue/)
-    DJ Suite.exe hub.py --no-browser  fxbox (in fxbox/)
-    DJ Suite.exe main.py --web        QueSet's page (in queset/)
+    Setwing.exe                      the suite and its window
+    Setwing.exe -m ai_dj --headless  Segue (in segue/)
+    Setwing.exe hub.py --no-browser  fxbox (in fxbox/)
+    Setwing.exe main.py --web        QueSet's page (in queset/)
 
 So a tool that starts a copy of itself with sys.executable (Segue moving an old install, fxbox
-restarting) gets DJ Suite.exe, which does the right thing. The Python libraries the tools need
-(numpy, scipy, sounddevice, mido, av, Tk...) are inside DJ Suite.exe: no Python on the computer.
+restarting) gets Setwing.exe, which does the right thing. The Python libraries the tools need
+(numpy, scipy, sounddevice, mido, av, Tk...) are inside Setwing.exe: no Python on the computer.
 """
 
 from __future__ import annotations
@@ -24,12 +24,14 @@ import time
 import traceback
 from pathlib import Path
 
+import edition
+
 FLAGS = {"-u", "-B", "-E", "-s", "-I", "-O", "-OO", "-q", "-X"}  # Python flags a tool may pass: no effect here
 
 
 def helper_log(name: str) -> Path:
     """Where a helper's errors go (a windowless exe has nowhere to print)."""
-    d = Path(os.environ.get("APPDATA") or Path.home() / ".config") / "DJ Suite" / "logs"
+    d = edition.data_dir() / "logs"
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"{name}.log"
     try:
@@ -41,8 +43,8 @@ def helper_log(name: str) -> Path:
 
 
 def python_args(argv: list[str]) -> tuple[str, str, list[str]] | None:
-    """("module", name, args) / ("script", path, args) / ("code", text, args) when DJ Suite.exe
-    is asked to run Python code; None for DJ Suite itself."""
+    """("module", name, args) / ("script", path, args) / ("code", text, args) when Setwing.exe
+    is asked to run Python code; None for Setwing itself."""
     args = list(argv)
     while args and (args[0] in FLAGS or (args[0].startswith("-X") and len(args[0]) > 2)):
         flag = args.pop(0)
@@ -101,7 +103,7 @@ def run_python(kind: str, what: str, rest: list[str]) -> int:
 
 
 def main() -> int:
-    # QueSet's analysis runs in worker processes: those are DJ Suite.exe too, and stop here
+    # QueSet's analysis runs in worker processes: those are Setwing.exe too, and stop here
     multiprocessing.freeze_support()
     py = python_args(sys.argv[1:])
     if py:

@@ -22,7 +22,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-REPO = "max0doerr-ship-it/queset"
+REPO = "setwingg/queset"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 ASSET = "QueSet-windows.zip"
 
@@ -33,8 +33,8 @@ except ImportError:
 
 
 def in_dj_suite(exe_dir: Path | None = None) -> bool:
-    """This QueSet.exe sits inside DJ Suite (DJ Suite/queset/dist/QueSet/QueSet.exe, next to
-    djsuite.py a few folders up). DJ Suite updates QueSet together with Segue and fxbox, so this
+    """This QueSet.exe sits inside Setwing (Setwing/queset/dist/QueSet/QueSet.exe, next to
+    djsuite.py a few folders up). Setwing updates QueSet together with Segue and fxbox, so this
     copy must never install builds from the stand-alone QueSet repo."""
     here = (exe_dir or install_dir()).resolve()
     return any((p / "djsuite.py").is_file() for p in [here, *list(here.parents)[:4]])

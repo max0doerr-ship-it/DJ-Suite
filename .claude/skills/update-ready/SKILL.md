@@ -1,6 +1,6 @@
 ---
 name: update-ready
-description: Decides whether DJ Suite's main branch is ready to go out as an update and gives Max a yes or no with the reason. Use for "is an update ready?", "run the update checker", or its scheduled run.
+description: Decides whether Setwing's main branch is ready to go out as an update and gives Max a yes or no with the reason. Use for "is an update ready?", "run the update checker", or its scheduled run.
 ---
 # Update checker
 
@@ -8,7 +8,7 @@ One question: should what is on `main` go out as an update now? This agent only 
 request; the release agent does that. Read `CLAUDE.md` first; its rules and agent limits apply.
 
 ## 1. What would go out?
-List the commits on `main` since the latest release's tag, with their pull requests. Leave out what doesn't reach the app:
+List the commits on `main` since the newest `dev-v…` release's tag (or `v0.5.4`, from before Dev and Beta), with their pull requests. Leave out what doesn't reach the app:
 tests, `.github`, `.claude`, `CLAUDE.md`, README text.
 - Nothing left: the answer is no, there is nothing new. End.
 - `VERSION` on `main` is newer than the latest release: that update is already on its way, or its Release run failed. Say which,
@@ -16,7 +16,7 @@ tests, `.github`, `.claude`, `CLAUDE.md`, README text.
 
 ## 2. Look for a reason to wait
 Check each one, on the newest commit of `main`:
-- **Checks:** every GitHub check is green, `app` (DJ Suite.exe and the setup on Windows) included. Still running is not green.
+- **Checks:** every GitHub check is green, `app` (Setwing.exe and the setup on Windows) included. Still running is not green.
 - **It runs:** `try_app.js` passes on a fresh checkout of `main`. Look at the pictures.
 - **Known bugs:** a problem that is on `main` and not in the latest release, from a PR tester comment, an open issue by
   `max0doerr-ship-it`, or an open fix. New damage counts more than an old bug the update doesn't touch.

@@ -1,10 +1,11 @@
-# Takes pictures of DJ-Suite-Setup.exe's pages the way Max sees them (Welcome, Installing,
+# Takes pictures of a setup's pages the way Max sees them (Welcome, Installing,
 # Finished), to check the setup's look without a Windows computer at hand. GitHub Actions runs it
 # after the installer test and keeps the pictures as the run's "setup-screenshots" download.
-#   installer\screenshot-setup.ps1 -Setup dist\DJ-Suite-Setup.exe -Out setup-screenshots
+#   installer\screenshot-setup.ps1 -Setup dist\Setwing-Beta-Setup.exe -Out setup-screenshots
 # Installs into a temporary folder and uninstalls again afterwards.
 param([Parameter(Mandatory)] [string] $Setup, [string] $Out = "setup-screenshots")
 $ErrorActionPreference = "Stop"
+$name = if ((Split-Path $Setup -Leaf) -like "*-Dev-*") { "Setwing Dev" } else { "Setwing Beta" }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
 using System;
@@ -42,12 +43,12 @@ public static class Win {
 }
 "@
 
-$dir = Join-Path ($env:RUNNER_TEMP ?? $env:TEMP) "DJ Suite screenshots"
+$dir = Join-Path ($env:RUNNER_TEMP ?? $env:TEMP) "Setwing screenshots"
 New-Item -ItemType Directory -Force $Out | Out-Null
 
 function Wizard([int] $seconds = 30) {
     for ($i = 0; $i -lt $seconds * 4; $i++) {
-        $h = [Win]::Find("DJ Suite Setup")
+        $h = [Win]::Find("$name Setup")
         if ($h -ne [IntPtr]::Zero) { return $h }
         Start-Sleep -Milliseconds 250
     }
@@ -80,17 +81,17 @@ try {
     $h = Wizard
     Shot $h "1-welcome"
     Press $h "{ENTER}"                                   # Install
-    for ($i = 0; $i -lt 20 -and -not (Test-Path (Join-Path $dir "DJ Suite.exe")); $i++) { Start-Sleep -Milliseconds 250 }
+    for ($i = 0; $i -lt 20 -and -not (Test-Path (Join-Path $dir "Setwing.exe")); $i++) { Start-Sleep -Milliseconds 250 }
     Shot (Wizard) "2-installing"
     $h = Wizard
     for ($i = 0; $i -lt 480 -and -not [Win]::HasButton($h, "&Finish"); $i++) { Start-Sleep -Milliseconds 500 }
     Start-Sleep -Seconds 1
     Shot $h "3-finished"
-    Press $h "{ENTER}"                                   # Finish (opens DJ Suite, closed below)
+    Press $h "{ENTER}"                                   # Finish (opens Setwing, closed below)
     $p.WaitForExit(30000) | Out-Null
 } finally {
     if (!$p.HasExited) { $p.Kill() }
-    Get-Process "DJ Suite" -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-Process "Setwing" -ErrorAction SilentlyContinue | Stop-Process -Force
     $un = Join-Path $dir "unins000.exe"
     Start-Sleep -Seconds 2
     if (Test-Path $un) { Start-Process $un -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" }

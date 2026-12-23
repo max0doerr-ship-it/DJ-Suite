@@ -1,4 +1,5 @@
-"""User settings, kept in %APPDATA%\\QueSet\\settings.json (or ~/.queset on other systems)."""
+"""User settings, kept in %APPDATA%\\QueSet\\settings.json (or ~/.queset on other systems).
+Inside Setwing they are in Setwing's own folder (QUESET_DATA), so Dev and Beta don't share them."""
 
 from __future__ import annotations
 
@@ -12,7 +13,8 @@ from .cuetypes import DEFAULT_CUE_TYPES
 
 def app_dir() -> Path:
     base = os.environ.get("APPDATA")
-    path = Path(base) / "QueSet" if base else Path.home() / ".queset"
+    own = os.environ.get("QUESET_DATA")
+    path = Path(own) if own else Path(base) / "QueSet" if base else Path.home() / ".queset"
     path.mkdir(parents=True, exist_ok=True)
     return path
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares a Linux cloud container to run DJ Suite and all its tests. Safe to run again.
+# Prepares a Linux cloud container to run Setwing and all its tests. Safe to run again.
 # Usage: setup.sh [venv folder]   (default ~/.dj-suite-venv)
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/../../../.." && pwd)"

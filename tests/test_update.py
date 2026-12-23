@@ -1,4 +1,4 @@
-"""DJ Suite's updater: finds a new version, downloads it only when asked, checks it, and installs
+"""Setwing's updater: finds a new version, downloads it only when asked, checks it, and installs
 it only while no tool is running. Never stops anything."""
 import hashlib
 import json
@@ -18,7 +18,7 @@ import suite_update  # noqa: E402
 SETUP = b"MZ fake setup " * 5000
 
 
-def fake_github(tag="v0.9.0", body=SETUP, digest=None, assets=True, size=None):
+def fake_github(tag="v0.9.0", body=SETUP, digest=None, assets=True, size=None, setup="Setwing-Beta-Setup.exe", dev=()):
     """A stand-in for GitHub: the latest release, and its setup file."""
     state = {"hits": 0}
 
@@ -29,11 +29,15 @@ def fake_github(tag="v0.9.0", body=SETUP, digest=None, assets=True, size=None):
         def do_GET(self):
             state["hits"] += 1
             base = f"http://127.0.0.1:{self.server.server_address[1]}"
-            if self.path.endswith("/releases/latest"):
+            if "/releases?" in self.path:  # the whole list, newest first: Dev looks through it
+                out = json.dumps([{"tag_name": t, "html_url": "", "draft": False, "assets": [
+                    {"name": n, "size": len(body), "browser_download_url": base + "/setup.exe"}]}
+                    for t, n in [(tag, setup), *dev]]).encode()
+            elif self.path.endswith("/releases/latest"):
                 rel = {"tag_name": tag, "html_url": "https://github.com/x/releases/tag/" + tag, "assets": []}
                 if assets:
                     rel["assets"].append({
-                        "name": "DJ-Suite-Setup.exe", "size": len(body) if size is None else size,
+                        "name": setup, "size": len(body) if size is None else size,
                         "browser_download_url": base + "/setup.exe",
                         "digest": digest if digest is not None else "sha256:" + hashlib.sha256(body).hexdigest()})
                 out = json.dumps(rel).encode()
@@ -68,11 +72,11 @@ def gh():
         s.server_close()
 
 
-def updater(tmp_path, api, busy="", version="0.4.0"):
-    here = tmp_path / "DJ Suite"
+def updater(tmp_path, api, busy="", version="0.4.0", build="beta"):
+    here = tmp_path / "Setwing"
     here.mkdir(exist_ok=True)
     u = suite_update.Updater(here, version, tmp_path / "appdata", lambda thorough: busy, api=api,
-                             windows=True, log=lambda m: None)
+                             windows=True, log=lambda m: None, build=build)
     u.downloads_from = api
     return u
 
@@ -92,7 +96,7 @@ def test_versions_compare_as_numbers():
 
 
 def test_a_developer_checkout_never_updates(tmp_path):
-    (tmp_path / "DJ Suite" / ".git").mkdir(parents=True)
+    (tmp_path / "Setwing" / ".git").mkdir(parents=True)
     u = updater(tmp_path, "http://127.0.0.1:9")
     assert u.state == "off"
     assert u.check()["state"] == "off"
@@ -216,19 +220,19 @@ def test_installs_silently_over_this_copy_and_reopens(tmp_path, gh, monkeypatch)
     r = u.install(r"C:\Python312\pythonw.exe")
     assert r["ok"] and u.state == "installing"
     cmd = ran[0]
-    assert cmd[0].endswith("DJ-Suite-Setup-0.9.0.exe") and "/SILENT" in cmd
-    assert f"/DIR={tmp_path / 'DJ Suite'}" in cmd and "/RELAUNCH=1" in cmd
+    assert cmd[0].endswith("Setwing-Beta-Setup-0.9.0.exe") and "/SILENT" in cmd
+    assert f"/DIR={tmp_path / 'Setwing'}" in cmd and "/RELAUNCH=1" in cmd
     assert "/NOCLOSEAPPLICATIONS" in cmd  # the setup never closes a program either
     assert r"/PYTHONW=C:\Python312\pythonw.exe" in cmd
 
 
 def test_command_lines_tell_which_tools_run_from_the_suite_folder():
-    here = Path(r"C:\Users\Max\AppData\Local\Programs\DJ Suite")
+    here = Path(r"C:\Users\Max\AppData\Local\Programs\Setwing")
     listing = "\n".join([
-        r"10	C:\Python312\pythonw.exe	pythonw.exe C:\Users\Max\AppData\Local\Programs\DJ Suite\djsuite.py",
-        r"11	C:\Python312\pythonw.exe	pythonw.exe C:\Users\Max\AppData\Local\Programs\DJ Suite\fxbox\hub.py --no-browser",
+        r"10	C:\Python312\pythonw.exe	pythonw.exe C:\Users\Max\AppData\Local\Programs\Setwing\djsuite.py",
+        r"11	C:\Python312\pythonw.exe	pythonw.exe C:\Users\Max\AppData\Local\Programs\Setwing\fxbox\hub.py --no-browser",
         r"12	C:\Python312\pythonw.exe	C:\Python312\pythonw.exe -m ai_dj --headless --port 8766",
-        r"13	C:\Users\Max\AppData\Local\Programs\DJ Suite\queset\dist\QueSet\QueSet.exe	QueSet.exe",
+        r"13	C:\Users\Max\AppData\Local\Programs\Setwing\queset\dist\QueSet\QueSet.exe	QueSet.exe",
         r"14	C:\Windows\explorer.exe	explorer.exe",
         r"15	C:\Python312\pythonw.exe	pythonw.exe C:\Desktop\other\script.py",
         "",
@@ -323,7 +327,7 @@ def test_window_install_refused_while_a_tool_runs(tmp_path, gh, monkeypatch):
 @pytest.mark.parametrize("installs", [True, False])
 def test_the_page_never_starts_a_part_again_while_the_update_installs(tmp_path, gh, monkeypatch, installs):
     """The page starts a stopped part by itself. While an update has just closed the parts it must
-    not: the setup finds it running, stops, and DJ Suite stays closed without its update."""
+    not: the setup finds it running, stops, and Setwing stays closed without its update."""
     api, _ = gh()
     s = djsuite.Suite(tmp_path / "s.json", _free_port(), _free_port(), _free_port())
     monkeypatch.setattr(djsuite, "running_programs", lambda: set())
@@ -381,7 +385,7 @@ def test_a_waiting_update_installs_at_start_when_nothing_runs(tmp_path, gh, monk
     real = suite_update.Updater.__init__
 
     def init(self, *a, **k):
-        real(self, *a, **{**k, "windows": True})
+        real(self, *a, **{**k, "windows": True, "build": "beta"})
     monkeypatch.setattr(suite_update.Updater, "__init__", init)
     monkeypatch.setattr(djsuite, "running_programs", lambda: set())
     monkeypatch.setattr(djsuite, "others_running_here", lambda folder: [])
@@ -393,10 +397,54 @@ def test_a_waiting_update_installs_at_start_when_nothing_runs(tmp_path, gh, monk
     monkeypatch.setattr(djsuite, "open_window", lambda url: opened.append(url))
     assert djsuite.main(["--port", str(_free_port()), "--no-autostart"]) == 0
     assert ran and "/RELAUNCH=1" in ran[0]
-    assert not opened  # the setup opens DJ Suite again when it's done
+    assert not opened  # the setup opens Setwing again when it's done
 
 
 def test_the_page_has_the_update_bar():
     page = (Path(djsuite.__file__).parent / "shell.html").read_text(encoding="utf-8")
     for bit in ('id="upd"', "/api/update/install", "/api/update/download", "location.reload()", "!s.serato"):
         assert bit in page
+
+
+DEV = [("dev-v0.9.1", "Setwing-Dev-Setup.exe"), ("dev-v0.10.0", "Setwing-Dev-Setup.exe")]
+
+
+def test_dev_only_gets_dev_and_beta_only_gets_beta(tmp_path, gh):
+    api, _ = gh(tag="v0.9.0", dev=DEV)
+    beta, dev = updater(tmp_path, api, build="beta"), updater(tmp_path, api, build="dev")
+    assert beta.check()["latest"] == "0.9.0" and beta._asset["name"] == "Setwing-Beta-Setup.exe"
+    assert dev.check()["latest"] == "0.10.0" and dev._asset["name"] == "Setwing-Dev-Setup.exe"
+    # a newer Beta is nothing to Dev, and the other way round
+    assert updater(tmp_path, api, version="0.10.0", build="dev").check()["state"] == "up_to_date"
+    assert updater(tmp_path, api, version="0.9.0", build="beta").check()["state"] == "up_to_date"
+
+
+def test_dev_with_no_release_yet_is_up_to_date(tmp_path, gh):
+    api, _ = gh(tag="v0.9.0")
+    assert updater(tmp_path, api, build="dev").check()["state"] == "up_to_date"
+
+
+def test_a_release_with_the_other_builds_setup_is_never_offered(tmp_path, gh):
+    api, _ = gh(tag="v0.9.0", setup="Setwing-Dev-Setup.exe")
+    assert updater(tmp_path, api, build="beta").check()["state"] == "up_to_date"
+
+
+def test_every_updater_asks_the_renamed_account():
+    """Max's GitHub account is setwingg now. The old name only works while GitHub redirects it, and
+    anyone could take it, so no shipped file may point there."""
+    old = "max0doerr-ship" "-it/"
+    files = ["suite_update.py", "segue/ai_dj/updater.py", "queset/queset/updater.py", "installer/dj-suite.iss"]
+    for f in files:
+        text = (Path(djsuite.__file__).parent / f).read_text(encoding="utf-8")
+        assert old not in text and "setwingg/" in text, f
+
+
+def test_a_download_from_before_the_new_name_is_tidied_up(gh, tmp_path):
+    """DJ Suite Dev 0.6.0 updates into Setwing Dev in the same folder: its own download is still there."""
+    updates = tmp_path / "appdata" / "updates"
+    updates.mkdir(parents=True)
+    old = updates / "DJ-Suite-Dev-Setup-0.6.1.exe"
+    old.write_bytes(SETUP)
+    (updates / "pending.json").write_text(json.dumps({"version": "0.6.1", "file": old.name, "sha256": "x"}))
+    assert updater(tmp_path, gh()[0], version="0.6.1").pending() is None
+    assert not list(updates.iterdir())

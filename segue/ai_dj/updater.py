@@ -24,14 +24,14 @@ from pathlib import Path
 
 from . import __version__
 
-REPO = "max0doerr-ship-it/ai-dj"
+REPO = "setwingg/ai-dj"
 ASSETS = ("Segue-Setup.cmd", "segue-app.zip")  # first one found wins
 PAYLOAD = b"::PAYLOAD::"
 APP_DIR = Path(__file__).resolve().parent.parent
 KEY_FILE = APP_DIR / "update-key.txt"
 
 # What the last check found, shown in the panel: up_to_date, updated, needs_key, offline, off,
-# suite (this copy is part of DJ Suite, which updates all its tools together)
+# suite (this copy is part of Setwing, which updates all its tools together)
 status: dict = {"state": "off", "version": __version__}
 
 
@@ -104,8 +104,8 @@ def _version_tuple(v: str) -> tuple[int, ...]:
 
 
 def in_dj_suite() -> bool:
-    """This copy is the one inside DJ Suite (the DJ-Suite repo's segue folder, next to djsuite.py).
-    DJ Suite updates Segue together with fxbox and QueSet, so Segue mustn't install releases from
+    """This copy is the one inside Setwing (the DJ-Suite repo's segue folder, next to djsuite.py).
+    Setwing updates Segue together with fxbox and QueSet, so Segue mustn't install releases from
     the stand-alone Segue repo over it."""
     return (APP_DIR.parent / "djsuite.py").is_file()
 
