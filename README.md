@@ -64,7 +64,7 @@ Setwing is its own project, and this repo (`DJ-Suite`) is the one home for all o
 
 | Folder | What | Version | Runs on its own with |
 |---|---|---|---|
-| (top) | the suite: `djsuite.py`, `shell.html`, its updater `suite_update.py`; `Setwing.exe` (built from `djsuite_exe.py` by `installer/dj-suite.spec`) | 0.6.1 | `python djsuite.py` |
+| (top) | the suite: `djsuite.py`, `shell.html`, its updater `suite_update.py`; `Setwing.exe` (built from `djsuite_exe.py` by `installer/dj-suite.spec`) | 0.6.2 | `python djsuite.py` |
 | `segue/` | Segue (live mix suggestions, set builder) | 1.7.1 | `python -m ai_dj` in `segue` |
 | `fxbox/` | fxbox (Serato FX and stems from the LPD8) | 4.35 | `fxbox hub.bat` in `fxbox` |
 | `queset/` | QueSet (phrase hotcues) | bug check 3 | `queset\run_queset.bat`, or `queset\dist\QueSet\QueSet.exe` once built |
@@ -118,7 +118,8 @@ to those: pressing Send is enough.
 - fxbox: `cd fxbox` then `python tests.py` (55 tests)
 - QueSet: `cd queset` then `python -m pytest tests` (153 tests; needs its requirements and Tk)
 
-**Changes.** 0.6.1 (0.6.0 was a test build only): the app is called Setwing now, not DJ Suite, and there are two builds that install side by side, Setwing Dev and Setwing Beta (FX comes later there). Both can send
+**Changes.** 0.6.2: Live opens in its own small window in front of Serato again, when Serato opens.
+0.6.1 (0.6.0 and 0.6.1 were test builds only): the app is called Setwing now, not DJ Suite, and there are two builds that install side by side, Setwing Dev and Setwing Beta (FX comes later there). Both can send
 crash reports, after a yes, and have a Feedback button.
 0.5.4: bug fixes. Cues land on the beat, with Serato 5's own grid where a track has one (analyze and write
 older tracks again to move their cues). FX: a tapped tempo no longer jumps while Link is on, and an effect no longer
