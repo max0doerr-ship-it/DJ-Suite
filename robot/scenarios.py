@@ -60,7 +60,7 @@ def first_night(dj: DJ, _):
         form = Window(".*(Edge|Chrome|Firefox)$")
         if not wait_for(form.exists, 30):
             raise Failed("no browser opened")
-        form.sees("docs.google.com", seconds=30)
+        form.sees("Report a Setwing problem", "What were you doing?", seconds=30)
 
 
 def playing_a_gig(dj: DJ, _):
@@ -100,9 +100,23 @@ def playing_a_gig(dj: DJ, _):
         dj.app.sees("All 3 tracks played")
 
 
+def before_serato(dj: DJ, _):
+    """Setwing is installed and open before Serato was ever used on this computer."""
+    with dj.step("Open Setwing, then Serato for the first time ever"):
+        dj.open()
+        time.sleep(5)
+        dj.serato.open()
+        dj.app.sees("Serato open", seconds=20)
+    with dj.step("Load a track: Live follows"):
+        dj.serato.load(SUGAR, deck=1)
+        dj.app.sees("Sugar (feat. Wynter)", "Space Jam (Extended Mix)", seconds=30)
+
+
 def in_front_of_serato(dj: DJ, _):
     """Live's own window: it comes and goes with Serato, and works like the Live tab."""
     s, live = dj.serato, dj.pop_out
+    s.open()  # used before: before_serato is about the first time
+    s.close()
     with dj.step("Open Setwing, then Serato: Live's own window opens in front of it"):
         dj.open()
         s.open()
@@ -620,8 +634,8 @@ def moving_over_from_041(dj: DJ, options):
         hold_a_kick(dj, nudge)
 
 
-ALL = {f.__name__: f for f in (first_night, playing_a_gig, in_front_of_serato, planning_a_set, pads, cueing_tracks,
-                               fx_goes_wrong, things_go_wrong, updating, going_back, moving_over,
+ALL = {f.__name__: f for f in (first_night, before_serato, playing_a_gig, in_front_of_serato, planning_a_set, pads,
+                               cueing_tracks, fx_goes_wrong, things_go_wrong, updating, going_back, moving_over,
                                moving_over_after_a_crash, moving_over_from_041)}
 
 
