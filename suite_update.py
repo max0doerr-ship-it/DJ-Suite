@@ -292,7 +292,7 @@ class Updater:
                                                 "they're closed, or the next time you open it with nothing running."}
             if not self.writable():
                 return {"ok": False, "message": f"Setwing can't write to its folder ({self.here}), so it "
-                                                "can't update itself here. Run {self.setup} from the release page."}
+                                                f"can't update itself here. Run {self.setup} from the release page."}
             ver, exe = pend
             cmd = [str(exe), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCLOSEAPPLICATIONS",
                    f"/DIR={self.here}", f"/PYTHONW={pythonw}", "/RELAUNCH=1",

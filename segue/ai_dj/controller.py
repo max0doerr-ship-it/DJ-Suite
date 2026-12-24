@@ -381,7 +381,7 @@ class Controller:
         if names("waiting"):
             return f"Connecting to {names('waiting')}…"
         if names("busy"):
-            return (f"Serato is keeping {names('busy')} to itself, so Segue can't hear its buttons yet. "
+            return (f"Serato is keeping {names('busy')} to itself, so its buttons can't be heard here yet. "
                     "Windows 11 is rolling out an update that lets apps share a controller. "
                     "Once your PC has it, this starts working by itself.")
         return "Couldn't open your controller. Unplug it, plug it back in, then try again."

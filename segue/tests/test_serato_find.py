@@ -1,3 +1,4 @@
+import ctypes
 import threading
 import unittest
 from unittest import mock
@@ -5,6 +6,32 @@ from unittest import mock
 from ai_dj import serato_find
 from ai_dj.serato_find import (BACKSPACE, CTRL, LEFT, RIGHT, SHIFT, TO_FIRST_RESULT, clear_serato_search,
                                find_in_serato, load_in_serato, search_text)
+
+
+class Focus(unittest.TestCase):
+    """The real Keys.focus, on a stand-in for Windows."""
+
+    def windows(self, front):
+        user32 = mock.Mock()
+        user32.IsIconic.return_value = 0
+        user32.GetForegroundWindow.return_value = front
+        user32.SetForegroundWindow.side_effect = lambda h: setattr(user32.GetForegroundWindow, "return_value", h)
+        return user32
+
+    def focus(self, user32):
+        with mock.patch.object(ctypes, "windll", mock.Mock(user32=user32), create=True), \
+                mock.patch.object(serato_find.time, "sleep"):
+            return serato_find.Keys().focus(42)
+
+    def test_no_alt_for_serato_when_it_is_in_front_already(self):
+        user32 = self.windows(front=42)
+        self.assertTrue(self.focus(user32))
+        user32.keybd_event.assert_not_called()  # Alt opens a window's menu, and that swallows Ctrl+F
+
+    def test_serato_is_brought_in_front_of_another_window(self):
+        user32 = self.windows(front=7)
+        self.assertTrue(self.focus(user32))
+        user32.SetForegroundWindow.assert_called_once_with(42)
 
 
 class FakeKeys:

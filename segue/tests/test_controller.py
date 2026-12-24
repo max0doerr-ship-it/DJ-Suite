@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -411,3 +412,10 @@ class ControllerCardTest(unittest.TestCase):
         self.assertIn('$("#ctl-x").onclick = closeCtl', ui)
         self.assertIn('e.key === "Escape" && !$("#ctl").hidden', ui)
         self.assertIn(".ctl { max-height:", ui)  # the card scrolls instead of running off the window
+
+    def test_the_page_leaves_pywebviews_own_names_alone(self):
+        """pywebview answers the page with a script of its own that has "var value" and "var keys". A const
+        or let with that name in the page makes the browser refuse the whole script: Find never got its
+        answer, and the pop-out stopped listening to the controller after the first press."""
+        ui = (Path(controller.__file__).parent / "ui.html").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^(?:const|let|class)\s+(?:.*?,\s*)?(value|keys)\b\s*(?:=|,|;|\{)", ui, re.M), [])

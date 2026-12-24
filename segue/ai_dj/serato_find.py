@@ -62,6 +62,8 @@ class Keys:
         import ctypes
 
         user32 = ctypes.windll.user32
+        if user32.GetForegroundWindow() == hwnd:
+            return True  # a controller button, mid-set: an Alt tapped now would go to Serato and swallow Ctrl+F
         if user32.IsIconic(hwnd):
             user32.ShowWindow(hwnd, 9)  # SW_RESTORE
         # Windows only lets the app you're using hand focus to another window. Tapping Alt
