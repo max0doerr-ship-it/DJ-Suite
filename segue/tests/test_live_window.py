@@ -75,7 +75,7 @@ class LiveWindow(unittest.TestCase):
         press()
         self.assertTrue(json.loads(tab.getresponse().read())["window"])  # open: only the window acts
         window.getresponse().read()
-        State.window.last = None  # it goes straight into its next wait, and is closed in the middle of it
+        # It goes straight into its next wait, and is closed right after that press
         window, tab = wait("&window=1"), wait()
         time.sleep(0.3)
         window.close()

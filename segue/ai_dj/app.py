@@ -143,13 +143,13 @@ class LiveWindow:
         finally:
             with self.lock:
                 self.waiting.remove(conn)
-                if not _hung_up(conn):
-                    self.last = time.monotonic()
+                self.last = None if _hung_up(conn) else time.monotonic()
 
     def open(self) -> bool:
         with self.lock:
-            return any(not _hung_up(c) for c in self.waiting) or (
-                self.last is not None and time.monotonic() - self.last < self.gap)
+            if self.waiting:  # it went into its next wait: only a closed window hangs up on that
+                return any(not _hung_up(c) for c in self.waiting)
+            return self.last is not None and time.monotonic() - self.last < self.gap
 
 
 def _hung_up(conn: socket.socket) -> bool:
