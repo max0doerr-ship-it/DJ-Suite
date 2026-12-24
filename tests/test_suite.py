@@ -636,6 +636,37 @@ def test_closing_asks_each_tool_to_quit_and_ends_a_helper_that_doesnt(tmp_path):
         se.shutdown()
 
 
+def test_a_part_gone_before_its_answer_is_out_doesnt_stop_the_closing(tmp_path):
+    """QueSet starts closing before it answers: the headers can arrive and the answer never."""
+    class Cut(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            body = b'{"app": "queset"}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "12")
+            self.end_headers()
+
+    qs = ThreadingHTTPServer(("127.0.0.1", 0), Cut)
+    threading.Thread(target=qs.serve_forever, daemon=True).start()
+    seg, asked = tool_server("segue")
+    try:
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=seg.server_address[1], fxbox_port=free_port(),
+                          queset_port=qs.server_address[1])
+        assert s.close_tools(wait=0.2) == ""
+        assert asked, "Live and Sets were never asked to close"
+    finally:
+        qs.shutdown()
+        seg.shutdown()
+
+
 def test_queset_still_writing_holds_an_update_without_closing_anything(tmp_path):
     qs, qq = tool_server("queset", b'{"held": true}')
     fx, fxq = tool_server("fxbox")
