@@ -72,7 +72,7 @@ class Serato:
 
         self.root = tk.Tk()
         self.root.title("Serato DJ Pro")
-        self.root.geometry("560x400+1340+20")
+        self.root.geometry("560x900+1340+20")
         self.box = tk.Entry(self.root)
         self.box.pack(fill="x")
         self.list = tk.Listbox(self.root, exportselection=False)

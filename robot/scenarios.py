@@ -124,6 +124,7 @@ def in_front_of_serato(dj: DJ, _):
             raise Failed("Live's own window didn't open")
     with dj.step("Load a track: the window follows"):
         s.load(SUGAR, deck=1)
+        live.click("Got it", "Button")
         live.sees("Sugar (feat. Wynter)", "Space Jam (Extended Mix)", seconds=30)
     with dj.step("Click a suggestion in it: Serato's search finds it"):
         live.click("Space Jam (Extended Mix)")
