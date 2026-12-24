@@ -321,7 +321,7 @@ def ask_to_quit(name: str, port: int) -> bool:
             log(f"{name} finishes its work first, then closes")
             return True
         log(f"asked {name} to quit")
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, http.client.HTTPException) as exc:  # a part can be gone before its answer is out
         log(f"asking {name} to quit: {exc}")
     return False
 
@@ -747,12 +747,10 @@ class Suite:
         if serato_open(running_programs()):
             return {"ok": False, "message": "Close Serato first, then press Install now.", "update": u.status()}
         up = [n for n in TOOLS if port_open(self.ports[n]) or self._alive(n)]
-        held = self.close_tools(stop_if_held=True)
-        if held:
-            return {"ok": False, "message": held, "update": u.status()}
         r = {}
         try:
-            r = u.install(pythonw())
+            held = self.close_tools(stop_if_held=True)
+            r = {"ok": False, "message": held} if held else u.install(pythonw())
         finally:
             if not r.get("ok"):  # it isn't closing after all: bring back what it closed
                 self.closing = False
