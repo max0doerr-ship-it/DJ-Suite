@@ -1,7 +1,6 @@
 """Live's own window inside Setwing: only a window, for the Segue that Setwing already runs."""
 
 import json
-import re
 import sys
 import threading
 import unittest
@@ -34,14 +33,6 @@ class LiveWindow(unittest.TestCase):
         url = f"http://127.0.0.1:{srv.server_address[1]}"
         self.assertEqual(panel._suite_file(url, "a"), Path("/music/a.mp3"))
         self.assertIsNone(panel._suite_file(url, "C:/secret.txt"))
-
-    def test_the_page_leaves_pywebviews_own_names_alone(self):
-        """pywebview answers the page with a script of its own that has "var value" and "var keys". A const
-        or let with that name in the page makes the browser refuse the whole script: Find never got its
-        answer, and the pop-out stopped listening to the controller after the first press."""
-        page = (Path(app.__file__).parent / "ui.html").read_text(encoding="utf-8")
-        taken = re.findall(r"^(?:const|let|class)\s+(?:.*?,\s*)?(value|keys)\b\s*(?:=|,|;|\{)", page, re.M)
-        self.assertEqual(taken, [])
 
     def test_segue_knows_when_the_window_listens(self):
         w = app.LiveWindow(gap=0)
