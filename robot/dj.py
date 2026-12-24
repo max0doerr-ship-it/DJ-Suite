@@ -204,6 +204,31 @@ class LPD8:
         self.cable.send_raw(("control_change", 9, 69 + k, value))
 
 
+class Controller:
+    """A DJ controller whose buttons work Live, on a virtual port like the LPD8's."""
+    BUTTONS = {"next": 1, "find": 2}
+    # What "Set up" under Controller buttons saves once those are learned
+    LEARNED = {"enabled": True, "buttons": {a: {"port": "Robot DDJ", "kind": "note", "channel": 1, "number": n}
+                                            for a, n in BUTTONS.items()}}
+
+    def __init__(self):
+        self.cable = None
+
+    def plug_in(self) -> None:
+        import midicable
+        self.cable = midicable.Cable("Robot DDJ")
+
+    def unplug(self) -> None:
+        if self.cable:
+            self.cable.close()
+        self.cable = None
+
+    def press(self, button: str) -> None:
+        self.cable.send_raw(("note_on", 0, self.BUTTONS[button], 127))
+        time.sleep(0.05)
+        self.cable.send_raw(("note_off", 0, self.BUTTONS[button], 0))
+
+
 class Window:
     """One window on screen, by its title (and Windows' class for it, when titles repeat)."""
     POPUP = "#32770"  # Windows' own message boxes and file dialogs
@@ -282,6 +307,7 @@ class DJ:
         self.use(build)
         self.serato = Serato()
         self.lpd8 = LPD8()
+        self.controller = Controller()
 
     def use(self, build: Build) -> None:
         """Which app the DJ opens from now on."""
@@ -294,6 +320,7 @@ class DJ:
         """Setwing as just installed, an unused Serato, nothing left from the scenario before."""
         from ai_dj.serato import default_legacy_dir
         self.lpd8.unplug()
+        self.controller.unplug()
         for exe in EXES:
             kill(exe)
         kill("Serato DJ Pro.exe")

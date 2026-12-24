@@ -150,6 +150,35 @@ def in_front_of_serato(dj: DJ, _):
         dj.app.sees("Serato closed", seconds=20)
 
 
+def controller_buttons(dj: DJ, _):
+    """Buttons on the DJ controller work Live: its own window while that's open, else the Live tab."""
+    s, live = dj.serato, dj.pop_out
+    (dj.build.folder / "segue" / "segue-controller.json").write_text(json.dumps(dj.controller.LEARNED))
+
+    def find(where: str) -> None:
+        s.tell(clear=True)
+        dj.controller.press("find")
+        if not wait_for(lambda: s.state().get("search"), 8):
+            raise Failed(f"pressing the button for Find did nothing, {where}")
+
+    with dj.step("Plug the controller in, open Serato and Setwing, load a track"):
+        dj.controller.plug_in()
+        s.open()
+        dj.open()
+        s.load(SUGAR, deck=1)
+        if not wait_for(live.exists, 40):
+            raise Failed("Live's own window didn't open")
+        live.sees("Space Jam (Extended Mix)", seconds=30)
+        time.sleep(15)  # Serato gets 10 seconds to take the controller first
+    with dj.step("Press the button for Find: Serato searches the suggestion"):
+        find("with Live's own window open")
+    with dj.step("Close Live's own window, press it again at once: the Live tab takes over"):
+        live.click("Close", "Button")
+        if not wait_for(lambda: not live.exists(), 10):
+            raise Failed("the window is still there")
+        find("right after Live's own window closed")
+
+
 def planning_a_set(dj: DJ, _):
     """Build a set in the set builder, then add it to Serato's Prepare, with an interruption."""
     with dj.step("Click Sets while Setwing is still opening: it stays on Sets", carry_on=True):
@@ -634,8 +663,9 @@ def moving_over_from_041(dj: DJ, options):
         hold_a_kick(dj, nudge)
 
 
-ALL = {f.__name__: f for f in (first_night, before_serato, playing_a_gig, in_front_of_serato, planning_a_set, pads,
-                               cueing_tracks, fx_goes_wrong, things_go_wrong, updating, going_back, moving_over,
+ALL = {f.__name__: f for f in (first_night, before_serato, playing_a_gig, in_front_of_serato, controller_buttons,
+                               planning_a_set, pads, cueing_tracks, fx_goes_wrong, things_go_wrong,
+                               updating, going_back, moving_over,
                                moving_over_after_a_crash, moving_over_from_041)}
 
 

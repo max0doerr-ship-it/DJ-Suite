@@ -199,6 +199,9 @@ class Serato:
                 continue  # still being written
             if "load" in want:
                 self.load(want["load"], want["deck"])
+            if want.get("clear"):  # the DJ empties the search box
+                self.box.delete(0, "end")
+                self.search()
             if "bpm" in want:
                 self.link.link.tempo = float(want["bpm"])
             if "link" in want:

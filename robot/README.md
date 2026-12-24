@@ -10,7 +10,7 @@ unzip it and open `index.html`.
 
 | File | What it is |
 |---|---|
-| `scenarios.py` | what the DJ does and should see: first night, Setwing before Serato, a gig, Live's own window, planning a set, pads, cues, things going wrong, updating, going back, and coming from the older DJ Suite |
+| `scenarios.py` | what the DJ does and should see: first night, Setwing before Serato, a gig, Live's own window, controller buttons, planning a set, pads, cues, things going wrong, updating, going back, and coming from the older DJ Suite |
 | `dj.py` | the DJ's hands and eyes: windows, clicks, a virtual LPD8, touching Serato |
 | `fake_serato.py` | a stand-in Serato: same window name, keys, database, Link beat and MIDI port |
 | `run.py` | runs the scenarios, each on a fresh Setwing, and writes the report |
