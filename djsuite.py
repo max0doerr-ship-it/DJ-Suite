@@ -907,8 +907,8 @@ class Suite:
                 break
         if held and stop_if_held:
             self.closing = False
-            return ("QueSet is still writing cues (or waits for Serato to close to write them). "
-                    "Setwing updates once it's done; try again then.")
+            return ("Cues are still being written (or wait for Serato to close first). "
+                    "Setwing updates once that's done; try again then.")
         self.live_window(False)
         end = time.time() + wait
         for name, p in list(self.procs.items()):
@@ -923,8 +923,8 @@ class Suite:
             self.procs.pop(name, None)
         if held:
             self.closing = False
-            return ("QueSet is still writing cues (or waits for Serato to close to write them). "
-                    "It closes by itself when it's done; try again then.")
+            return ("Cues are still being written (or wait for Serato to close first). "
+                    "It closes by itself once that's done; try again then.")
         return ""
 
     # -- actions
@@ -1356,9 +1356,9 @@ def close_question(suite: Suite) -> str:
     up = tools_up(suite)
     if not up or not serato_open(running_programs()):
         return ""
-    names = up[0] if len(up) == 1 else f"{', '.join(up[:-1])} and {up[-1]}"
-    return (f"Serato is open. Close {APP_NAME} anyway?\n\n{names} close with it"
-            + (", and Serato loses fxbox's pads and effects until Setwing runs again." if "fxbox" in up else "."))
+    return (f"Serato is open. Close {APP_NAME} anyway?\n\n"
+            + ("Serato loses your pads and effects until Setwing runs again." if NAMES["fxbox"] in up
+               else "You won't see what mixes well next until it's open again."))
 
 
 def run_native_window(url: str, suite: Suite) -> None:
