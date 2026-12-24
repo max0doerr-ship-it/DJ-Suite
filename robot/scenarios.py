@@ -169,6 +169,7 @@ def controller_buttons(dj: DJ, _):
         s.load(SUGAR, deck=1)
         if not wait_for(live.exists, 40):
             raise Failed("Live's own window didn't open")
+        live.click("Got it", "Button")  # its list is under the help
         live.sees("Space Jam (Extended Mix)", seconds=30)
         time.sleep(15)  # Serato gets 10 seconds to take the controller first
     with dj.step("Press the button for Find: Serato searches the suggestion"):
