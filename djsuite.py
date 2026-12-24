@@ -905,7 +905,7 @@ class Suite:
                 break
         if held and stop_if_held:
             self.closing = False
-            return ("Cues are still being written (or waits for Serato to close to write them). "
+            return ("Cues are still being written (or wait for Serato to close first). "
                     "Setwing updates once that's done; try again then.")
         self.live_window(False)
         end = time.time() + wait
@@ -921,7 +921,7 @@ class Suite:
             self.procs.pop(name, None)
         if held:
             self.closing = False
-            return ("Cues are still being written (or waits for Serato to close to write them). "
+            return ("Cues are still being written (or wait for Serato to close first). "
                     "It closes by itself once that's done; try again then.")
         return ""
 
