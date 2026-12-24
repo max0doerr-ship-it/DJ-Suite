@@ -126,10 +126,17 @@ def in_front_of_serato(dj: DJ, _):
         s.load(SUGAR, deck=1)
         live.click("Got it", "Button")
         live.sees("Sugar (feat. Wynter)", "Space Jam (Extended Mix)", seconds=30)
+        time.sleep(5)  # it slides into Serato's corner first, and gives Serato the keyboard back
     with dj.step("Click a suggestion in it: Serato's search finds it"):
         live.click("Space Jam (Extended Mix)")
         if not wait_for(lambda: "Space Jam" in s.state().get("search", ""), 10):
             raise Failed(f"Serato's search box says {s.state().get('search')!r}")
+    with dj.step("Press Ctrl+Alt+Space: it becomes a strip along Serato's bottom, and again: it's back"):
+        dj.keys("^%{SPACE}")
+        live.sees("Back to the corner", seconds=10)
+        live.gone("Mixes well", seconds=5)
+        dj.keys("^%{SPACE}")
+        live.sees("Mixes well", "Space Jam (Extended Mix)", seconds=10)
     with dj.step("Close it from Setwing: it stays closed, and the Live tab still works"):
         dj.app.click("Close pop-out", "Button")
         if not wait_for(lambda: not live.exists(), 10):
@@ -172,8 +179,9 @@ def controller_buttons(dj: DJ, _):
         live.click("Got it", "Button")  # its list is under the help
         live.sees("Space Jam (Extended Mix)", seconds=30)
         time.sleep(15)  # Serato gets 10 seconds to take the controller first
-    with dj.step("Press the button for Find: Serato searches the suggestion"):
-        find("with Live's own window open")
+    with dj.step("Press the button for Find three times: Serato searches the suggestion each time"):
+        for n in ("first", "second", "third"):
+            find(f"the {n} time, with Live's own window open")
     with dj.step("Close Live's own window, press it again at once: the Live tab takes over"):
         live.click("Close", "Button")
         if not wait_for(lambda: not live.exists(), 10):
@@ -192,7 +200,7 @@ def planning_a_set(dj: DJ, _):
     with dj.step("Press Plan a set"):
         dj.tab("Sets")
         dj.app.click("Plan a set", "Button")
-    builder = Window("^Segue Sets.*")
+    builder = Window("^(Setwing|Segue) Sets.*")
     with dj.step("The set builder opens in the browser with your tracks"):
         if not wait_for(builder.exists, 40):
             raise Failed("the set builder didn't open in the browser")
