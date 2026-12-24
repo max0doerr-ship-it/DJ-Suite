@@ -168,7 +168,7 @@ def _safe_id(v: Any) -> str:
 def validate(data: Any) -> dict[str, Any]:
     """A clean set from untrusted JSON, or ValueError with a message for the panel."""
     if not isinstance(data, dict) or data.get("segue_set") is None or not isinstance(data.get("tracks"), list):
-        raise ValueError("That isn't a Segue set file.")
+        raise ValueError("That isn't a set file.")
     tracks = [c for t in data["tracks"][:MAX_SET] if (c := _clean_track(t))]
     if not tracks:
         raise ValueError("That set has no tracks in it.")

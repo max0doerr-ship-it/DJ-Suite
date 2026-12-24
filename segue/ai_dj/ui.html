@@ -876,8 +876,8 @@
       <div class="pref"><span>BPM range</span><span class="stepper"><button data-s="tol" data-d="-1">−</button><span id="tol-v"></span><button data-s="tol" data-d="1">+</button></span></div>
       <div class="pref" id="estep-row"><span>Energy range</span><span class="stepper"><button data-s="estep" data-d="-1">−</button><span id="estep-v"></span><button data-s="estep" data-d="1">+</button></span></div>
       <div class="pref"><span>Larger text</span><button class="switch" id="big-text" title="Make everything a bit bigger"></button></div>
-      <div class="pref native-only"><span>See-through</span><span class="range"><input type="range" id="see" min="40" max="100" step="5" value="100" title="Let Serato show through Segue"><b id="see-v">100%</b></span></div>
-      <div class="pref native-only see-keep" id="see-keep" hidden><span>Goes back to solid in <b id="see-n"></b>s unless you keep it. Ctrl+Alt+S makes Segue solid any time.</span><button id="see-ok">Keep</button></div>
+      <div class="pref native-only"><span>See-through</span><span class="range"><input type="range" id="see" min="40" max="100" step="5" value="100" title="Let Serato show through this window"><b id="see-v">100%</b></span></div>
+      <div class="pref native-only see-keep" id="see-keep" hidden><span>Goes back to solid in <b id="see-n"></b>s unless you keep it. Ctrl+Alt+S makes it solid any time.</span><button id="see-ok">Keep</button></div>
       <div class="pref own-row"><span>Fold while mixing</span><button class="switch" id="auto-fold" title="Fold down to the bar when you leave Segue alone for a while, and open again when you load a new track"></button></div>
       <div class="pref" id="follow-row" hidden><span><span class="own-name">Open with Serato</span><span class="suite-name">Pop out with Serato</span></span><button class="switch" id="follow" title="Open Segue when Serato opens, and close it when Serato closes"></button></div>
       <div class="pref native-only"><span>Strip in Serato's bottom bar<br><span class="muted-t">Ctrl+Alt+Space swaps between the corner and the bar</span></span><button class="switch-link" onclick="api('strip', true)">Show</button></div>
@@ -1172,16 +1172,16 @@ async function ping() {
   let ok = false;
   try { ok = (await fetch("/api/whoami")).ok; } catch (e) {}
   $("#live").className = ok ? "live on" : "live";
-  $("#live").title = ok ? "Watching Serato" : "Segue stopped";
+  $("#live").title = ok ? "Watching Serato" : `${APP} stopped`;
 }
 async function tickOnce() {
   const p = matchParams();
   let d;
   try { d = await (await fetch("/api/state?" + p)).json(); }
   catch (e) {
-    $("#live").className = "live"; $("#live").title = "Segue stopped";
+    $("#live").className = "live"; $("#live").title = `${APP} stopped`;
     $("#foot").textContent = APP === "Segue" ? "Segue stopped working in the background. Close it and open it again." : "Reconnecting…";
-    setHtml($("#peek"), `<span class="ellip">Segue stopped. Reopen it.</span>`);
+    setHtml($("#peek"), `<span class="ellip">${APP === "Segue" ? "Segue stopped. Reopen it." : "Reconnecting…"}</span>`);
     return;
   }
   $("#live").className = "live on"; $("#live").title = "Watching Serato";
@@ -2104,7 +2104,7 @@ function renderCtl(st) {
       <div class="ctl-foot"><button class="ghost" data-w="skip">Skip this one</button><button class="ghost" data-w="cancel">Cancel</button></div>`);
   }
   $("#ctl-title").textContent = "Controller";
-  if (!st.on) return setHtml($("#ctl-body"), `<p>Controller buttons are off. Segue isn't listening to your controller.</p>
+  if (!st.on) return setHtml($("#ctl-body"), `<p>Controller buttons are off. ${APP} isn't listening to your controller.</p>
       <div class="ctl-foot"><span></span><button data-w="on">Turn on</button></div>`);
   const any = st.rows.some(r => r.control);
   setHtml($("#ctl-body"), `${listening ? "" : `<p><b>${esc(st.message)}</b></p>`}

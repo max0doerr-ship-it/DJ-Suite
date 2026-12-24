@@ -643,7 +643,7 @@ def test_queset_still_writing_holds_an_update_without_closing_anything(tmp_path)
         s = djsuite.Suite(tmp_path / "s.json", segue_port=free_port(), fxbox_port=fx.server_address[1],
                           queset_port=qs.server_address[1])
         msg = s.close_tools(wait=0.2, stop_if_held=True)
-        assert "QueSet" in msg and qq and qq[0][1] == {"when_idle": True}
+        assert "Cues" in msg and qq and qq[0][1] == {"when_idle": True}
         assert fxq == []  # fxbox was left alone
         assert not s.closing
     finally:
@@ -710,7 +710,8 @@ def test_close_asks_only_while_serato_is_open_and_a_tool_runs(tmp_path, monkeypa
         assert djsuite.close_question(s) == ""
         monkeypatch.setattr(djsuite, "running_programs", lambda: {"serato dj pro.exe"})
         q = djsuite.close_question(s)
-        assert "Serato is open" in q and "fxbox" in q
+        assert "Serato is open" in q and "pads" in q
+        assert not any(tool in q for tool in djsuite.NAMES.values())  # the window never names the tools
         s.quit.set()  # closing for an update: never asks
         assert djsuite.close_question(s) == ""
     finally:

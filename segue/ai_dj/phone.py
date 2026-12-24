@@ -16,7 +16,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .updater import APP_DIR
+from .updater import APP_DIR, in_dj_suite
 
 PORT = 8768  # not 8766: Segue itself listens there, and Windows and Linux refuse the same port twice
 CONFIG = APP_DIR / "phone.json"
@@ -139,7 +139,7 @@ def gate(handler, phone: Phone):
 
         def _refuse(self) -> None:
             body = ("<!doctype html><meta name=viewport content='width=device-width'><body style='font:16px system-ui;padding:24px'>"
-                    "<h2>Not paired</h2><p>Open Segue on your computer, go to <b>Sets</b>, press <b>Use on your phone</b> "
+                    "<h2>Not paired</h2><p>Open " + ("Setwing" if in_dj_suite() else "Segue") + " on your computer, go to <b>Sets</b>, press <b>Use on your phone</b> "
                     "and scan the code with this phone's camera.</p>").encode()
             self.send_response(403)
             self.send_header("Content-Type", "text/html; charset=utf-8")
