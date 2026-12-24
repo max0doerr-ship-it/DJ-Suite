@@ -902,7 +902,14 @@ async function poll() {
   pollTimer = setTimeout(poll, document.hidden || !onScreen ? 2000 : statusKey ? 40 : 150);
 }
 
+let settingsSent = Promise.resolve();
 async function act(path, body = {}) {
+  if (path === "/api/settings") {  // one after another and none left out, or a quick second change is lost
+    const mine = settingsSent.then(() => api(path, body));
+    settingsSent = mine.catch(() => {});
+    S = await mine; render(); return;
+  }
+  if (path === "/api/tap") { S = await api(path, body); render(); return; }  // every tap counts, at its own moment
   if (busy) return; busy = true; $("power").disabled = true;
   try { S = await api(path, body); render(); } finally { busy = false; $("power").disabled = false; }
 }

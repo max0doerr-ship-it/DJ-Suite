@@ -11,8 +11,9 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from ai_dj import app
+from ai_dj import app, serato
 from ai_dj.serato import SeratoSource
 from tests.test_ai_dj import adat_entry, write_db_v2
 
@@ -52,6 +53,57 @@ def entry(c, session, n, pid, title, artist, bpm, key, deck, played=1, loc=2, ve
         " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (loc, pid, pid, title, artist, bpm, key, session, T0 + n * 180, T0 + n * 180 + 170,
          played, deck, "Serato DJ", version))
+
+
+class SeratoOpensLater(unittest.TestCase):
+    """Segue was open before Serato ever made its library on this computer."""
+
+    def test_library_made_after_the_start_is_picked_up(self):
+        t = Serato5("setUp")
+        t.setUp()
+        self.addCleanup(t.doCleanups)
+        for with_v2 in (True, False):
+            with self.subTest(database_v2=with_v2):
+                if not with_v2:
+                    (t.legacy / "database V2").unlink()
+                made = t.db.with_name("made.sqlite")
+                t.db.rename(made)
+                with mock.patch.object(serato, "default_v4_dirs", return_value=[t.v4]):
+                    state = app.State(SeratoSource(legacy_dir=t.legacy, extra_dirs=[]))
+                    state.refresh()
+                    self.assertEqual(state.now[0]["title"], "Before update")
+                    sqlite3.connect(t.db).close()  # Serato has only just made the file
+                    t.db.touch()
+                    state.refresh()
+                    c = sqlite3.connect(t.db)
+                    c.executescript(SCHEMA)
+                    c.close()
+                    state.refresh()
+                    t.db.unlink()
+                    made.rename(t.db)
+                    state.refresh()
+                self.assertEqual(state.now[0]["title"], "Space Jam (Extended Mix)")
+                self.assertIn("Dark Horse X Kernkraft 400", [x["title"] for x in state.library])
+
+    def test_music_folder_made_after_the_start_is_picked_up(self):
+        with tempfile.TemporaryDirectory() as d:
+            moved, usual = Path(d) / "Moved" / "_Serato_", Path(d) / "Music" / "_Serato_"
+            with mock.patch.object(serato, "legacy_dir_candidates", return_value=[moved, usual]), \
+                    mock.patch.object(serato, "default_v4_dirs", return_value=[]):
+                state = app.State(SeratoSource(extra_dirs=[]))
+                state.refresh()
+                self.assertEqual(state.library, [])
+                moved.mkdir(parents=True)
+                write_db_v2(moved / "database V2", [{"path": "a.mp3", "title": "First", "bpm": "125", "key": "Gm"}])
+                state.refresh()
+                self.assertEqual([x["title"] for x in state.library], ["First"])
+
+    def test_a_folder_that_was_picked_stays(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(serato, "default_v4_dirs", side_effect=AssertionError("looked elsewhere")):
+            src = SeratoSource(legacy_dir=Path(d) / "a", v4_dir=Path(d) / "b", extra_dirs=[])
+            src.library_marker()
+            self.assertEqual((src.legacy_dir, src.v4_dir), (Path(d) / "a", Path(d) / "b"))
 
 
 class Serato5(unittest.TestCase):

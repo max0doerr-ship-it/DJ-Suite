@@ -225,6 +225,8 @@ class SeratoSource:
         v4_dir: Path | None = None,
         extra_dirs: list[Path] | None = None,
     ):
+        self._find_main = legacy_dir is None  # neither folder is there before Serato's first start
+        self._find_v4 = v4_dir is None
         self.legacy_dir = legacy_dir or default_legacy_dir()
         self._find_drives = extra_dirs is None  # look for plugged-in drives now and then
         self._drives_at = time.monotonic()
@@ -236,9 +238,15 @@ class SeratoSource:
         self._meta_mark: tuple | None = None
         self._meta: dict[tuple[str, str], dict] = {}
         self._v4_cache: dict[str, tuple[tuple, Any]] = {}
-        self.v4_dir = v4_dir or next(
-            (d for d in default_v4_dirs() if (d / "master.sqlite").exists()), None
-        )
+        self.v4_dir = v4_dir
+        self._look_for_serato()
+
+    def _look_for_serato(self) -> None:
+        """Serato makes its folders the first time it opens, which can be after Segue did."""
+        if self._find_main and not self.legacy_dir.exists():
+            self.legacy_dir = default_legacy_dir()
+        if self._find_v4 and not self.v4_dir:
+            self.v4_dir = next((d for d in default_v4_dirs() if (d / "master.sqlite").exists()), None)
 
     # -------------------------------------------------------------- info
 
@@ -261,6 +269,7 @@ class SeratoSource:
 
     def library_marker(self) -> tuple:
         """Changes when any library file changes, or a drive with Serato on it comes or goes."""
+        self._look_for_serato()
         self._look_for_drives()
         marks = []
         for d in [self.legacy_dir, *self.extra_dirs]:
@@ -270,7 +279,23 @@ class SeratoSource:
             except OSError:
                 continue
             marks.append((str(f), st.st_mtime_ns, st.st_size))
+        if marks and self.master_db:  # load_library reads files from there too
+            marks.append((str(self.master_db), self._v4_newest_file()))
         return tuple(marks) or self.change_marker()
+
+    def _v4_newest_file(self) -> int | None:
+        """Goes up when Serato 4/5 adds a file to its own library. Streams don't count: loading one
+        mustn't read the whole library again."""
+        def read():
+            with _ro_connect(self.master_db) as c:
+                row = c.execute("SELECT id FROM asset WHERE portable_id NOT LIKE 'streaming://%'"
+                                " ORDER BY id DESC LIMIT 1").fetchone()
+            return row["id"] if row else None
+        try:
+            return self._v4_cached("newest file", read)
+        except sqlite3.Error:  # busy, or Serato is still making it: the last answer
+            hit = self._v4_cache.get("newest file")
+            return hit[1] if hit else None
 
     DRIVES_EVERY = 30.0  # seconds between looks for a USB drive plugged in after Segue opened
 
