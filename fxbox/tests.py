@@ -1100,6 +1100,16 @@ def test_tab_shortcuts_never_play_a_pad():
     assert "!e.ctrlKey" in handler and "!e.altKey" in handler and "!e.metaKey" in handler
 
 
+def test_quick_changes_and_taps_are_never_dropped():
+    """A setting changed, or TAP pressed, while the request before was still on its way did
+    nothing: the nudge showed 15 ms and was 5 after a restart. They mustn't wait for "busy"."""
+    with open(os.path.join(HERE, "hub.html"), encoding="utf-8") as f:
+        page = f.read()
+    act = page[page.index("async function act("):]
+    before_busy = act[:act.index("if (busy) return")]
+    assert 'path === "/api/settings"' in before_busy and 'path === "/api/tap"' in before_busy
+
+
 def test_quit_endpoint_ignores_other_apps():
     """4.29: the running hub answers a stray quit with 403 and keeps going,
     and says who it is on /api/whoami."""
