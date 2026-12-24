@@ -7,6 +7,7 @@ import contextlib
 import datetime as _dt
 import json
 import os
+import select
 import socket
 import threading
 import time
@@ -123,28 +124,40 @@ class State:
 
 class LiveWindow:
     """Whether Live's own window (Setwing) is open: its page is always waiting for a controller
-    button, apart from a moment between two waits."""
+    button, apart from a moment between two waits. A wait whose connection is gone doesn't count:
+    the window was closed, and the Live tab has to act on the very next press."""
 
     def __init__(self, gap: float = 5.0):
-        self.gap, self.waiting, self.last, self.lock = gap, 0, None, threading.Lock()
+        self.gap, self.last, self.lock = gap, None, threading.Lock()
+        self.waiting: list[socket.socket] = []
 
     @contextlib.contextmanager
-    def listening(self, is_window: bool):
+    def listening(self, is_window: bool, conn: socket.socket):
         if not is_window:
             yield
             return
         with self.lock:
-            self.waiting += 1
+            self.waiting.append(conn)
         try:
             yield
         finally:
             with self.lock:
-                self.waiting -= 1
-                self.last = time.monotonic()
+                self.waiting.remove(conn)
+                self.last = None if _hung_up(conn) else time.monotonic()
 
     def open(self) -> bool:
         with self.lock:
-            return self.waiting > 0 or (self.last is not None and time.monotonic() - self.last < self.gap)
+            if self.waiting:  # it went into its next wait: only a closed window hangs up on that
+                return any(not _hung_up(c) for c in self.waiting)
+            return self.last is not None and time.monotonic() - self.last < self.gap
+
+
+def _hung_up(conn: socket.socket) -> bool:
+    """The page on the other end is gone. Never waits."""
+    try:
+        return bool(select.select([conn], [], [], 0)[0]) and not conn.recv(1, socket.MSG_PEEK)
+    except (OSError, ValueError):
+        return True
 
 
 TAGGED_MIN = 5  # fewer tagged tracks than this and a filter on that tag does next to nothing
@@ -619,7 +632,7 @@ def make_handler(state: State):
                 except ValueError:
                     after = -1
                 # Setwing's Live tab and Live's own window both listen: only the window acts then
-                with state.window.listening(q.get("window") == "1"):
+                with state.window.listening(q.get("window") == "1", self.connection):
                     got = state.controller.wait(after)
                 return self._send(json.dumps({**got, "window": state.window.open()}).encode(), "application/json")
             if url.path == "/api/stats":

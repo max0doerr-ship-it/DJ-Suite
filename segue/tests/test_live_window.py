@@ -1,14 +1,17 @@
 """Live's own window inside Setwing: only a window, for the Segue that Setwing already runs."""
 
+import http.client
 import json
+import socket
 import sys
 import threading
+import time
 import unittest
 import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from ai_dj import app, follow_serato, panel
+from ai_dj import app, controller, follow_serato, panel
 
 
 class LiveWindow(unittest.TestCase):
@@ -36,13 +39,51 @@ class LiveWindow(unittest.TestCase):
 
     def test_segue_knows_when_the_window_listens(self):
         w = app.LiveWindow(gap=0)
-        with w.listening(False):
+        here, page = socket.socketpair()
+        self.addCleanup(here.close)
+        self.addCleanup(page.close)
+        with w.listening(False, here):
             self.assertFalse(w.open())  # the tab's page isn't the window
-        with w.listening(True):
+        with w.listening(True, here):
             self.assertTrue(w.open())
         self.assertFalse(w.open())
         w.gap = 5  # between two waits
         self.assertTrue(w.open())
+
+    def test_a_press_right_after_the_window_closed_reaches_the_tab(self):
+        class State:
+            window, controller = app.LiveWindow(), controller.Controller()
+
+        srv = app._Server(("127.0.0.1", 0), app.make_handler(State()))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        port, ctl = srv.server_address[1], State.controller
+
+        def wait(more=""):  # what both pages do all the time
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+            self.addCleanup(c.close)
+            c.request("GET", f"/api/controller?after={ctl.seq}{more}")
+            return c
+
+        def press():
+            time.sleep(0.3)  # both waits have begun
+            with ctl.cond:
+                ctl._emit("load")
+
+        window, tab = wait("&window=1"), wait()
+        press()
+        self.assertTrue(json.loads(tab.getresponse().read())["window"])  # open: only the window acts
+        window.getresponse().read()
+        # It goes straight into its next wait, and is closed right after that press
+        window, tab = wait("&window=1"), wait()
+        time.sleep(0.3)
+        window.close()
+        press()
+        self.assertFalse(json.loads(tab.getresponse().read())["window"])
+        tab = wait()
+        press()
+        self.assertFalse(json.loads(tab.getresponse().read())["window"])  # nor in the seconds after
 
     def follow(self, answers, run="mine"):
         """What follow_suite does over a few looks. answers: (Setwing, Segue) at each look."""
