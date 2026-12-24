@@ -90,6 +90,7 @@ class Serato:
         for key in ("Down", "Up"):  # from the search box the arrows move into the results
             self.box.bind(f"<{key}>", lambda e: self.focus(self.list))
         self.root.bind_all("<Key>", lambda e: self.note({"key": e.keysym, "state": e.state}, "keys.jsonl"), add="+")
+        self.list.focus_force()  # Serato listens to its shortcuts from the start, also the very first Ctrl+F
         self.save_state()
         self.root.after(100, self.look)
         self.root.after(100, self.connect)
