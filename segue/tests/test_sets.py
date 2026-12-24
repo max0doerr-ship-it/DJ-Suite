@@ -212,7 +212,7 @@ class TestApi(unittest.TestCase):
             try:
                 cat = get("/api/catalog")
                 self.assertEqual([t["title"] for t in cat["tracks"]], ["Warm Up"])
-                self.assertIn(b"Segue Sets", urllib.request.urlopen(base + "/builder").read())
+                self.assertIn(b"Setwing Sets", urllib.request.urlopen(base + "/builder").read())
                 self.assertEqual(post("/api/sets/save", {"set": a_set("Warm Up", "Peak", "Close")})["id"], "abc")
                 self.assertIn("error", post("/api/sets/save", {"set": {"nope": 1}}))
                 other = post("/api/sets/save", {"set": a_set("Peak"), "base": "an older version"})

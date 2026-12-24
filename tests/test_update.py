@@ -209,6 +209,15 @@ def test_never_installs_while_a_tool_is_running(tmp_path, gh, monkeypatch):
     assert u.status()["blocked"] == "fxbox is running."
 
 
+def test_a_folder_it_cant_write_to_names_the_setup_to_run(tmp_path, gh, monkeypatch):
+    api, _ = gh()
+    u = updater(tmp_path, api)
+    monkeypatch.setattr(u, "pending", lambda: ("99.0.0", tmp_path / "setup.exe"))
+    monkeypatch.setattr(u, "writable", lambda: False)
+    r = u.install("pythonw.exe")
+    assert not r["ok"] and f"Run {u.setup} from" in r["message"], r
+
+
 def test_installs_silently_over_this_copy_and_reopens(tmp_path, gh, monkeypatch):
     api, _ = gh()
     u = updater(tmp_path, api)

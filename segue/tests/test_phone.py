@@ -39,7 +39,8 @@ class TestPhone(unittest.TestCase):
         self.assertEqual(self.call("/builder?k=wrong")[0], 403)
         status, page, headers = self.call("/builder?k=" + self.phone.token)
         self.assertEqual(status, 200)
-        self.assertIn(b"Segue Sets", page)
+        self.assertIn(b"Setwing Sets", page)
+        self.assertNotIn(b"Segue", page + self.call("/builder")[1])  # testers never heard of it
         cookie = headers["Set-Cookie"].split(";")[0]
         self.assertEqual(self.call("/api/sets", cookie=cookie)[0], 200)
         saved = self.call("/api/sets/save", {"set": {"segue_set": 1, "name": "Phone", "tracks": [{"title": "T"}]}}, cookie)

@@ -28,6 +28,8 @@ from . import __version__, changelog, updater
 MAX_BODY = 25_000_000  # bytes
 UI = (Path(__file__).parent / "ui.html").read_bytes()
 BUILDER = (Path(__file__).parent / "builder.html").read_bytes()
+if updater.in_dj_suite():  # testers only know Setwing, and this page is also the one on their phone
+    BUILDER = BUILDER.replace(b"Segue", b"Setwing")
 ICON = (Path(__file__).parent / "icon.ico").read_bytes()
 QRCODE = (Path(__file__).parent / "qrcode.js").read_bytes()  # MIT, Kazuhiko Arase
 
