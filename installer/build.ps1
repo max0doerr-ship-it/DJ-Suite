@@ -25,7 +25,7 @@ Remove-Item base.zip
 # Only Setwing.exe starts things now: the old launchers and developer files don't ship
 $leave = @(".github", ".claude", "CLAUDE.md", "installer", "tests", "djsuite_exe.py", "Setwing.bat", "queset\tests", "queset\tools",
                "queset\run_queset.bat", "queset\build_exe.bat", "segue\tests", "segue\tools",
-               "fxbox\fxbox hub.bat", "fxbox\fxbox hub (show errors).bat", "fxbox\install.bat", "fxbox\start-demo.bat")
+               "fxbox\fxbox hub.bat", "fxbox\fxbox hub (show errors).bat", "fxbox\install.bat", "fxbox\start-demo.bat", "robot")
 if ($env:DJSUITE_BUILD -eq "beta") { $leave += @("fxbox", "logo-dev.png", "icon-dev.ico") }
 foreach ($f in $leave) {
     $p = Join-Path $stage $f

@@ -113,6 +113,7 @@ background while Serato is closed, the same crash once a day. They go to the add
 - suite: `python -m pytest tests` (SUITE tests, the updater included)
 - Setwing.exe (Windows): `installer\build.ps1 -Edition dev` or `beta` (builds the exe and stages `out\Setwing`), then `installer\test-exe.ps1 -App "out\Setwing"`
 - setup (Windows): `iscc /DEdition=Dev "/DStage=%CD%\out\Setwing" installer\dj-suite.iss` (or `Beta`), then `installer\test-installer.ps1 -Setup dist\Setwing-Dev-Setup.exe`
+- robot DJ (Windows, GitHub only): uses the installed app with the mouse and keyboard, see `robot/README.md`
 - Segue: `cd segue` then `python -m unittest discover -s tests -t .` (259 tests)
 - fxbox: `cd fxbox` then `python tests.py` (55 tests)
 - QueSet: `cd queset` then `python -m pytest tests` (153 tests; needs its requirements and Tk)
