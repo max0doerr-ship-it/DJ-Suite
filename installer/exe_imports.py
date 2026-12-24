@@ -344,6 +344,10 @@ try:
 except Exception:
     pass
 try:
+    import select
+except Exception:
+    pass
+try:
     import shutil
 except Exception:
     pass
