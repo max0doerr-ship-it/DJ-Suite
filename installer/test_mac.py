@@ -180,14 +180,17 @@ def find(what, track, **more):
 def allow_keys():
     """Turns Setwing on under Accessibility, as a person would in System Settings. Only GitHub's Macs let a
     program do that; anywhere else this fails and the test stops."""
-    sql = ("INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, "
-           "indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '%s', 0, 2, 4, 1, 'UNUSED', 0);"
-           % info["CFBundleIdentifier"])
+    said = subprocess.run(["codesign", "-d", "-r-", str(APP)], capture_output=True, text=True).stdout
+    subprocess.run(["csreq", "-r=" + said.split("designated => ", 1)[1].strip(), "-b", str(TMP / "req")], check=True)
+    sql = ("INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, csreq, "
+           "indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '%s', 0, 2, 4, 1, X'%s', 'UNUSED', 0);"
+           % (info["CFBundleIdentifier"], (TMP / "req").read_bytes().hex()))
     subprocess.run(["sudo", "sqlite3", "/Library/Application Support/com.apple.TCC/TCC.db", sql], check=True)
     subprocess.run(["sudo", "killall", "tccd"], check=False)  # it reads that file only when it starts
-    print(subprocess.run(["sudo", "sqlite3", "/Library/Application Support/com.apple.TCC/TCC.db",
-                          "SELECT client, client_type, auth_value, auth_reason, length(csreq) FROM access "
-                          "WHERE service = 'kTCCServiceAccessibility'"], capture_output=True, text=True).stdout)
+    time.sleep(2)
+    # What System Settings tells every program after a switch was changed
+    subprocess.run(["osascript", "-l", "JavaScript", "-e", 'ObjC.import("Foundation"); $.NSDistributedNotificationCenter.defaultCenter'
+                    '.postNotificationNameObjectUserInfoDeliverImmediately("com.apple.accessibility.api", $(), $(), true)'], check=False)
 
 
 def keyboard(name):
@@ -383,6 +386,13 @@ must(not any(line.startswith("KEY") for line in serato.lines()), "really nothing
 allow_keys()
 clipboard("what I copied, é")
 got = wait(lambda: (r := find("find", deja)) != "no_permission" and r, 20)
+if not got:  # this Mac tells only a program that starts afterwards
+    print("::warning::Setwing had to be opened again after the permission was given")
+    end_all()
+    subprocess.run(["open", "-n", str(APP), "--args", "--port", "8791"], check=True)
+    must(wait(lambda: (s := status(8791)) and all(running(s, p) for p in parts), 180), "it opens again")
+    main = next(pid for pid, cmd in processes() if cmd.startswith(str(EXE)) and "--port 8791" in cmd)
+    got = find("find", deja)
 must(got == "ok", f"with the permission, Find works ({got})")
 must(wait(lambda: "SEARCH Beyoncé Déjà Vu" in serato.lines(), 5), f"Serato searched for the track {serato.lines()}")
 must(wait(lambda: clipboard() == "what I copied, é", 5), "what was copied is back")
