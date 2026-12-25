@@ -57,6 +57,8 @@ jobs:
         run: |
           sudo apt-get install -y -q libportaudio2
           python -m pip install numpy scipy sounddevice mido aalink
+      - if: runner.os == 'macOS'  # TEMPORARY
+        run: python -m pip install -q pyobjc-framework-Cocoa && python ../installer/mac_timing_tmp.py
       - run: python tests.py
 
   queset:

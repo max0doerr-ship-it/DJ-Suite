@@ -177,6 +177,21 @@ if FX:
             time.sleep(0.15)
     must(wait(lambda: any(m.type in ("note_on", "control_change") for m in heard), 10), "a pad reaches Serato's side of the port")
     print(f"  heard {len(heard)}: {heard[:4]}")
+    # A drum roll the way Serato gets it: every 1/32 note there, and on time
+    roll = []
+    timed = mido.open_input(port_in, callback=lambda m: roll.append((time.perf_counter(), m)))
+    pad = 36 + 3  # pad 4 is KICK 1/32 unless it was changed
+    ask("http://127.0.0.1:8765/midi", {"type": "note_on", "note": pad, "velocity": 127})
+    time.sleep(4)
+    ask("http://127.0.0.1:8765/midi", {"type": "note_off", "note": pad, "velocity": 0})
+    timed.close()
+    hits = [t for t, m in roll if m.type == "note_on" and m.note == 51 and m.velocity == 127][1:]
+    gaps = [b - a for a, b in zip(hits, hits[1:])]
+    step = 60 / 124 / 8
+    off = sorted(abs(g - step) * 1000 for g in gaps)
+    print(f"  drum roll: {len(hits)} hits in 4 s (expected about {4 / step:.0f}), off by {off[len(off) // 2]:.1f} ms typically, "
+          f"{off[int(len(off) * .95)]:.1f} ms at 95%, {off[-1]:.1f} ms at worst" if off else "  drum roll: nothing")
+    must(len(hits) >= 0.9 * 4 / step and off[len(off) // 2] < 4, "a drum roll reaches Serato on time")
     with mido.open_output(port_out) as lights:
         lights.send(mido.Message("note_on", channel=0, note=1, velocity=127))
     log = DATA / "app" / "fxbox" / "fxbox.log"
