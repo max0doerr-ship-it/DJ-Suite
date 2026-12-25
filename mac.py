@@ -164,7 +164,7 @@ def cant_replace(app: Path | None) -> str:
     """Why Setwing.app can't be replaced where it is, or ""."""
     if app is None:
         return "This copy doesn't run as an app, so it can't update itself."
-    if "/AppTranslocation/" in str(app) or str(app).startswith("/Volumes/"):
+    if "/AppTranslocation/" in app.as_posix() or app.as_posix().startswith("/Volumes/"):
         return "Move Setwing to your Applications folder first, then open it from there to update."
     if not (os.access(app.parent, os.W_OK) and os.access(app, os.W_OK)):
         return f"Setwing can't write to {app.parent}, so it can't update itself there."

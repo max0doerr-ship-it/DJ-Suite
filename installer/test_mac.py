@@ -184,6 +184,10 @@ def allow_keys():
            "indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '%s', 0, 2, 4, 1, 'UNUSED', 0);"
            % info["CFBundleIdentifier"])
     subprocess.run(["sudo", "sqlite3", "/Library/Application Support/com.apple.TCC/TCC.db", sql], check=True)
+    subprocess.run(["sudo", "killall", "tccd"], check=False)  # it reads that file only when it starts
+    print(subprocess.run(["sudo", "sqlite3", "/Library/Application Support/com.apple.TCC/TCC.db",
+                          "SELECT client, client_type, auth_value, auth_reason, length(csreq) FROM access "
+                          "WHERE service = 'kTCCServiceAccessibility'"], capture_output=True, text=True).stdout)
 
 
 def keyboard(name):
