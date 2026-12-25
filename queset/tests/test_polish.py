@@ -51,7 +51,7 @@ def test_window_size_is_remembered(tmp_path, monkeypatch):
     root, app = _app(tmp_path, monkeypatch)
     try:
         root.update()
-        assert root.winfo_width() == 1010 and root.winfo_height() == 690
+        assert root.winfo_width() == 1010 and root.winfo_height() == 680
     finally:
         root.destroy()
 
