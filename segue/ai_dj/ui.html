@@ -1571,12 +1571,14 @@ async function checkLoad(n, title, before) {
   }
   toast(`Deck ${n} didn't change. If it's playing, Serato keeps it (Protect playing deck). If not, Serato hadn't found the track yet: load it from Serato's search.`);
 }
+// A Mac asks before a program may press keys. After an update the switch can be on and still not count.
+const PERMISSION = `Your Mac doesn't let ${APP} press Serato's keys yet. In System Settings > Privacy & Security > Accessibility, turn on ${APP}, then try again. Already on? Remove it with the minus button and add it again.`;
 const FIND = {
   ok: "Searching Serato for it. No result? Turn on the streaming button by Serato's search box.",
   no_serato: "Open Serato first, then click the track again.",
   no_focus: "Couldn't switch to Serato. Click Serato once, then try again.",
-  unavailable: "Finding a track in Serato works on Windows only for now. Right-click a track to copy its name.",
-  not_windows: "Finding a track in Serato works on Windows only for now. Right-click a track to copy its name.",
+  no_permission: PERMISSION,
+  not_here: "Finding a track in Serato works on Windows and Mac. Right-click a track to copy its name.",
 };
 for (const box of ["#list", "#shortlist"]) $(box).addEventListener("click", async e => {
   const row = e.target.closest?.(".row[data-find]");
@@ -1733,7 +1735,8 @@ const PREPARE = {
   no_focus: "Couldn't switch to Serato. Click Serato once, then try again.",
   old_serato: "This needs Serato DJ Pro 4 or newer.",
   unreadable: "This version of Serato keeps Prepare somewhere else, so nothing was added.",
-  not_windows: "This works on the computer Serato runs on, with Windows.",
+  no_permission: PERMISSION,
+  not_here: "This works on the computer Serato runs on, with Windows or a Mac.",
   nothing_left: "You've played every track in this set.",
 };
 function prepareDone(p) {

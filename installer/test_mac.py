@@ -9,11 +9,13 @@ Only for a machine that is thrown away afterwards: it uses the real settings fol
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
 import plistlib
 import signal
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -116,6 +118,105 @@ def stand_in_serato():
     return subprocess.Popen([str(exe)])
 
 
+LIBRARY = Path.home() / "Library" / "Application Support" / "Serato" / "Library" / "master.sqlite"
+TRACKS = [("streaming://soundcloud/11", "Sugar (feat. Wynter)", "Flo Rida"),
+          ("streaming://soundcloud/33", "Delilah x Food For The Soul", "halley"),
+          ("streaming://soundcloud/44", "Delilah (pull me out of this)", "Fred again.."),
+          ("Music/deja vu.mp3", "Déjà Vu", "Beyoncé")]
+SCHEMA = """
+CREATE TABLE space (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE container (id INTEGER PRIMARY KEY, name TEXT, space_id INTEGER);
+CREATE TABLE location_container (id INTEGER PRIMARY KEY, container_id INTEGER, location_id INTEGER);
+CREATE TABLE asset (id INTEGER PRIMARY KEY, portable_id TEXT, name TEXT, artist TEXT);
+CREATE TABLE container_asset (id INTEGER PRIMARY KEY, asset_id INTEGER, location_container_id INTEGER, list_order INTEGER);
+CREATE TABLE assetlist_context (id INTEGER PRIMARY KEY, source_type INTEGER, filter_raw_text TEXT, is_active INTEGER);
+CREATE TABLE selection_asset (selection_asset_id INTEGER PRIMARY KEY, assetlist_id INTEGER, asset_id INTEGER);
+INSERT INTO space VALUES (3, 'Prepare');
+INSERT INTO container VALUES (16, 'Prepare', 3);
+INSERT INTO location_container VALUES (190, 16, 3);
+INSERT INTO assetlist_context VALUES (1, 4, NULL, 1);
+"""
+
+
+def database(*question):
+    c = sqlite3.connect(LIBRARY, timeout=5)
+    try:
+        with c:
+            return c.execute(*question).fetchall()
+    finally:
+        c.close()
+
+
+class Serato:
+    """The stand-in that takes real key presses (stand_in_serato.m)."""
+    exe = TMP / "keys" / "Serato DJ Pro.app" / "Contents" / "MacOS" / "Serato DJ Pro"
+
+    def __init__(self):
+        if not self.exe.exists():
+            self.exe.parent.mkdir(parents=True)
+            plist = {"CFBundleIdentifier": "test.standin", "CFBundleName": "Serato DJ Pro", "CFBundlePackageType": "APPL",
+                     "CFBundleExecutable": "Serato DJ Pro"}
+            (self.exe.parent.parent / "Info.plist").write_bytes(plistlib.dumps(plist))
+            subprocess.run(["cc", "-fobjc-arc", "-framework", "Cocoa", "-lsqlite3", "-o", str(self.exe),
+                            str(Path(__file__).with_name("stand_in_serato.m"))], check=True)
+        self.log = TMP / f"serato-{time.time()}.log"
+        self.log.write_text("")
+        self.p = subprocess.Popen([str(self.exe), str(LIBRARY), str(self.log)])
+        must(wait(lambda: "READY" in self.lines(), 30), "the stand-in for Serato is open")
+        time.sleep(1)
+
+    def lines(self):
+        return self.log.read_text("utf-8").splitlines()
+
+    def close(self):
+        self.p.kill(), self.p.wait()
+
+
+def find(what, track, **more):
+    """What Live does when you click a track."""
+    return (ask(f"http://127.0.0.1:8766/api/serato/{what}", {"title": track[1], "artist": track[2], **more}, 30) or {}).get("result")
+
+
+def allow_keys():
+    """Turns Setwing on under Accessibility, as a person would in System Settings. Only GitHub's Macs let a
+    program do that; anywhere else this fails and the test stops."""
+    sql = ("INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, "
+           "indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '%s', 0, 2, 4, 1, 'UNUSED', 0);"
+           % info["CFBundleIdentifier"])
+    subprocess.run(["sudo", "sqlite3", "/Library/Application Support/com.apple.TCC/TCC.db", sql], check=True)
+
+
+def keyboard(name):
+    """Switches the Mac to another keyboard, by the name macOS has for it."""
+    code = """import ctypes, sys
+cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+hi = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+p = ctypes.c_void_p
+cf.CFStringCreateWithCString.restype, cf.CFStringCreateWithCString.argtypes = p, [p, ctypes.c_char_p, ctypes.c_uint32]
+cf.CFDictionaryCreate.restype, cf.CFDictionaryCreate.argtypes = p, [p, p, p, ctypes.c_long, p, p]
+cf.CFArrayGetCount.restype, cf.CFArrayGetCount.argtypes = ctypes.c_long, [p]
+cf.CFArrayGetValueAtIndex.restype, cf.CFArrayGetValueAtIndex.argtypes = p, [p, ctypes.c_long]
+hi.TISCreateInputSourceList.restype, hi.TISCreateInputSourceList.argtypes = p, [p, ctypes.c_ubyte]
+hi.TISEnableInputSource.argtypes = hi.TISSelectInputSource.argtypes = [p]
+keys = (p * 1)(p.in_dll(hi, "kTISPropertyInputSourceID").value)
+values = (p * 1)(cf.CFStringCreateWithCString(None, sys.argv[1].encode(), 0x08000100))
+cb = [ctypes.addressof(ctypes.c_char.in_dll(cf, n)) for n in ("kCFTypeDictionaryKeyCallBacks", "kCFTypeDictionaryValueCallBacks")]
+found = hi.TISCreateInputSourceList(cf.CFDictionaryCreate(None, keys, values, 1, *cb), 1)
+if not found or not cf.CFArrayGetCount(found):
+    sys.exit("no such keyboard")
+one = cf.CFArrayGetValueAtIndex(found, 0)
+sys.exit(hi.TISEnableInputSource(one) or hi.TISSelectInputSource(one))
+"""
+    return subprocess.run([sys.executable, "-c", code, name]).returncode == 0
+
+
+def clipboard(text=None):
+    env = {**os.environ, "LC_ALL": "en_US.UTF-8"}
+    if text is None:
+        return subprocess.run(["pbpaste"], capture_output=True, env=env).stdout.decode()
+    subprocess.run(["pbcopy"], input=text.encode(), env=env, check=True)
+
+
 def end_all():
     for pid in helpers():
         try:
@@ -145,6 +246,14 @@ if FX:
     must(r.returncode == 7 and fx_files, "Dev has FX")
 else:
     must(r.returncode == 0 and not fx_files, f"nothing of FX is in Beta {fx_files[:5]}")
+
+# Serato's library, as the stand-in keeps it
+LIBRARY.parent.mkdir(parents=True, exist_ok=True)
+LIBRARY.unlink(missing_ok=True)
+c = sqlite3.connect(LIBRARY)
+c.executescript(SCHEMA)
+c.executemany("INSERT INTO asset (portable_id, name, artist) VALUES (?, ?, ?)", TRACKS)
+c.commit(), c.close()
 
 # 1. Everything starts inside Setwing.app
 suite = subprocess.Popen([str(EXE), "--no-window", "--port", "8790"], env=ENV)
@@ -259,6 +368,139 @@ shot(f"{'dev' if FX else 'beta'}-pop-out")
 ask("http://127.0.0.1:8791/api/live-window", {"open": False})
 must(wait(lambda: not helpers("--window"), 15), "and closes again")
 
+# 6c. Finding a track in Serato, with real key presses
+sugar, remix, delilah, deja = TRACKS
+must(find("find", sugar) == "no_serato", "without Serato, Find says so")
+serato = Serato()
+must(find("find", sugar) == "no_permission", "without the permission it presses nothing and says what to do")
+time.sleep(2)
+shot(f"{'dev' if FX else 'beta'}-permission")
+must(not any(line.startswith("KEY") for line in serato.lines()), "really nothing")
+allow_keys()
+clipboard("what I copied, é")
+got = wait(lambda: (r := find("find", deja)) != "no_permission" and r, 20)
+must(got == "ok", f"with the permission, Find works ({got})")
+must(wait(lambda: "SEARCH Beyoncé Déjà Vu" in serato.lines(), 5), f"Serato searched for the track {serato.lines()}")
+must(wait(lambda: clipboard() == "what I copied, é", 5), "what was copied is back")
+t0 = time.time()
+must(find("load", sugar, deck=2) == "ok" and wait(lambda: "LOAD 2 " + sugar[1] in serato.lines(), 5), "Load puts it on deck 2")
+print(f"  load took {time.time() - t0:.1f} s")
+must(find("load", sugar, deck=1) == "ok" and wait(lambda: "LOAD 1 " + sugar[1] in serato.lines(), 5), "and on deck 1")
+must(find("load", sugar, deck=3) != "ok", "there is no deck 3")
+must(find("find", ("", "", "")) == "no_name", "a track with no name isn't searched")
+must(find("clear", sugar) == "ok" and wait(lambda: "CLEARED" in serato.lines(), 5), "Clear empties the search")
+for sig, where in ((signal.SIGUSR1, "in the Dock"), (signal.SIGUSR2, "hidden")):
+    serato.p.send_signal(sig)
+    time.sleep(2)
+    n = serato.lines().count("SEARCH Flo Rida " + sugar[1])
+    got = find("find", sugar)
+    must(got == "ok" and wait(lambda: serato.lines().count("SEARCH Flo Rida " + sugar[1]) == n + 1, 5), f"Find with Serato {where} ({got})")
+for name in ("French", "Dvorak", "Russian", "German"):  # on a French keyboard, A is where Q is: Command+Q quits Serato
+    must(keyboard(f"com.apple.keylayout.{name}"), f"the keyboard is {name} now")
+    time.sleep(1)
+    n = len(serato.lines())
+    got = find("find", delilah)
+    must(got == "ok" and wait(lambda: "SEARCH Fred again.. " + delilah[1] in serato.lines()[n:], 5) and
+         [x for x in serato.lines()[n:] if x.startswith("KEY")] == ["KEY cmd+f", "KEY cmd+a", "KEY cmd+v"],
+         f"Find presses the right keys on it ({got}, {serato.lines()[n:]})")
+must(keyboard("com.apple.keylayout.French"), "back to French for Add to Prepare")
+
+# 6d. Add to Prepare, in order, and the right one when another remix comes first
+sets = "http://127.0.0.1:8766/api/sets/"
+saved = ask(sets + "save", {"set": {"segue_set": 1, "name": "Friday", "tracks": [
+    {"title": t[1], "artist": t[2], "path": t[0]} for t in (delilah, sugar, deja)]}})
+must(saved and saved.get("ok"), f"a set is saved {saved}")
+
+
+def prepare():
+    ask(sets + "prepare", {"id": saved["id"]})
+    return wait(lambda: (v := ask("http://127.0.0.1:8766/api/prepare") or {}) and v.get("result") and not v["running"] and v, 60)
+
+
+def prepared():
+    return [r[0] for r in database("SELECT a.name FROM container_asset c JOIN asset a ON a.id = c.asset_id ORDER BY list_order")]
+
+
+got = prepare()
+must(got and got["result"] == "ok" and got["added"] == 3, f"Add to Prepare says it's done {got}")
+must(prepared() == [delilah[1], sugar[1], deja[1]], f"and the right tracks are there, in order {prepared()}")
+got = prepare()
+must(got["added"] == 3 and len(prepared()) == 3, "a second time adds nothing twice")
+database("DELETE FROM container_asset")
+ask(sets + "prepare", {"id": saved["id"]})
+must(wait(lambda: prepared(), 20), "it's adding")
+subprocess.run(["open", "-a", "Finder"], check=True)  # you click something else halfway
+got = wait(lambda: (v := ask("http://127.0.0.1:8766/api/prepare")) and not v["running"] and v, 30)
+n = len(serato.lines())
+time.sleep(2)
+must(got and got["result"] == "switched_away" and len(serato.lines()) == n, f"switching away stops it {got}")
+database("DELETE FROM container_asset")
+ask(sets + "prepare", {"id": saved["id"]})
+must(wait(lambda: prepared(), 20), "it's adding again")
+must("QUIT" not in serato.lines(), "Serato was never told to quit")
+serato.close()  # Serato crashes halfway
+got = wait(lambda: (v := ask("http://127.0.0.1:8766/api/prepare")) and not v["running"] and v, 30)
+must(got and got["result"] in ("switched_away", "no_serato"), f"Serato closing stops it {got}")
+must(not any("Serato DJ Pro" in cmd and "keys" in cmd for _, cmd in processes()), "and Serato isn't opened again by itself")
+must(running(status(8791), "segue"), "Live and Sets are fine after all that")
+must(keyboard("com.apple.keylayout.US"), "the keyboard is back to normal")
+
+# 6e. Controller buttons: this program plays the controller
+try:
+    import mido
+    import rtmidi  # noqa: F401
+except ImportError:
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "mido", "python-rtmidi"], check=True)
+    import mido
+serato = Serato()
+ctl = "http://127.0.0.1:8766/api/controller"
+deck = mido.open_output("DDJ-TEST", virtual=True)
+
+
+def button(note, times=1):
+    for _ in range(times):
+        deck.send(mido.Message("note_on", channel=6, note=note, velocity=127))
+        time.sleep(0.05)
+        deck.send(mido.Message("note_on", channel=6, note=note, velocity=0))
+        time.sleep(0.2)
+
+
+def pressed(after):
+    return [e["type"] for e in ask(f"{ctl}?after={after}", timeout=30)["events"] if e["type"] not in ("status", "learned")]
+
+
+def listening():
+    return any(p["name"].endswith("DDJ-TEST") and p["state"] == "listening" for p in ask(ctl + "?after=-1")["status"]["ports"])
+
+
+ask(ctl + "/enable", {})
+must(wait(listening, 40), f"it listens to the controller next to Serato {ask(ctl + '?after=-1')['status']['ports']}")
+for action, note in (("find", 65), ("load1", 70)):
+    ask(ctl + "/learn", {"action": action})
+    button(note)
+    must(wait(lambda: ask(ctl + "?after=-1")["status"]["buttons"][action], 5), f"a button is learned for {action}")
+ask(ctl + "/learn", {"action": "next"})
+deck.send(mido.Message("control_change", channel=6, control=64, value=1))
+must(wait(lambda: "turn" in (ask(ctl + "?after=-1")["status"]["buttons"]["next"] or ""), 5), "and the browse knob")
+seq = ask(ctl + "?after=-1")["seq"]
+button(65), button(70), button(99)
+deck.send(mido.Message("control_change", channel=6, control=64, value=1))
+deck.send(mido.Message("sysex", data=[1, 2, 3, 65, 70]))
+time.sleep(1)
+new = pressed(seq)
+must(new == ["find", "load1", "next"], f"the buttons do what was learned, and others nothing {new}")
+deck.close()  # pulled out
+must(wait(lambda: not any("DDJ-TEST" in p["name"] for p in ask(ctl + "?after=-1")["status"]["ports"]), 20), "pulling it out is noticed")
+deck = mido.open_output("DDJ-TEST", virtual=True)
+must(wait(listening, 40), "and it listens again once it's back")
+seq = ask(ctl + "?after=-1")["seq"]
+button(65)
+must(wait(lambda: pressed(seq) == ["find"], 5), "with the same buttons")
+serato.close()
+must(wait(lambda: not listening(), 20), "without Serato it lets go of the controller")
+ask(ctl + "/disable", {})
+deck.close()
+
 # 7. Closing: asks while Serato is open (no answer keeps everything), just closes otherwise
 quit_app = ["osascript", "-e", f'tell application "{APP}" to quit']
 serato = stand_in_serato()
@@ -293,4 +535,69 @@ else:  # this machine doesn't let a program click: say so rather than count it
     print(f"::warning::the close button wasn't tried: {clicked.stderr.strip()}")
     end_all()
 must(subprocess.run(["codesign", "--verify", "--deep", "--strict", str(APP)]).returncode == 0, "the app never changed itself")
+
+# 8. Updating: a download that's ready goes in before anything starts, and Setwing opens as the new one.
+# (Getting the download from GitHub is in tests/test_update.py: this version isn't on there yet.)
+ups = DATA / "updates"
+
+
+def offer(name, data, sha=None):
+    ups.mkdir(parents=True, exist_ok=True)
+    (ups / name).write_bytes(data)
+    (ups / "pending.json").write_text(json.dumps({"version": "99.0.0", "file": name, "sha256": sha or hashlib.sha256(data).hexdigest()}))
+
+
+def open_it():
+    """Opens Setwing and says whether it was replaced on the way."""
+    was = APP.stat().st_ino
+    subprocess.run(["open", "-n", str(APP), "--args"], check=True)
+    time.sleep(3)
+    must(wait(lambda: (s := status(8770)) and all(running(s, p) for p in parts), 240), "Setwing is open")
+    return APP.stat().st_ino != was
+
+
+def close_it():
+    subprocess.run(quit_app, timeout=60)
+    must(wait(lambda: not helpers(), 40), "and closes")
+
+
+def tidy():
+    return [f.name for f in APP.parent.iterdir()] == [APP.name] and not any("setwing-update" in m for m in
+                                                                            subprocess.run(["mount"], capture_output=True, text=True).stdout.splitlines())
+
+
+whole = DMG.read_bytes()
+offer("Setwing-bad.dmg", whole, sha="0" * 64)
+must(not open_it() and not (ups / "Setwing-bad.dmg").exists(), "a download that isn't what GitHub said is thrown away")
+close_it()
+offer("Setwing-broken.dmg", whole[: len(whole) // 2])
+must(not open_it() and wait(tidy, 20), "half a download changes nothing, and Setwing opens as it was")
+close_it()
+fake = TMP / "fake"
+(fake / f"{NAME}.app" / "Contents").mkdir(parents=True)
+(fake / f"{NAME}.app" / "Contents" / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "com.setwing.other"}))
+subprocess.run(["hdiutil", "create", "-volname", "other", "-srcfolder", str(fake), "-format", "UDZO", str(TMP / "other.dmg")], check=True,
+               stdout=subprocess.DEVNULL)
+offer("Setwing-other.dmg", (TMP / "other.dmg").read_bytes())
+must(not open_it() and wait(tidy, 20), "another app isn't put in its place")
+close_it()
+APP.parent.chmod(0o555)
+offer("Setwing-good.dmg", whole)
+must(not open_it(), "in a folder it can't write to, it stays as it is")
+APP.parent.chmod(0o755)
+serato = stand_in_serato()
+must(wait(lambda: status(8770)["serato"], 20), "Serato opens")
+answer = ask("http://127.0.0.1:8770/api/update/install", {}, 60) or {}
+must(answer.get("ok") is False and "Close Serato first" in answer.get("message", ""), f"it never updates while Serato is open {answer}")
+serato.kill(), serato.wait()
+must(wait(lambda: not status(8770)["serato"], 20), "Serato closes")
+was, first = APP.stat().st_ino, helpers()
+answer = ask("http://127.0.0.1:8770/api/update/install", {}, 60) or {}
+must(answer.get("ok"), f"Install now starts the update {answer}")
+must(wait(lambda: APP.stat().st_ino != was if APP.is_dir() else None, 120), "the new Setwing is in its place")
+must(wait(lambda: not set(first) & set(helpers()) and (s := status(8770)) and all(running(s, p) for p in parts), 240), "and opened again by itself, with its parts")
+must(wait(tidy, 20) and subprocess.run(["codesign", "--verify", "--deep", "--strict", str(APP)]).returncode == 0, "whole, with nothing left behind")
+must(kept.read_text() == '{"follow_serato": false}', "with the same settings")
+print((ups / "install.log").read_text("utf-8", "replace"))
+close_it()
 print("All Setwing.app checks passed.")

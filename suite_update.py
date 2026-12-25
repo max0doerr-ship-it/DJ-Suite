@@ -9,7 +9,8 @@ Live safety comes first. Nothing here ever stops a tool:
   with nothing running (after a restart, say). Setwing never closes a tool to make room.
 
 Installing runs this build's setup (Setwing-Dev-Setup.exe or Setwing-Beta-Setup.exe) from the release silently over this copy (same folder), which
-then opens Setwing again. The download is checked against the size and SHA-256 that GitHub
+then opens Setwing again. On a Mac a few lines of shell put the new Setwing.app in the old one's
+place instead (mac.py), from the download for this kind of Mac. The download is checked against the size and SHA-256 that GitHub
 publishes for it before it is ever run.
 
 Standard library only, like djsuite.py.
@@ -20,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import re
 import subprocess
 import threading
@@ -30,6 +32,7 @@ from pathlib import Path
 from typing import Callable
 
 import edition
+import mac
 
 REPO = "setwingg/DJ-Suite"
 API = "https://api.github.com"
@@ -40,10 +43,15 @@ API = "https://api.github.com"
 # has that name any more, so those copies stay as they are.
 SETUPS = {"dev": "Setwing-Dev-Setup.exe", "beta": "Setwing-Beta-Setup.exe"}
 DEV_TAG = "dev-v"
-DOWNLOADS = ("Setwing-*Setup-*", "DJ-Suite-*Setup-*")  # in the updates folder; the second from before the new name
+DOWNLOADS = ("Setwing-*Setup-*", "Setwing-*-mac-*", "DJ-Suite-*Setup-*")  # in the updates folder; the second from before the new name
 CHECK_EVERY = 6 * 3600  # seconds between two looks for a new version
 FIRST_CHECK = 20.0  # seconds after the suite opens: never slow the start down
 MAX_SETUP = 1_500_000_000  # bytes; anything bigger isn't ours
+
+
+def mac_setup(build: str) -> str:
+    """The download for this kind of Mac: arm64 (Apple chip) or x86_64 (Intel)."""
+    return f"Setwing-{build.title()}-mac-{platform.machine()}.dmg"
 
 
 def plain(tag: str) -> str:
@@ -63,15 +71,17 @@ def newer(a: str, b: str) -> bool:
 class Updater:
     """What the update bar shows, and the three things it can do: check, download, install.
 
-    state: off (a developer checkout, or a Mac for now), idle, checking, up_to_date, offline,
+    state: off (a developer checkout), idle, checking, up_to_date, offline,
     available, downloading, ready (downloaded and checked), installing, failed.
     """
 
     def __init__(self, here: Path, version: str, app_dir: Path,
                  busy: Callable[[bool], str], api: str = API, windows: bool | None = None,
-                 log: Callable[[str], None] = print, build: str = edition.EDITION):
+                 log: Callable[[str], None] = print, build: str = edition.EDITION,
+                 mac_app: Path | None = None):
         self.build = build
-        self.setup = SETUPS[build]
+        self.mac_app = mac_app  # on a Mac: the Setwing.app to replace
+        self.setup = mac_setup(build) if mac_app else SETUPS[build]
         self.here = Path(here)
         self.version = version
         self.dir = Path(app_dir) / "updates"
@@ -102,11 +112,13 @@ class Updater:
     def off_reason(self) -> str:
         if (self.here / ".git").exists():
             return "This is a developer copy (a git checkout): it never updates itself."
-        if not self.windows:
-            return "Updates install on Windows only."
+        if not self.windows and not self.mac_app:
+            return "Updates install on Windows and Mac only."
         return ""
 
     def writable(self) -> bool:
+        if self.mac_app:
+            return not mac.cant_replace(self.mac_app)
         try:
             probe = self.here / ".djsuite-write-test"
             probe.write_bytes(b"")
@@ -175,7 +187,8 @@ class Updater:
     # ------------------------------------------------------------ download
 
     def _file(self, version: str | None = None) -> Path:
-        return self.dir / f"{Path(self.setup).stem}-{version or self.latest}.exe"
+        name = Path(self.setup)
+        return self.dir / f"{name.stem}-{version or self.latest}{name.suffix}"
 
     def _downloads(self) -> list[Path]:
         return [f for pattern in DOWNLOADS for f in self.dir.glob(pattern)]
@@ -290,14 +303,19 @@ class Updater:
             if reason:
                 return {"ok": False, "message": f"{reason} Setwing never closes your tools: it updates once "
                                                 "they're closed, or the next time you open it with nothing running."}
+            if self.mac_app and (why := mac.cant_replace(self.mac_app)):
+                return {"ok": False, "message": why}
             if not self.writable():
                 return {"ok": False, "message": f"Setwing can't write to its folder ({self.here}), so it "
-                                                "can't update itself here. Run {self.setup} from the release page."}
+                                                f"can't update itself here. Run {self.setup} from the release page."}
             ver, exe = pend
             cmd = [str(exe), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCLOSEAPPLICATIONS",
                    f"/DIR={self.here}", f"/PYTHONW={pythonw}", "/RELAUNCH=1",
                    f"/LOG={self.dir / 'install.log'}"]
             try:
+                if self.mac_app:
+                    mac.install_update(exe, self.mac_app, self.dir / "install.log")
+                    return self._installing(ver)
                 kw: dict = dict(cwd=str(self.dir), close_fds=True, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 if os.name == "nt":
@@ -305,9 +323,12 @@ class Updater:
                 subprocess.Popen(cmd, **kw)
             except OSError as exc:
                 return {"ok": False, "message": f"Couldn't start the update: {exc}"}
-            self.state, self.message = "installing", ""
-            self.log(f"update: installing {ver} into {self.here}")
-            return {"ok": True, "message": f"Installing Setwing {ver}. It opens again by itself in a minute."}
+            return self._installing(ver)
+
+    def _installing(self, ver: str) -> dict:
+        self.state, self.message = "installing", ""
+        self.log(f"update: installing {ver} into {self.mac_app or self.here}")
+        return {"ok": True, "message": f"Installing Setwing {ver}. It opens again by itself in a minute."}
 
     # ------------------------------------------------------------ in the background
 

@@ -1617,7 +1617,8 @@ def main(argv: list[str] | None = None) -> int:
     set_app_id()
     suite = Suite()
     suite.url = f"http://127.0.0.1:{a.port}"
-    upd = suite.updater = suite_update.Updater(HERE, VERSION, APP_DIR, suite.busy_reason, log=log)
+    upd = suite.updater = suite_update.Updater(HERE, VERSION, APP_DIR, suite.busy_reason, log=log,
+                                                 mac_app=mac.app_folder())
     if upd.state == "ready" and not a.after_update:
         # Max pressed Update earlier and the tools were running then. Now nothing is: install it
         # before anything starts. If something is running, the suite just opens as usual.

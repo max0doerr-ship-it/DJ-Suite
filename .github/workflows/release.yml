@@ -17,6 +17,9 @@ concurrency: release
 jobs:
   release:
     runs-on: windows-latest
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -72,3 +75,24 @@ jobs:
           gh release create "dev-v$v" dist/Setwing-Dev-Setup.exe dist/DJ-Suite-Dev-Setup.exe Setwing-Dev-windows.zip --target "$GITHUB_SHA" \
             --prerelease --latest=false --title "Setwing Dev $v (development build)" \
             --notes "The development build of Setwing, not meant for testers: it can break at any time. Looking for Setwing? Get the latest Setwing Beta instead: https://github.com/$GITHUB_REPOSITORY/releases/latest"
+
+  # The Mac downloads, added to the same pre-release. If this fails, Windows has its update anyway, and
+  # Setwing on a Mac keeps saying it's up to date.
+  mac:
+    needs: release
+    if: needs.release.outputs.new == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: installer/build-mac.sh dev
+      - run: python installer/test_mac.py dist-mac/*.dmg
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "dev-v${{ needs.release.outputs.version }}" dist-mac/*.dmg

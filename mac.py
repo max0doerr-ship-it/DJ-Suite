@@ -121,3 +121,58 @@ def when_quitting(do) -> None:
         return
     _quitting = NSNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
         NSApplicationWillTerminateNotification, None, None, lambda _note: do())
+
+
+def app_folder() -> Path | None:
+    """The Setwing.app this runs from."""
+    app = Path(sys.executable).resolve().parent.parent.parent
+    return app if PACKED and app.suffix == ".app" else None
+
+
+# Puts the new Setwing.app where the old one was, once nothing runs from the old one any more. The new
+# one is copied and checked next to it first, so the old one is only ever moved aside for a moment, and
+# comes back if anything goes wrong. Setwing opens again either way.
+UPDATE = r'''
+dmg="$1"; app="$2"; setwing="$3"
+say() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
+running() { kill -0 "$setwing" 2>/dev/null || /bin/ps -axo comm= | /usr/bin/grep -Fq -- "$app/Contents/"; }
+for _ in $(seq 120); do running || break; sleep 0.5; done
+if running; then say "Setwing is still running: nothing changed"; exit 1; fi
+work="$(mktemp -d "$(dirname "$app")/.setwing-update.XXXXXX")" || { say "can't write next to $app"; exec /usr/bin/open -n "$app" --args --after-update; }
+finish() {
+  [ -d "$app" ] || /bin/mv "$work/old.app" "$app"
+  /usr/bin/hdiutil detach "$work/disk" -force >/dev/null 2>&1
+  [ -d "$app" ] && /bin/rm -rf "$work"
+  /usr/bin/open -n "$app" --args --after-update
+}
+trap finish EXIT
+fail() { say "not updated: $*"; exit 1; }
+id() { /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$1/Contents/Info.plist" 2>/dev/null; }
+mkdir "$work/disk"
+/usr/bin/hdiutil attach "$dmg" -nobrowse -readonly -noautoopen -mountpoint "$work/disk" >/dev/null || fail "can't open the download"
+for new in "$work/disk"/*.app; do break; done
+[ -d "$new" ] && [ -n "$(id "$new")" ] && [ "$(id "$new")" = "$(id "$app")" ] || fail "the download isn't this Setwing"
+/usr/bin/ditto "$new" "$work/new.app" || fail "can't copy it"
+/usr/bin/codesign --verify --deep --strict "$work/new.app" || fail "the copy isn't whole"
+/bin/mv "$app" "$work/old.app" || fail "can't move the old one"
+/bin/mv "$work/new.app" "$app" || fail "can't put the new one there"
+say "updated"
+'''
+
+
+def cant_replace(app: Path | None) -> str:
+    """Why Setwing.app can't be replaced where it is, or ""."""
+    if app is None:
+        return "This copy doesn't run as an app, so it can't update itself."
+    if "/AppTranslocation/" in str(app) or str(app).startswith("/Volumes/"):
+        return "Move Setwing to your Applications folder first, then open it from there to update."
+    if not (os.access(app.parent, os.W_OK) and os.access(app, os.W_OK)):
+        return f"Setwing can't write to {app.parent}, so it can't update itself there."
+    return ""
+
+
+def install_update(dmg: Path, app: Path, log: Path) -> None:
+    """Start replacing app with the one in dmg. It waits until Setwing has closed."""
+    with open(log, "ab") as out:
+        subprocess.Popen(["/bin/bash", "-c", UPDATE, "setwing-update", str(dmg), str(app), str(os.getpid())], stdin=subprocess.DEVNULL,
+                         stdout=out, stderr=out, cwd="/", start_new_session=True, close_fds=True)

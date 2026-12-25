@@ -693,8 +693,8 @@ def serato_post(path: str, body: dict) -> str:
 
     action = path.rsplit("/", 1)[-1]
     title, artist = str(body.get("title") or ""), str(body.get("artist") or "")
-    if os.name != "nt":
-        return "unavailable"
+    if serato_find.keys_here() is None:
+        return "not_here"
     try:
         if action == "find":
             return serato_find.find_in_serato(title, artist)

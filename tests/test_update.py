@@ -107,6 +107,37 @@ def test_off_outside_windows(tmp_path):
     assert u.state == "off"
 
 
+def test_a_mac_gets_its_own_download_and_replaces_the_app(tmp_path, gh, monkeypatch):
+    monkeypatch.setattr(suite_update.platform, "machine", lambda: "arm64")
+    app = tmp_path / "Applications" / "Setwing Beta.app"
+    app.mkdir(parents=True)
+    done, busy = [], [""]
+    monkeypatch.setattr(suite_update.mac, "install_update", lambda dmg, to, log: done.append((dmg.name, to)))
+
+    def mac_updater(api):
+        u = suite_update.Updater(tmp_path, "0.4.0", tmp_path / "appdata", lambda thorough: busy[0], api=api,
+                                 windows=False, log=lambda m: None, build="beta", mac_app=app)
+        u.downloads_from = api
+        return u
+    assert mac_updater(gh()[0]).check()["state"] == "up_to_date"  # a release with Windows' setup only
+    assert mac_updater(gh(setup="Setwing-Beta-mac-x86_64.dmg")[0]).check()["state"] == "up_to_date"  # the other kind of Mac
+    u = mac_updater(gh(setup="Setwing-Beta-mac-arm64.dmg")[0])
+    assert u.check()["state"] == "available"
+    u.download()
+    assert wait_for(u, "ready", "failed") == "ready"
+    busy[0] = "Serato is open."
+    assert not u.install("")["ok"] and not done
+    busy[0] = ""
+    assert u.install("")["ok"] and done == [("Setwing-Beta-mac-arm64-0.9.0.dmg", app)]
+
+
+@pytest.mark.parametrize("where, says", [("/Volumes/Setwing Beta/Setwing Beta.app", "Applications"),
+                                         ("/private/var/folders/x/AppTranslocation/1/d/Setwing Beta.app", "Applications"),
+                                         ("/nowhere/Setwing Beta.app", "can't write"), (None, "can't update itself")])
+def test_a_mac_app_that_cant_be_replaced_says_why(where, says):
+    assert says in suite_update.mac.cant_replace(Path(where) if where else None)
+
+
 def test_finds_a_newer_version_but_downloads_nothing_by_itself(tmp_path, gh):
     api, hits = gh(tag="v0.9.0")
     u = updater(tmp_path, api)

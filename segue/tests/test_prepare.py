@@ -1,8 +1,8 @@
 """Adding a set to Serato's Prepare, against a stand-in Serato that keeps its lists in a
 master.sqlite shaped like Max's real one (5.2, Dec 2026) and reacts to keys like it does."""
 
-import os
 import sqlite3
+import sys
 import tempfile
 import time
 import unittest
@@ -189,9 +189,20 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(p.start("abc", [], self.db)["result"], "nothing_left")
         self.assertFalse(p.view()["running"])
 
-    @unittest.skipIf(os.name == "nt", "Windows really presses the keys")
-    def test_not_windows(self):
-        self.assertEqual(Prepare().start("abc", [SUGAR], self.db)["result"], "not_windows")
+    def test_nothing_is_pressed_without_the_macs_permission(self):
+        self.serato = FakeSerato(self.db, RESULTS)
+        self.serato.why_not = lambda: "no_permission"
+        p = Prepare(self.serato, sleep=lambda s: None)
+        p.start("abc", [SUGAR], self.db)
+        end = time.time() + 20
+        while p.view()["running"] and time.time() < end:
+            time.sleep(0.01)
+        self.assertEqual((p.view()["result"], p.view()["added"]), ("no_permission", 0))
+        self.assertEqual((self.serato.pressed, self.serato.clip), ([], "what you copied"))
+
+    @unittest.skipUnless(sys.platform == "linux", "Windows and Mac really press the keys")
+    def test_not_on_linux(self):
+        self.assertEqual(Prepare().start("abc", [SUGAR], self.db)["result"], "not_here")
 
 
 class PostTest(unittest.TestCase):

@@ -9,4 +9,8 @@
 Your Mac may ask if @NAME@ can use your folders or find devices on your network. Say yes: that is
 how it reads your tracks and follows Serato.
 
+To find and load tracks in Serato for you, @NAME@ has to press Serato's keys. The first time, your Mac asks:
+turn on @NAME@ in System Settings > Privacy & Security > Accessibility. After an update you may have to remove
+it there with the minus button and add it again.
+
 Serato only looks for MIDI devices when it opens, so open @NAME@ before Serato.

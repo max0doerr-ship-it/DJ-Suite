@@ -32,10 +32,14 @@ double-click `Setwing.exe`.
 
 **On a Mac.** `installer/build-mac.sh dev|beta` makes `Setwing-Dev-mac-arm64.dmg` (Apple chip) or `-x86_64` (Intel) on
 a Mac of that kind; needs macOS 14 or newer. The tests build and try all of them (`installer/test_mac.py`) and keep them under
-Artifacts. They are not in a release yet: nobody has tried them with real Serato or a real LPD8. The app isn't signed with an
-Apple developer account, so the first time macOS wants **Open Anyway** (`installer/mac-first-time.txt`). The same as on
-Windows: Live, Sets, Cues, and FX in Dev, which makes its own MIDI port without loopMIDI. Not there yet: Find, load and Add
-to Prepare in Serato, controller buttons, the pop-out opening with Serato by itself (its button works), and updates.
+Artifacts. Each Setwing Dev release gets them too; testers only when Max ticks it in **Release Beta**, because nobody has
+tried them with real Serato or a real LPD8 yet. The app isn't signed with an Apple developer account, so the first time macOS
+wants **Open Anyway** (`installer/mac-first-time.txt`). It does what it does on Windows, and FX makes its own MIDI port without
+loopMIDI. The pop-out doesn't open with Serato by itself (its button works), and its strip and see-through are Windows only.
+Find, load, Clear and Add to Prepare press Serato's keys, so they need Setwing turned on under System Settings > Privacy &
+Security > **Accessibility**; without an Apple developer account macOS forgets that with every update (remove Setwing there, add
+it again). An update replaces the app only once everything of Setwing and Serato has closed, and puts the old one back if
+anything goes wrong (`install.log` in the `updates` folder says what).
 Settings are in `~/Library/Application Support/DJ Suite Dev` or `Setwing Beta`; the parts run from `app` in there, because an
 app on a Mac can't change itself (`mac.py`).
 
