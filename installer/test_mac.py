@@ -25,7 +25,7 @@ from pathlib import Path
 
 DMG = Path(sys.argv[1]).resolve()
 SHOTS = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
-TMP = Path(tempfile.mkdtemp())
+TMP = Path(tempfile.mkdtemp()).resolve()  # /var is a link to /private/var
 FX = "-Dev-" in DMG.name
 NAME = "Setwing Dev" if FX else "Setwing Beta"
 DATA = Path.home() / "Library" / "Application Support" / ("DJ Suite Dev" if FX else "Setwing Beta")
