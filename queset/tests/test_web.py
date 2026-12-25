@@ -294,3 +294,11 @@ def test_queset_code_inside_dj_suite_exe_is_not_queset_exe(monkeypatch):
     assert (queset.base_dir() / "assets" / "web.html").is_file()  # its own folder, not Setwing's bundle
     monkeypatch.setattr(sys, "executable", r"C:\QueSet\QueSet.exe")
     assert queset.is_queset_exe()
+
+
+def test_it_opens_without_looking_the_computers_name_up(monkeypatch):
+    """That lookup takes half a minute on some Macs, and Cues stayed empty meanwhile."""
+    def asked(*a):
+        raise AssertionError("looked the name up")
+    monkeypatch.setattr("socket.getfqdn", asked)
+    web._Server(("127.0.0.1", 0), None).server_close()

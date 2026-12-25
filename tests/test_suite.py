@@ -1340,3 +1340,11 @@ def test_feedback_opens_the_form_in_the_browser():
     page = (Path(djsuite.__file__).parent / "shell.html").read_text(encoding="utf-8")
     link = page[page.index('<a class="chip" id="feedback"'):].split(">", 1)[0]
     assert 'href="https://docs.google.com/forms/' in link and 'target="_blank"' in link
+
+
+def test_the_window_opens_without_looking_the_computers_name_up(monkeypatch):
+    """That lookup takes half a minute on some Macs, and nothing answers meanwhile."""
+    def asked(*a):
+        raise AssertionError("looked the name up")
+    monkeypatch.setattr("socket.getfqdn", asked)
+    djsuite._Server(("127.0.0.1", 0), None).server_close()

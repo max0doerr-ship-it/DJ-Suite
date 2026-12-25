@@ -16,6 +16,7 @@ import io
 import json
 import os
 import socket
+import socketserver
 import subprocess
 import sys
 import threading
@@ -1102,7 +1103,9 @@ class _Server(ThreadingHTTPServer):
     def server_bind(self):
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # Not HTTPServer's own: it looks this computer's name up first, which can take half a minute on a Mac
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def _already_here(port: int) -> bool:

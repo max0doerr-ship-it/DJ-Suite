@@ -4,6 +4,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 from ai_dj import follow_serato, phone, sets
 from ai_dj.app import State, make_handler
@@ -52,6 +53,13 @@ class TestPhone(unittest.TestCase):
             self.assertEqual(self.call(path, cookie=cookie)[0], 403, path)
         for path in ("/api/quit", "/api/update-key", "/api/phone/off", "/api/sets/tracks-file", "/api/controller/learn"):
             self.assertEqual(self.call(path, {}, cookie)[0], 403, path)
+
+    def test_it_opens_without_looking_the_computers_name_up(self):
+        """That lookup takes half a minute on some Macs, and Setwing waited for it."""
+        from ai_dj.app import _Server
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("looked the name up")):
+            for server in (_Server, phone._Exclusive):
+                server(("127.0.0.1", 0), None).server_close()
 
     def test_odd_keys_are_refused_not_crashed_on(self):
         self.assertEqual(self.call("/builder?k=%C3%A9")[0], 403)
