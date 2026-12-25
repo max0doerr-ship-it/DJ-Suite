@@ -1038,8 +1038,8 @@ class Hub:
             out.append({"level": "error", "text": self.error})
         elif self.want_running and not self.running:
             out.append({"level": "error",
-                        "text": "Lost the MIDI link to Serato – reconnecting by itself "
-                                "(is loopMIDI still running?)"})
+                        "text": "Lost the MIDI link to Serato – reconnecting by itself"
+                                + ("" if sys.platform == "darwin" else " (is loopMIDI still running?)")})
         if self.midi.error:
             if not self.error or self.midi.error not in self.error:
                 out.append({"level": "warn", "text": self.midi.error})

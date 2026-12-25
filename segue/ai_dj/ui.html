@@ -1710,8 +1710,10 @@ async function renderPhone(cached) {
     ${qr ? `<div class="qr">${qr}</div>` : ""}
     <div class="link">${esc(p.url)}</div>
     <ul><li>Your phone needs to be on the same Wi-Fi as this computer, with ${APP} open.</li>
-      <li>If Windows asks about the network, press <b>Allow</b>. If it shows boxes, tick them all first.</li>
-      <li>Page won't open on the phone? In the Start menu, search <b>Allow an app through Windows Firewall</b> and tick every box next to ${APP}.</li>
+      ${/Mac/.test(navigator.platform) ? `<li>If your Mac asks whether ${APP} can find devices on your network, press <b>Allow</b>.</li>
+      <li>Page won't open on the phone? In System Settings > Privacy & Security > <b>Local Network</b>, turn on ${APP}.</li>`
+      : `<li>If Windows asks about the network, press <b>Allow</b>. If it shows boxes, tick them all first.</li>
+      <li>Page won't open on the phone? In the Start menu, search <b>Allow an app through Windows Firewall</b> and tick every box next to ${APP}.</li>`}
       <li>Away from home, use the set builder on claude.ai with a tracks file.</li></ul>
     <div class="sets-actions" style="margin-top:0"><button class="btn ghost" id="phone-off">Turn off</button>
       <button class="btn ghost" id="phone-new" title="Phones paired before will need to scan again">New code</button></div></div>`;

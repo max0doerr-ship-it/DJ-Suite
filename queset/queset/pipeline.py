@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import traceback
 from dataclasses import asdict
 from pathlib import Path
@@ -20,6 +21,8 @@ def friendly_error(exc: BaseException, path: str = "") -> str:
     if isinstance(exc, FileNotFoundError):
         return "The file isn't there any more (moved, renamed, or the drive was unplugged)."
     if isinstance(exc, PermissionError):
+        if sys.platform == "darwin":
+            return "Your Mac won't let this file be opened (System Settings > Privacy & Security > Files & Folders)."
         return "Windows won't let QueSet open this file (is it open in another program, or read-only?)."
     if isinstance(exc, av.error.InvalidDataError):
         return f"QueSet can't read this file: it's empty, damaged, or not really {ext} audio."
