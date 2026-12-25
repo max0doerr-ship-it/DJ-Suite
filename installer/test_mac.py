@@ -229,7 +229,8 @@ must(kept.read_text() == '{"follow_serato": false}' and not (DATA / "app" / "seg
      "a newer build brings its code and leaves saved settings alone")
 main = next(pid for pid, cmd in processes() if cmd.startswith(str(EXE)) and "--port 8791" in cmd)
 must(wait(lambda: any(w[0] == main and w[1] == 0 and w[2] >= 900 for w in windows()), 40), "Setwing has a window of its own")
-time.sleep(6)
+ask("http://127.0.0.1:8791/api/crash-reports", {"on": False})
+time.sleep(8)
 shot(f"{'dev' if FX else 'beta'}-window")
 for p in helpers():
     must(p == main or not any(w[0] == p and w[2] > 100 for w in windows()), f"part {p} shows no window")

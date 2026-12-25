@@ -72,4 +72,5 @@ def test_no_answer_is_a_no(monkeypatch):
 
 def test_settings_go_where_mac_apps_keep_them(monkeypatch):
     monkeypatch.setattr(mac, "MAC", True)
+    monkeypatch.delenv("APPDATA", raising=False)
     assert edition.roaming() == Path.home() / "Library" / "Application Support"

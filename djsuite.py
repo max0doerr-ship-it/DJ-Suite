@@ -417,7 +417,7 @@ def bring_fxbox_settings(folder: Path, settings: dict) -> None:
     """The first time Setwing's own fxbox starts, it takes the settings of the fxbox Max used
     before (copied: that fxbox folder is left exactly as it was, and still works on its own)."""
     dst = folder / "settings.json"
-    if dst.exists() or mac.MAC:  # no older fxbox on a Mac, and looking on the Desktop makes macOS ask
+    if dst.exists() or mac.PACKED:  # no older fxbox on a Mac, and looking on the Desktop makes macOS ask
         return
     try:
         old = find_other_fxbox(settings)

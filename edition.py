@@ -47,7 +47,7 @@ APP_ID = "Setwing." + EDITION.capitalize()  # the taskbar's id, the same one the
 
 
 def roaming() -> Path:
-    if mac.MAC:
+    if mac.MAC and not os.environ.get("APPDATA"):  # (the tests set it)
         return Path.home() / "Library" / "Application Support"
     return Path(os.environ.get("APPDATA") or Path.home() / ".config")
 

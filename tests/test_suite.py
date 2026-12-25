@@ -1246,10 +1246,19 @@ def live(tmp_path, monkeypatch):
     s.live_can, s.url, s.opened, s.quits, s.names, s.where = True, "http://127.0.0.1:1", [], quits, {"explorer.exe"}, folder
     monkeypatch.setattr(s, "folder", lambda name: folder)
     monkeypatch.setattr(s, "programs", lambda: s.names)
+    monkeypatch.setattr(djsuite.mac, "MAC", False)  # how it goes on Windows, wherever the tests run
     monkeypatch.setattr(djsuite, "spawn", lambda cmd, cwd, env=None, **k: s.opened.append((cmd, env)) or FakeProc())
     yield s
     se.shutdown()
     se.server_close()
+
+
+def test_live_waits_for_the_pop_out_button_on_a_mac(live, monkeypatch):
+    monkeypatch.setattr(djsuite.mac, "MAC", True)
+    live.names = {"serato dj pro"}
+    live.follow_serato()
+    assert not live.opened
+    assert live.live_window(True)["open"]
 
 
 def test_live_pops_out_with_serato_and_closes_with_it(live):
