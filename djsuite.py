@@ -807,7 +807,8 @@ class Suite:
             self._end_live()
         elif not self.live_open():
             folder = self.folder("segue")
-            if self.closing or self.over or not self.live_can or not folder or not port_open(self.ports["segue"]):
+            # A patient look: a window that crashed is brought back only once, also on a busy computer
+            if self.closing or self.over or not self.live_can or not folder or not port_open(self.ports["segue"], 2):
                 return {"ok": False, "open": False, "message": "Live isn't ready yet. Try again in a moment."}
             try:
                 self.live = spawn([*tool_python(), "-m", "ai_dj", "--window", "--port", str(self.ports["segue"]),
