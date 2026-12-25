@@ -137,7 +137,7 @@ dmg="$1"; app="$2"; setwing="$3"
 say() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
 running() { kill -0 "$setwing" 2>/dev/null || /bin/ps -axo comm= | /usr/bin/grep -Fq -- "$app/Contents/"; }
 for _ in $(seq 120); do running || break; sleep 0.5; done
-if running; then say "Setwing is still running: nothing changed"; exit 1; fi
+if running; then say "Setwing is still running: nothing changed"; exec /usr/bin/open "$app"; fi
 work="$(mktemp -d "$(dirname "$app")/.setwing-update.XXXXXX")" || { say "can't write next to $app"; exec /usr/bin/open -n "$app" --args --after-update; }
 finish() {
   [ -d "$app" ] || /bin/mv "$work/old.app" "$app"
