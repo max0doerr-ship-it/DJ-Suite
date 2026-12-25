@@ -78,6 +78,8 @@ jobs:
         run: |
           sudo apt-get install -y -q xvfb
           xvfb-run -a python -m pytest -q -rs tests
+      - if: runner.os == 'macOS'  # the MP3 and AAC tests make their files with it
+        run: brew install --quiet ffmpeg
       - if: runner.os != 'Linux'
         run: python -m pytest -q -rs tests
 
