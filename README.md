@@ -32,7 +32,7 @@ double-click `Setwing.exe`.
 
 **On a Mac.** `installer/build-mac.sh dev|beta` makes `Setwing-Dev-mac-arm64.dmg` (Apple chip) or `-x86_64` (Intel) on
 a Mac of that kind; needs macOS 14 or newer. The tests build and try all of them (`installer/test_mac.py`) and keep them under
-Artifacts. Each Setwing Dev release gets them too; testers only when Max ticks it in **Release Beta**, because nobody has
+Artifacts. Each Setwing Dev release gets them too; testers only when Max ticks it in **Release Beta** or starts **Release Mac Beta** (Mac only, a pre-release), because nobody has
 tried them with real Serato or a real LPD8 yet. The app isn't signed with an Apple developer account, so the first time macOS
 wants **Open Anyway** (`installer/mac-first-time.txt`). It does what it does on Windows, and FX makes its own MIDI port without
 loopMIDI. The pop-out doesn't open with Serato by itself (its button works), and its strip and see-through are Windows only.
