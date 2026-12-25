@@ -116,9 +116,10 @@ class Session:
     def grid_on(self) -> bool:
         return bool(self.settings.get("use_serato_grid", True))
 
-    def serato_open(self) -> bool:
+    def serato_open(self, now: bool = False) -> bool:
+        """now: look again, not a few seconds ago (before anything is written)."""
         at, running = self._serato
-        if time.time() - at > SERATO_EVERY:
+        if now or time.time() - at > SERATO_EVERY:
             try:
                 from .soundcloud import serato_running
                 running = serato_running()
@@ -578,13 +579,13 @@ class Session:
                 targets = [t for t in targets if not (t.written or t.written_at)]
             if not targets:
                 return {"ok": False, "message": "No tracks to write."}
-        if when != "now" and self.serato_open():
+        if when != "now" and self.serato_open(now=True):
             if when != "wait":
                 return {"ok": False, "serato": True, "soundcloud": any(t.soundcloud for t in targets)}
             if when == "wait":
                 self._wait_for_serato(targets)
                 return {"ok": True, "message": f"{len(targets)} track(s) get their cues when Serato DJ Pro closes."}
-        if when == "now" and any(t.soundcloud for t in targets) and self.serato_open():
+        if when == "now" and any(t.soundcloud for t in targets) and self.serato_open(now=True):
             return {"ok": False, "message": "SoundCloud tracks have to wait for Serato to close: Serato keeps their "
                                             "cues in memory and would save over the new ones."}
         with self.lock:
@@ -791,7 +792,7 @@ class Session:
             last = serato.latest_backup(settings_mod.app_dir() / "backups")
             if not last:
                 return {"ok": False, "message": "There is no write to undo."}
-            if serato.backup_has_soundcloud(last) and self.serato_open():
+            if serato.backup_has_soundcloud(last) and self.serato_open(now=True):
                 return {"ok": False, "message": "Serato DJ Pro is open. Close it, then click Undo again: Serato keeps "
                                                 "SoundCloud cues in memory and would save over the old ones."}
             self.busy = True
