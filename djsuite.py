@@ -1370,8 +1370,9 @@ def close_question(suite: Suite) -> str:
             + (", and Serato loses fxbox's pads and effects until Setwing runs again." if "fxbox" in up else "."))
 
 
-def run_native_window(url: str, suite: Suite) -> None:
-    """Setwing's own window (pywebview on WebView2), until it's closed. Blocks."""
+def run_native_window(url: str, suite: Suite, wind_up=None) -> None:
+    """Setwing's own window (pywebview on WebView2), until it's closed. Blocks.
+    wind_up: what to do when a Mac quits the whole program from here (Cmd+Q, logging off)."""
     import webview
     win = webview.create_window(APP_NAME, url, width=1280, height=860, min_size=(900, 600),
                                 background_color="#0B0B0E", text_select=True)
@@ -1381,6 +1382,8 @@ def run_native_window(url: str, suite: Suite) -> None:
         return ask_yes_no(q) if q else True  # False keeps the window open
 
     win.events.closing += on_closing
+    if mac.MAC and wind_up:
+        mac.when_quitting(wind_up)
 
     def close_for_update():
         suite.quit.wait()
@@ -1643,10 +1646,22 @@ def main(argv: list[str] | None = None) -> int:
     threading.Thread(target=upd.run_forever, args=(checking,), daemon=True, name="update-check").start()
     threading.Thread(target=suite.watch, args=(checking,), daemon=True, name="watch-tools").start()
 
+    def wind_up() -> None:
+        checking.set()
+        if suite.quit.is_set():
+            log("closing the suite for its update (no tool is running)")
+        elif not a.no_window:
+            # One app: the tools close with the window (the window asked first if Serato was open)
+            with suite.lock:  # a part that is starting right now is started first, and closed too
+                suite.over = True
+            suite.close_tools()
+        srv.shutdown()
+        reports.join(3)  # a crash noted just now is written down first (sending waits for the next time)
+
     native = not a.no_window and native_window_ok()
     try:
         if native:
-            run_native_window(url, suite)  # until the window closes
+            run_native_window(url, suite, wind_up)  # until the window closes
             log("window closed")
         else:
             browser_window_loop(suite, url, a)
@@ -1660,16 +1675,7 @@ def main(argv: list[str] | None = None) -> int:
             browser_window_loop(suite, url, a)
         except KeyboardInterrupt:
             pass
-    checking.set()
-    if suite.quit.is_set():
-        log("closing the suite for its update (no tool is running)")
-    elif not a.no_window:
-        # One app: the tools close with the window (the window asked first if Serato was open)
-        with suite.lock:  # a part that is starting right now is started first, and closed too
-            suite.over = True
-        suite.close_tools()
-    srv.shutdown()
-    reports.join(3)  # a crash noted just now is written down first (sending waits for the next time)
+    wind_up()
     return 0
 
 

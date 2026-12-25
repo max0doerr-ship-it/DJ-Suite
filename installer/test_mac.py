@@ -250,6 +250,7 @@ must(wait(lambda: status(8791)["serato"], 20), "Serato is open again")
 asking = subprocess.Popen(quit_app, stderr=subprocess.PIPE)
 box = wait(lambda: next((pid for pid, cmd in processes() if "display alert" in cmd and "Serato is open" in cmd), None), 20)
 must(box, "it asks before closing while Serato is open")
+must(wait(lambda: any(w[0] == box for w in windows()), 30), "and the question is on the screen")
 time.sleep(1)
 shot(f"{'dev' if FX else 'beta'}-question")
 os.kill(box, signal.SIGKILL)
@@ -261,5 +262,19 @@ time.sleep(5)
 subprocess.Popen(quit_app)
 must(wait(lambda: main not in helpers(), 40), "with Serato closed it just closes")
 must(wait(lambda: not helpers(), 15), "and nothing of Setwing is left running")
+
+# 7b. Its red button does the same as Quit
+subprocess.run(["open", "-n", str(APP), "--args", "--port", "8791"], check=True)
+must(wait(lambda: (s := status(8791)) and all(running(s, p) for p in parts), 180), "it opens again")
+time.sleep(3)
+clicked = subprocess.run(["osascript", "-e", 'tell application "System Events" to click (first button of first window of (first process '
+                          'whose unix id is %d) whose subrole is "AXCloseButton")' % next(
+                              pid for pid, cmd in processes() if cmd.startswith(str(EXE)) and "--port 8791" in cmd)],
+                         capture_output=True, text=True, timeout=60)
+if clicked.returncode == 0:
+    must(wait(lambda: not helpers(), 40), "the window's close button closes Setwing and its parts")
+else:  # this machine doesn't let a program click: say so rather than count it
+    print(f"::warning::the close button wasn't tried: {clicked.stderr.strip()}")
+    end_all()
 must(subprocess.run(["codesign", "--verify", "--deep", "--strict", str(APP)]).returncode == 0, "the app never changed itself")
 print("All Setwing.app checks passed.")

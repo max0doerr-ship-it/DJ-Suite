@@ -105,3 +105,19 @@ def ask_yes_no(title: str, text: str) -> bool:
 
 def pick_folder(prompt: str) -> str:
     return _osascript(["activate", "POSIX path of (choose folder with prompt (item 1 of argv))"], prompt) or ""
+
+
+_quitting = None  # kept, or macOS forgets it
+
+
+def when_quitting(do) -> None:
+    """Cmd+Q, Quit in the Dock and logging off end the program on the spot: nothing after the window's
+    loop runs. This is the last moment before that. Closing the window with its button doesn't come here."""
+    global _quitting
+    try:
+        from AppKit import NSApplicationWillTerminateNotification
+        from Foundation import NSNotificationCenter
+    except ImportError:
+        return
+    _quitting = NSNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
+        NSApplicationWillTerminateNotification, None, None, lambda _note: do())

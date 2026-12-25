@@ -570,7 +570,11 @@ def test_only_closing_the_app_stops_a_tool():
                 callers.add(fn.name)
     for b in bad[:-1]:
         assert not re.search(b, rest.lower()), ("djsuite.py outside close_tools", b)
-    assert callers == {"main", "update_action"}, callers
+    # wind_up is main's own last step, apart because a Mac's Cmd+Q comes in through the window
+    assert callers == {"main", "wind_up", "update_action"}, callers
+    main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+    assert sum(isinstance(n, ast.FunctionDef) and n.name == "wind_up" for n in ast.walk(tree)) == 1
+    assert any(isinstance(n, ast.FunctionDef) and n.name == "wind_up" for n in ast.walk(main))
     assert askers == {"ask_to_quit": {"close_tools", "close_older"}, "close_older": {"first_start"}}, askers
 
 
