@@ -308,10 +308,11 @@ if FX:
     print(f"  drum roll: {len(hits)} hits in 4 s (expected about {4 / step:.0f}), off by {off[len(off) // 2]:.1f} ms typically, "
           f"{off[int(len(off) * .95)]:.1f} ms at 95%, {off[-1]:.1f} ms at worst" if off else "  drum roll: nothing")
     must(len(hits) >= 0.9 * 4 / step and off[len(off) // 2] < 4, "a drum roll reaches Serato on time")
-    with mido.open_output(port_out) as lights:
-        lights.send(mido.Message("note_on", channel=0, note=1, velocity=127))
+    lights = mido.open_output(port_out)  # open until it's heard, as Serato's is
+    lights.send(mido.Message("note_on", channel=0, note=1, velocity=127))
     log = DATA / "app" / "fxbox" / "fxbox.log"
     must(wait(lambda: "from Serato: 90 01 7F" in log.read_text("utf-8", "replace"), 10), "fxbox hears Serato's button lights")
+    lights.close()
     text = log.read_text("utf-8", "replace")
     must("timer: exact timing" in text, "drum timing is kept while hidden")
     must("Link unavailable" not in text, "Link starts")
@@ -581,10 +582,10 @@ def tidy():
 
 
 whole = DMG.read_bytes()
-offer("Setwing-bad.dmg", whole, sha="0" * 64)
-must(not open_it() and not (ups / "Setwing-bad.dmg").exists(), "a download that isn't what GitHub said is thrown away")
+offer("Setwing-Dev-mac-bad.dmg", whole, sha="0" * 64)
+must(not open_it() and not (ups / "Setwing-Dev-mac-bad.dmg").exists(), "a download that isn't what GitHub said is thrown away")
 close_it()
-offer("Setwing-broken.dmg", whole[: len(whole) // 2])
+offer("Setwing-Dev-mac-broken.dmg", whole[: len(whole) // 2])
 must(not open_it() and wait(tidy, 20), "half a download changes nothing, and Setwing opens as it was")
 close_it()
 fake = TMP / "fake"
@@ -592,11 +593,11 @@ fake = TMP / "fake"
 (fake / f"{NAME}.app" / "Contents" / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "com.setwing.other"}))
 subprocess.run(["hdiutil", "create", "-volname", "other", "-srcfolder", str(fake), "-format", "UDZO", str(TMP / "other.dmg")], check=True,
                stdout=subprocess.DEVNULL)
-offer("Setwing-other.dmg", (TMP / "other.dmg").read_bytes())
+offer("Setwing-Dev-mac-other.dmg", (TMP / "other.dmg").read_bytes())
 must(not open_it() and wait(tidy, 20), "another app isn't put in its place")
 close_it()
 APP.parent.chmod(0o555)
-offer("Setwing-good.dmg", whole)
+offer("Setwing-Dev-mac-good.dmg", whole)
 must(not open_it(), "in a folder it can't write to, it stays as it is")
 APP.parent.chmod(0o755)
 serato = stand_in_serato()
