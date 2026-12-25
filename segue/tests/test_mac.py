@@ -51,6 +51,15 @@ class Keys(unittest.TestCase):
         keys.chord.assert_not_called()
         keys.set_clipboard.assert_not_called()
 
+    def test_the_permission_question(self):
+        """Asked once per start; and when it was given but macOS doesn't tell this program, say to reopen."""
+        asked = []
+        with mock.patch.object(mac_keys, "allowed", lambda ask=False: asked.append(ask)), \
+                mock.patch.object(mac_keys.MacKeys, "_asked", False), \
+                mock.patch.object(mac_keys, "allowed_after_reopening", lambda: len(asked) > 4):
+            self.assertEqual([mac_keys.MacKeys().why_not() for _ in range(3)], ["no_permission", "no_permission", "reopen"])
+        self.assertEqual(asked.count(True), 1)
+
     @unittest.skipUnless(sys.platform == "darwin", "asks macOS")
     def test_this_macs_keyboard(self):
         got = mac_keys.ask_layout()

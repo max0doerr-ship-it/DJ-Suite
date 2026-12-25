@@ -1573,11 +1573,13 @@ async function checkLoad(n, title, before) {
 }
 // A Mac asks before a program may press keys. After an update the switch can be on and still not count.
 const PERMISSION = `Your Mac doesn't let ${APP} press Serato's keys yet. In System Settings > Privacy & Security > Accessibility, turn on ${APP}, then try again. Already on? Remove it with the minus button and add it again.`;
+const REOPEN = `Your Mac allows it now, but ${APP} has to start again first. When you're not playing, close ${APP} and open it again.`;
 const FIND = {
   ok: "Searching Serato for it. No result? Turn on the streaming button by Serato's search box.",
   no_serato: "Open Serato first, then click the track again.",
   no_focus: "Couldn't switch to Serato. Click Serato once, then try again.",
   no_permission: PERMISSION,
+  reopen: REOPEN,
   not_here: "Finding a track in Serato works on Windows and Mac. Right-click a track to copy its name.",
 };
 for (const box of ["#list", "#shortlist"]) $(box).addEventListener("click", async e => {
@@ -1736,6 +1738,7 @@ const PREPARE = {
   old_serato: "This needs Serato DJ Pro 4 or newer.",
   unreadable: "This version of Serato keeps Prepare somewhere else, so nothing was added.",
   no_permission: PERMISSION,
+  reopen: REOPEN,
   not_here: "This works on the computer Serato runs on, with Windows or a Mac.",
   nothing_left: "You've played every track in this set.",
 };

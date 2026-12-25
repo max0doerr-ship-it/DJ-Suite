@@ -386,8 +386,8 @@ must(not any(line.startswith("KEY") for line in serato.lines()), "really nothing
 allow_keys()
 clipboard("what I copied, é")
 got = wait(lambda: (r := find("find", deja)) != "no_permission" and r, 20)
-if not got:  # this Mac tells only a program that starts afterwards
-    print("::warning::Setwing had to be opened again after the permission was given")
+if got == "reopen":  # this Mac tells only a program that starts afterwards, and Setwing says so
+    print("  it says it has to be opened again first")
     end_all()
     subprocess.run(["open", "-n", str(APP), "--args", "--port", "8791"], check=True)
     must(wait(lambda: (s := status(8791)) and all(running(s, p) for p in parts), 180), "it opens again")

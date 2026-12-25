@@ -165,13 +165,25 @@ def layout() -> dict[str, int]:
     return {}
 
 
+def _own_program(what: str):
+    env = {k: v for k, v in os.environ.items() if k != "DJSUITE_HELPER"}
+    r = subprocess.run([sys.executable, "-m", "ai_dj.mac_keys", what], capture_output=True, text=True, timeout=5,
+                       cwd=str(Path(__file__).resolve().parent.parent), env=env, stdin=subprocess.DEVNULL)
+    return json.loads(r.stdout)
+
+
+def allowed_after_reopening() -> bool:
+    """macOS may tell only programs that start after you allowed it: does a new one get to press keys?"""
+    try:
+        return _own_program("allowed") is True
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def ask_layout() -> dict[int, int]:
     """layout(), from a program of its own, by Windows' key numbers. Empty when it can't tell."""
-    env = {k: v for k, v in os.environ.items() if k != "DJSUITE_HELPER"}
     try:
-        r = subprocess.run([sys.executable, "-m", "ai_dj.mac_keys"], capture_output=True, text=True, timeout=5,
-                           cwd=str(Path(__file__).resolve().parent.parent), env=env, stdin=subprocess.DEVNULL)
-        got = {ord(c): int(code) for c, code in json.loads(r.stdout).items()}
+        got = {ord(c): int(code) for c, code in _own_program("layout").items()}
         return got if set(got) == set(map(ord, LETTERS)) else {}
     except (OSError, ValueError, AttributeError, TypeError, subprocess.SubprocessError) as exc:
         print(f"Keyboard: can't tell where the letters are: {exc}")
@@ -200,6 +212,8 @@ class MacKeys:
         """Why no key can be pressed at all, or ""."""
         if allowed():
             return ""
+        if allowed_after_reopening():
+            return "reopen"
         ask, MacKeys._asked = not MacKeys._asked, True
         return "" if allowed(ask) else "no_permission"
 
@@ -277,4 +291,4 @@ def _utf8() -> dict[str, str]:
 
 
 if __name__ == "__main__":
-    print(json.dumps(layout()))
+    print(json.dumps(allowed() if sys.argv[1:] == ["allowed"] else layout()))

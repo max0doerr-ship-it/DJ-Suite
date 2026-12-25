@@ -35,14 +35,14 @@ static void selectNow(void) {
     if (shown.count) run([NSString stringWithFormat:@"INSERT INTO selection_asset (assetlist_id, asset_id) VALUES (1, %@)", shown[at]]);
     label.stringValue = [NSString stringWithFormat:@"Search: %@\nSelected: %@", text, shown.count ? name(shown[at].integerValue) : @"-"];
 }
-static void search(void) {  // every track with a longer word of the search in its name
+static void search(void) {  // every track with a longer word of the search in its name or artist
     [shown removeAllObjects]; at = 0;
     sqlite3_stmt *s;
-    sqlite3_prepare_v2(db, "SELECT id, name FROM asset ORDER BY id", -1, &s, NULL);
+    sqlite3_prepare_v2(db, "SELECT id, name || ' ' || artist FROM asset ORDER BY id", -1, &s, NULL);
     while (sqlite3_step(s) == SQLITE_ROW) {
         NSString *n = [@((const char *)sqlite3_column_text(s, 1)) lowercaseString];
         for (NSString *w in [text.lowercaseString componentsSeparatedByString:@" "])
-            if (w.length > 5 && [n containsString:w]) { [shown addObject:@(sqlite3_column_int64(s, 0))]; break; }
+            if (w.length > 3 && [n containsString:w]) { [shown addObject:@(sqlite3_column_int64(s, 0))]; break; }
     }
     sqlite3_finalize(s);
     sqlite3_prepare_v2(db, "UPDATE assetlist_context SET filter_raw_text = ? WHERE id = 1", -1, &s, NULL);
