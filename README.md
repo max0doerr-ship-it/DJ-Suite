@@ -30,6 +30,15 @@ need (no Python to install). Windows may say "Windows protected your PC" the fir
 signed): press **More info**, then **Run anyway**. Without installing: unzip `Setwing-Beta-windows.zip` and
 double-click `Setwing.exe`.
 
+**On a Mac.** `installer/build-mac.sh dev|beta` makes `Setwing-Dev-mac-arm64.dmg` (Apple chip) or `-x86_64` (Intel) on
+a Mac of that kind; needs macOS 14 or newer. The tests build and try all of them (`installer/test_mac.py`) and keep them under
+Artifacts. They are not in a release yet: nobody has tried them with real Serato or a real LPD8. The app isn't signed with an
+Apple developer account, so the first time macOS wants **Open Anyway** (`installer/mac-first-time.txt`). The same as on
+Windows: Live, Sets, Cues, and FX in Dev, which makes its own MIDI port without loopMIDI. Not there yet: Find, load and Add
+to Prepare in Serato, controller buttons, the pop-out opening with Serato by itself (its button works), and updates.
+Settings are in `~/Library/Application Support/DJ Suite Dev` or `Setwing Beta`; the parts run from `app` in there, because an
+app on a Mac can't change itself (`mac.py`).
+
 **One app.** Setwing opens one window of its own (Windows' WebView2, the engine Windows apps use; no
 browser) and runs fxbox, Segue and QueSet inside it, out of sight: nothing else opens, and they show up in
 Task Manager under Setwing. Opening Setwing again while it's open brings its window to the front.
@@ -108,10 +117,11 @@ background while Serato is closed, the same crash once a day. They go to the add
 
 **Feedback.** The Feedback button opens a Google form in the browser. Setwing itself sends nothing for it.
 
-**Tests** (all run on every pull request, Windows and Linux):
+**Tests** (all run on every pull request, Windows, Mac and Linux):
 
 - suite: `python -m pytest tests` (SUITE tests, the updater included)
 - Setwing.exe (Windows): `installer\build.ps1 -Edition dev` or `beta` (builds the exe and stages `out\Setwing`), then `installer\test-exe.ps1 -App "out\Setwing"`
+- Setwing.app (Mac): `installer/build-mac.sh dev` or `beta`, then `python installer/test_mac.py dist-mac/*.dmg` (on a throwaway Mac: it uses the real settings folders)
 - setup (Windows): `iscc /DEdition=Dev "/DStage=%CD%\out\Setwing" installer\dj-suite.iss` (or `Beta`), then `installer\test-installer.ps1 -Setup dist\Setwing-Dev-Setup.exe`
 - Segue: `cd segue` then `python -m unittest discover -s tests -t .` (259 tests)
 - fxbox: `cd fxbox` then `python tests.py` (55 tests)

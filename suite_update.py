@@ -63,7 +63,7 @@ def newer(a: str, b: str) -> bool:
 class Updater:
     """What the update bar shows, and the three things it can do: check, download, install.
 
-    state: off (a developer checkout, or not Windows), idle, checking, up_to_date, offline,
+    state: off (a developer checkout, or a Mac for now), idle, checking, up_to_date, offline,
     available, downloading, ready (downloaded and checked), installing, failed.
     """
 

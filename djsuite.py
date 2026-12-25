@@ -41,16 +41,18 @@ from urllib.parse import urlparse
 
 import crash_reports
 import edition
+import mac
 import suite_update
 
 VERSION = "0.6.3"
 # Setwing.exe: the folder the exe is in (shell.html, the tools' folders and the rest sit there).
 FROZEN = bool(getattr(sys, "frozen", False))
-HERE = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
+HERE = edition.HERE
 # Setwing carries its own copies of the tools, next to this file: segue/, fxbox/ and queset/
 # (with queset/dist/QueSet/QueSet.exe once it's built). The suite uses those first. Each one
 # still runs on its own from its folder, exactly as before.
-BUNDLE = HERE
+# On a Mac they run from a copy outside Setwing.app, which main() brings up to date (mac.py).
+BUNDLE = edition.data_dir() / "app" if mac.PACKED else HERE
 PORT = 8770  # the suite's own page
 BUILD = edition.EDITION  # "dev" or "beta"
 APP_NAME = edition.NAME  # "Setwing Dev" or "Setwing Beta" (edition.py)
@@ -377,7 +379,9 @@ def _toolhelp():
 
 
 def running_programs() -> set[str]:
-    """Lower-case names of the running .exe files (Windows; empty elsewhere)."""
+    """Lower-case names of the running programs (Windows and Mac; empty elsewhere)."""
+    if mac.MAC:
+        return mac.program_names()
     if os.name != "nt":
         return set()
     try:
@@ -403,7 +407,8 @@ def running_programs() -> set[str]:
 
 
 def serato_open(names: set[str]) -> bool:
-    return any(n.startswith("serato dj") and n.endswith(".exe") for n in names)
+    """Windows lists "serato dj pro.exe", a Mac "serato dj pro"."""
+    return any(n.startswith("serato dj") and (mac.MAC or n.endswith(".exe")) for n in names)
 
 
 # ------------------------------------------------------------------ starting a tool
@@ -412,7 +417,7 @@ def bring_fxbox_settings(folder: Path, settings: dict) -> None:
     """The first time Setwing's own fxbox starts, it takes the settings of the fxbox Max used
     before (copied: that fxbox folder is left exactly as it was, and still works on its own)."""
     dst = folder / "settings.json"
-    if dst.exists():
+    if dst.exists() or mac.MAC:  # no older fxbox on a Mac, and looking on the Desktop makes macOS ask
         return
     try:
         old = find_other_fxbox(settings)
@@ -769,7 +774,7 @@ class Suite:
         """Look at the helpers every couple of seconds: one that crashed after running starts
         again by itself (at most RESTARTS times in RESTART_WINDOW), and the others are never
         touched. Only a port check per helper: no requests, so it costs next to nothing."""
-        self.live_can = os.name == "nt" and native_window_ok()
+        self.live_can = (os.name == "nt" or mac.MAC) and native_window_ok()
         while not stop.wait(WATCH_EVERY):
             for look_at in (self.check_crashes, self.follow_serato):
                 try:
@@ -846,7 +851,7 @@ class Suite:
                 self.serato_gone = 0
                 if not self.live_popped and self.live_can and port_open(self.ports["segue"]):
                     self.live_popped = True
-                    if self.pops_out():
+                    if not mac.MAC and self.pops_out():  # on a Mac only with the Pop out button
                         self._live_window(True, focus=False)
                 return
             self.serato_gone += 1
@@ -1081,6 +1086,8 @@ class Suite:
 
 def ask_path(what: str) -> str:
     """Windows' file or folder dialog, on top of everything."""
+    if mac.MAC:  # Tk outside the main thread takes the whole program down there
+        return "" if what == "queset" else mac.pick_folder(f"Pick {NAMES[what]}'s folder")
     try:
         import tkinter as tk
         from tkinter import filedialog
@@ -1326,7 +1333,9 @@ def native_window_ok() -> bool:
 
 
 def ask_yes_no(text: str, title: str = APP_NAME) -> bool:
-    """Windows' own Yes/No box, on top. Yes is the default button. Elsewhere: yes."""
+    """The system's own Yes/No box, on top. Yes is the default button. On Linux: yes."""
+    if mac.MAC:
+        return mac.ask_yes_no(title, text)
     if os.name != "nt":
         return True
     import ctypes
@@ -1411,6 +1420,8 @@ def window_gone(suite: Suite, now: float, last_tick: float) -> bool:
 def _cant_start(msg: str) -> int:
     """Say why the suite didn't open. With pythonw there's no console, so a box on screen."""
     log(msg)
+    if mac.PACKED and not os.environ.get("DJSUITE_NO_POPUP"):
+        mac.tell(APP_NAME, msg)
     if os.name == "nt" and not os.environ.get("DJSUITE_NO_POPUP"):
         try:
             import ctypes
@@ -1581,6 +1592,14 @@ def main(argv: list[str] | None = None) -> int:
     busy = parts_of_other() or first_start()
     if busy:
         return _cant_start(busy)
+    if mac.PACKED and not (BUNDLE.is_dir() and any(port_open(p) for p in (FXBOX_PORT, SEGUE_PORT, QUESET_PORT))):
+        # (a part still running from before keeps the code it has: the next start brings the new one)
+        try:
+            n = mac.bring_parts(HERE / "parts", BUNDLE)
+            log(f"brought the parts to {BUNDLE} ({n} files)") if n else None
+        except OSError as exc:
+            return _cant_start(f"{APP_NAME} couldn't copy its files to {BUNDLE} ({exc.strerror or exc}). "
+                               "Is the disk full?")
 
     if os.environ.get("DJSUITE_TRACE", "").isdigit():
         # Tests: every thread's stack into trace.log every N seconds, to see where a hang is
@@ -1600,7 +1619,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         log(f"update waits: {r.get('message')}")
     rep = suite.reporter = crash_reports.Reporter(
-        HERE, VERSION, BUILD, APP_DIR, suite.settings, lambda d: save_settings(d, suite.settings_file),
+        BUNDLE, VERSION, BUILD, APP_DIR, suite.settings, lambda d: save_settings(d, suite.settings_file),
         lambda: serato_open(suite.programs()), log=log)
     try:
         srv = _Server(("127.0.0.1", a.port), make_handler(suite))

@@ -885,10 +885,11 @@ class Session:
 
     def reveal(self, key: str) -> dict:
         t = self.tracks.get(key)
-        if t is None or t.soundcloud or os.name != "nt":
+        if t is None or t.soundcloud or not (os.name == "nt" or sys.platform == "darwin"):
             return {"ok": False, "message": ""}
         try:
-            subprocess.Popen(["explorer", "/select,", str(t.path)])
+            subprocess.Popen(["/usr/bin/open", "-R", str(t.path)] if sys.platform == "darwin" else
+                             ["explorer", "/select,", str(t.path)])
         except OSError as exc:
             return {"ok": False, "message": f"Couldn't open the folder: {exc}"}
         return {"ok": True}
@@ -914,8 +915,27 @@ class Session:
         return {"ok": True, "message": "The QueSet window is opening."}
 
 
+def _mac_paths(what: str, start: str) -> list[str]:
+    """The Mac's own dialog, through osascript: Tk outside the main thread would end QueSet there."""
+    at = " default location (POSIX file (item 1 of argv))" if start and os.path.isdir(start) else ""
+    choose = (f'set picked to {{choose folder with prompt "Choose a music folder (subfolders included)"{at}}}'
+              if what == "folder" else
+              f'set picked to choose file with prompt "Choose tracks" of type {{"public.audio", "public.mpeg-4"}}{at}'
+              " with multiple selections allowed")
+    script = ["on run argv", "activate", choose, 'set out to ""', "repeat with p in picked",
+              "set out to out & POSIX path of p & linefeed", "end repeat", "return out", "end run"]
+    try:
+        r = subprocess.run(["/usr/bin/osascript", *(x for line in script for x in ("-e", line)), start],
+                           capture_output=True, timeout=1800, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [p for p in r.stdout.decode("utf-8", "replace").splitlines() if p] if r.returncode == 0 else []
+
+
 def ask_paths(what: str, start: str) -> list[str]:
-    """Windows' own dialog, on top of everything: a folder, or tracks."""
+    """The system's own dialog, on top of everything: a folder, or tracks."""
+    if sys.platform == "darwin":
+        return _mac_paths(what, start)
     try:
         import tkinter as tk
         from tkinter import filedialog

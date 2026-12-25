@@ -1,0 +1,107 @@
+"""What Setwing needs on a Mac that Windows does another way.
+
+Setwing.app must never change itself: macOS may run it from a read-only place, and an update replaces
+all of it. Segue and fxbox keep their settings, sets and logs next to their code, so on a Mac the
+parts run from a copy in Setwing's own folder in ~/Library/Application Support (its "app" folder),
+brought up to date when a newer Setwing opens. What the parts saved there is never touched.
+
+Standard library only, and no imports from the suite: edition.py needs it before anything else.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+MAC = sys.platform == "darwin"
+PACKED = MAC and bool(getattr(sys, "frozen", False))  # running as Setwing.app
+STAMP = "installed.json"  # in the parts' folder: which build it came from, and the files it brought
+BUILD_ID = "build.txt"  # in the packed folder, written by installer/build-mac.sh
+
+
+def packed_dir() -> Path:
+    """Setwing's own files inside Setwing.app (Contents/MacOS/Setwing -> Contents/Resources/setwing)."""
+    return Path(sys.executable).resolve().parent.parent / "Resources" / "setwing"
+
+
+def _build(packed: Path) -> str:
+    try:
+        return (packed / BUILD_ID).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _installed(dst: Path) -> dict:
+    try:
+        d = json.loads((dst / STAMP).read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def bring_parts(packed: Path, dst: Path) -> int:
+    """Copy the parts' code out of Setwing.app, if this build's isn't there yet. Files the parts made
+    themselves stay, and so does a drum sound that was changed; code an older build had and this one
+    doesn't goes. Returns how many files were written. Raises OSError when the disk doesn't let it."""
+    build, was = _build(packed), _installed(dst)
+    if build and was.get("build") == build:
+        return 0
+    files = sorted(str(f.relative_to(packed)) for f in packed.rglob("*") if f.is_file())
+    n = 0
+    for rel in files:
+        to = dst / rel
+        if "samples" in Path(rel).parts and to.exists():
+            continue
+        to.parent.mkdir(parents=True, exist_ok=True)
+        tmp = to.with_name(to.name + ".new")
+        shutil.copyfile(packed / rel, tmp)
+        os.replace(tmp, to)  # never half a file
+        n += 1
+    for rel in set(map(str, was.get("files") or [])) - set(files):
+        if ".." not in Path(rel).parts and not Path(rel).is_absolute():
+            (dst / rel).unlink(missing_ok=True)
+    tmp = dst / (STAMP + ".new")
+    tmp.write_text(json.dumps({"build": build, "files": files}), encoding="utf-8")
+    os.replace(tmp, dst / STAMP)  # last: a copy that stopped halfway is done again next time
+    return n
+
+
+def program_names() -> set[str]:
+    """Lower-case names of the running programs ("serato dj pro"). Empty when it can't tell."""
+    try:
+        out = subprocess.run(["/bin/ps", "-axo", "comm="], capture_output=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    lines = out.decode("utf-8", "replace").splitlines()
+    return {line.strip().rsplit("/", 1)[-1].lower() for line in lines if line.strip()}
+
+
+def _osascript(lines: list[str], *args: str, timeout: float | None = None) -> str | None:
+    """Run a few lines of AppleScript. Texts go in as arguments, never into the script."""
+    cmd = ["/usr/bin/osascript"]
+    for line in ["on run argv", *lines, "end run"]:
+        cmd += ["-e", line]
+    try:
+        r = subprocess.run([*cmd, *args], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def tell(title: str, text: str) -> None:
+    _osascript(["activate", "display alert (item 1 of argv) message (item 2 of argv) as warning"], title, text)
+
+
+def ask_yes_no(title: str, text: str) -> bool:
+    """A Yes/No box. No when it can't be shown: it asks before something that can cut a set."""
+    out = _osascript(["activate", 'display alert (item 1 of argv) message (item 2 of argv) as warning '
+                      'buttons {"No", "Yes"} default button "Yes" cancel button "No"'], title, text)
+    return out is not None and "Yes" in out
+
+
+def pick_folder(prompt: str) -> str:
+    return _osascript(["activate", "POSIX path of (choose folder with prompt (item 1 of argv))"], prompt) or ""

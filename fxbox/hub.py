@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -425,6 +426,14 @@ class Midi:
 def serato_pids():
     """The process ids of a running Serato (empty: not running, None: can't
     tell). Another id means Serato was restarted, with everything off again."""
+    if sys.platform == "darwin":
+        try:
+            r = subprocess.run(["/bin/ps", "-axo", "pid=,comm="], capture_output=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        rows = [line.split(None, 1) for line in r.stdout.decode("utf-8", "replace").splitlines()]
+        return sorted(int(p[0]) for p in rows if len(p) == 2 and p[0].isdigit()
+                      and p[1].rsplit("/", 1)[-1].lower().startswith("serato dj"))
     if sys.platform != "win32":
         return None
     import ctypes.wintypes as wt
@@ -694,7 +703,8 @@ class Hub:
             self.error = f"Can't read MIDI devices: {str(err).rstrip('.')}. " + REPAIR
             return False
         if port is None:
-            self.error = ("No MIDI cable to Serato yet. Press Install MIDI cable in Serato "
+            self.error = (f"Couldn't make the MIDI port to Serato. {REPAIR}" if sys.platform == "darwin" else
+                          "No MIDI cable to Serato yet. Press Install MIDI cable in Serato "
                           "setup (one time, Windows asks for permission).")
             return False
         import mido
@@ -1526,7 +1536,10 @@ def make_handler(hub, shutdown):
                 elif p == "/api/drum_files":
                     folder = os.path.join(HERE, "samples")
                     try:
-                        os.startfile(folder)          # Windows: opens it in Explorer
+                        if sys.platform == "darwin":
+                            subprocess.run(["/usr/bin/open", folder], check=True, timeout=10)
+                        else:
+                            os.startfile(folder)      # Windows: opens it in Explorer
                         hub.say("ok", "Drag fxbox snare.wav onto Serato's Sampler slot 1 and "
                                       "fxbox kick.wav onto slot 2.", seconds=60)
                     except Exception as e:
@@ -1988,6 +2001,8 @@ def fine_timer():
     hit could land up to 15 ms late (a 1/32 roll at 134 BPM is 56 ms apart:
     that's audibly off). Ask Windows for 1 ms timing while fxbox runs (the
     same thing DJ and audio apps do)."""
+    if sys.platform == "darwin":
+        stay_awake()
     if os.name != "nt":
         return
     try:
@@ -1997,6 +2012,22 @@ def fine_timer():
     except Exception as e:
         log.info("timer: couldn't set 1 ms timing: %s", e)
     keep_fine_timer()
+
+
+_awake = None
+
+
+def stay_awake():
+    """macOS bundles the wake-ups of a program without a window to save power. Tell it this one is
+    keeping time, for as long as fxbox runs."""
+    global _awake
+    try:
+        from Foundation import NSProcessInfo
+        # NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical
+        _awake = NSProcessInfo.processInfo().beginActivityWithOptions_reason_(0x00EFFFFF | 0xFF00000000, "drum timing")
+        log.info("timer: exact timing (macOS)")
+    except Exception as e:
+        log.info("timer: couldn't ask macOS for exact timing: %s", e)
 
 
 class PowerThrottling(ctypes.Structure):

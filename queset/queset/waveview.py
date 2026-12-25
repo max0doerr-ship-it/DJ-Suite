@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import bisect
 import copy
+import sys
 import tkinter as tk
 from tkinter import simpledialog
 
@@ -73,6 +74,9 @@ class WaveformView(tk.Canvas):
         self.bind("<ButtonRelease-1>", self._release)
         self.bind("<Double-Button-1>", self._add)
         self.bind("<Button-3>", self._menu)
+        if sys.platform == "darwin":      # Tk counts a Mac's right button as the second
+            self.bind("<Button-2>", self._menu)
+            self.bind("<Control-Button-1>", self._menu)
         for key, bars in (("<Left>", -1), ("<Right>", 1)):
             self.bind(key, lambda e, d=bars: self._nudge(d, beats=bool(e.state & 0x0001)))
         self.bind("<Delete>", lambda e: self._sel and self._delete(self._sel))

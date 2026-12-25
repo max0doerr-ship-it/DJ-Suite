@@ -21,6 +21,7 @@ import shutil
 import sqlite3
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
@@ -45,6 +46,11 @@ def metadata_dir() -> Path:
 
 
 def library_db() -> Path:
+    if sys.platform == "darwin":      # the same two places Segue looks for Serato's library
+        home = Path.home()
+        places = [home / "Library" / "Application Support" / "Serato" / "Library", home / "Music" / "Serato" / "Library"]
+        return next((p / "soundcloud.sqlite" for p in places if (p / "soundcloud.sqlite").is_file()),
+                    places[0] / "soundcloud.sqlite")
     base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
     return Path(base) / "Serato" / "Library" / "soundcloud.sqlite"
 
@@ -635,6 +641,13 @@ def _serato_open(max_age: float) -> bool:
 
 
 def serato_running() -> bool:
+    if sys.platform == "darwin":
+        try:
+            out = subprocess.run(["/bin/ps", "-axo", "comm="], capture_output=True, timeout=10, check=True).stdout
+        except (OSError, subprocess.SubprocessError):
+            return True      # can't tell: never write to Serato's files on a guess
+        names = [n.strip().rsplit("/", 1)[-1].lower() for n in out.decode("utf-8", "replace").splitlines()]
+        return any(n.startswith("serato dj") for n in names)
     if os.name != "nt":
         return False
     try:

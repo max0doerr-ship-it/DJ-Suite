@@ -1,0 +1,12 @@
+1. Drag @NAME@ onto Applications.
+
+2. Open @NAME@ from Applications. macOS says it can't check it, because it isn't from the App Store.
+   Press Done.
+
+3. Open System Settings > Privacy & Security, scroll down to Security and press Open Anyway.
+   You only do this once.
+
+Your Mac may ask if @NAME@ can use your folders or find devices on your network. Say yes: that is
+how it reads your tracks and follows Serato.
+
+Serato only looks for MIDI devices when it opens, so open @NAME@ before Serato.

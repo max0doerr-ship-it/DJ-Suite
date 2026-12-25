@@ -98,7 +98,7 @@ def safe_file(path: str, here: Path) -> str:
     if p.lower().startswith(root.lower()):
         rest = p[len(root):]
     else:
-        m = re.search(r"/(?:site-packages|_internal|[Ll]ib/python3\.\d+|Python3\d+/Lib)/(.+)$", p)
+        m = re.search(r"/(?:site-packages|_internal|Contents/Frameworks|[Ll]ib/python3\.\d+|Python3\d+/Lib)/(.+)$", p)
         rest = "lib/" + m.group(1).rsplit("site-packages/", 1)[-1] if m else p
         if _RELATIVE.match(rest) and not m and not (here / rest).is_file():
             rest = "lib/" + rest  # packed into Setwing.exe, and not a file of Setwing's own

@@ -567,6 +567,9 @@ class QueSetApp:
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._on_select())
         self.tree.bind("<Delete>", lambda e: self._remove_selected())
         self.tree.bind("<Button-3>", self._track_menu)
+        if sys.platform == "darwin":      # Tk counts a Mac's right button as the second
+            self.tree.bind("<Button-2>", self._track_menu)
+            self.tree.bind("<Control-Button-1>", self._track_menu)
         self.empty = tk.Frame(holder, bg=PANEL)
         tk.Label(self.empty, text="No tracks yet", bg=PANEL, fg=TEXT, font=FONT_H1).pack(pady=(0, 6))
         tk.Label(self.empty, text="Add the folder with your music (your USB stick works),\n"
@@ -1239,6 +1242,8 @@ class QueSetApp:
         try:
             if os.name == "nt":
                 subprocess.Popen(["explorer", "/select,", str(path)])
+            elif sys.platform == "darwin":
+                subprocess.Popen(["/usr/bin/open", "-R", str(path)])
             else:
                 subprocess.Popen(["xdg-open", str(path.parent)])
         except OSError:
@@ -1540,7 +1545,7 @@ class QueSetApp:
             if os.name == "nt":
                 os.startfile(str(path))          # noqa: S606 (opens Explorer on QueSet's own folder)
             else:
-                subprocess.Popen(["xdg-open", str(path)])
+                subprocess.Popen(["/usr/bin/open" if sys.platform == "darwin" else "xdg-open", str(path)])
         except OSError:
             pass
 
