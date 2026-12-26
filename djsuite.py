@@ -324,7 +324,7 @@ def ask_to_quit(name: str, port: int) -> bool:
             log(f"{name} finishes its work first, then closes")
             return True
         log(f"asked {name} to quit")
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, http.client.HTTPException) as exc:  # a part can be gone before its answer is out
         log(f"asking {name} to quit: {exc}")
     return False
 
