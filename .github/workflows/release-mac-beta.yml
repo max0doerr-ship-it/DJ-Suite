@@ -1,0 +1,70 @@
+name: Release Mac Beta
+
+# Gives Mac testers a Setwing Beta of their own, before the Mac downloads come with the normal releases:
+# builds main for both kinds of Mac, tries it, and publishes it as the pre-release mac-beta-v<version>.
+# Windows testers get nothing from this: Setwing on Windows never looks at it, and the latest release
+# stays the same. Only Max starts this: Actions > Release Mac Beta > Run workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: installer/build-mac.sh beta
+      - run: python installer/test_mac.py dist-mac/*.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-beta-${{ matrix.os }}
+          path: dist-mac/*.dmg
+          if-no-files-found: error
+
+  publish:  # only once both Macs passed
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mac-beta-*
+          path: dist-mac
+          merge-multiple: true
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="$(python3 -c 'import re; print(re.search(r"^VERSION = \"([^\"]+)\"", open("djsuite.py").read(), re.M).group(1))')"
+          ls dist-mac/Setwing-Beta-mac-arm64.dmg dist-mac/Setwing-Beta-mac-x86_64.dmg
+          cat > notes.md <<'END'
+          The first Setwing Beta for the Mac: Live, Sets and Cues for Serato (FX comes later). Needs macOS 14 or newer.
+
+          **Which one?** Apple menu > About This Mac. It says **Chip: Apple M...**: `Setwing-Beta-mac-arm64.dmg`. It says **Processor: Intel**: `Setwing-Beta-mac-x86_64.dmg`.
+
+          **The first time**
+          1. Open the download and drag Setwing Beta onto Applications.
+          2. Open it from Applications. Your Mac says it can't check it. Press **Done**.
+          3. Open System Settings > Privacy & Security, scroll down and press **Open Anyway**.
+
+          To find and load tracks in Serato, Setwing presses Serato's keys. Your Mac asks for that the first time: turn on Setwing Beta under Privacy & Security > Accessibility, then close Setwing and open it again.
+
+          It passed its tests on GitHub's Macs, but nobody has used it with real Serato yet. Try it at home first, not at a gig.
+
+          On Windows? Get [Setwing Beta for Windows](https://github.com/setwingg/DJ-Suite/releases/latest).
+          END
+          gh release create "mac-beta-v$v" dist-mac/Setwing-Beta-mac-arm64.dmg dist-mac/Setwing-Beta-mac-x86_64.dmg \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "Setwing Beta $v for Mac (first test version)" --notes-file notes.md

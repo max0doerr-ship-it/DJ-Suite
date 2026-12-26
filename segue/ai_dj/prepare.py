@@ -3,7 +3,7 @@
 Serato gives other apps no way to add to Prepare, but its own keys do: search for the track
 (Ctrl+F), move from the search box to the results (Tab) and press Ctrl+P. That works for
 SoundCloud tracks as well as files. Checked by hand on Max's Serato DJ Pro 5.2 (Dec 21 2026):
-Ctrl+P does nothing while the search box still has the keyboard, so the Tab matters.
+Ctrl+P (Command+P on a Mac) does nothing while the search box still has the keyboard, so the Tab matters.
 
 Serato 4 and 5 keep what's in Prepare, and which search result is selected, in master.sqlite.
 Reading that (never writing it) means Segue only presses Ctrl+P when the selected track is the
@@ -13,7 +13,6 @@ really landed in Prepare. Serato 3 has no such database, so this needs Serato 4 
 
 from __future__ import annotations
 
-import os
 import sqlite3
 import threading
 import time
@@ -21,7 +20,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .serato import _ro_connect, stream_id, stream_service
-from .serato_find import CTRL, DOWN, TO_FIRST_RESULT, Keys, search_text, serato_keys, take_clipboard
+from .serato_find import CTRL, DOWN, TO_FIRST_RESULT, Keys, keys_here, search_text, serato_keys, take_clipboard, why_not
 from .sets import same_track
 
 TAB = 0x09
@@ -100,8 +99,8 @@ class Prepare:
     def start(self, set_id: str, tracks: list[dict], db: Path | None) -> dict[str, Any]:
         """Begin adding tracks. The status has 'result' once it's over: "ok" or why it stopped."""
         why = None
-        if self._keys is None and os.name != "nt":
-            why = "not_windows"
+        if self._keys is None and keys_here() is None:
+            why = "not_here"
         elif not db:
             why = "old_serato"
         elif not tracks:
@@ -137,10 +136,12 @@ class Prepare:
 
     def _add_all(self, tracks: list[dict], db: Path) -> str:
         there = in_prepare(db)
-        keys = self._keys or Keys()
+        keys = self._keys or keys_here()
         hwnd = keys.find_serato()
         if not hwnd:
             return "no_serato"
+        if why := why_not(keys):
+            return why
         if not keys.focus(hwnd):
             return "no_focus"
 

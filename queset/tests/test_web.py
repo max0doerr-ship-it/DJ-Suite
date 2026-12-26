@@ -131,12 +131,23 @@ def serato_colors():
     return set(SERATO_COLORS.values())
 
 
+def test_serato_that_opened_a_second_ago_is_seen_before_writing(monkeypatch):
+    """The page's last look for Serato can be a few seconds old: a write looks again."""
+    from queset import soundcloud
+    s = web.Session()
+    s._serato = (time.time(), False)
+    monkeypatch.setattr(soundcloud, "serato_running", lambda: True)
+    monkeypatch.setattr(s, "tracks", {"a": type("T", (), {"soundcloud": False, "path": "a"})()})
+    r = s.write(None)
+    assert not r["ok"] and r["serato"]
+
+
 def test_serato_open_asks_before_writing(tmp_path, monkeypatch):
     s = web.Session()
     f = tmp_path / "a.mp3"
     f.write_bytes(b"")
     s.add_paths([str(f)])
-    monkeypatch.setattr(s, "serato_open", lambda: True)
+    monkeypatch.setattr(s, "serato_open", lambda now=False: True)
     r = s.write(None)
     assert r == {"ok": False, "serato": True, "soundcloud": False} and not s.busy
     monkeypatch.setattr(web.Session, "_serato_watch", lambda self: None)
@@ -283,3 +294,11 @@ def test_queset_code_inside_dj_suite_exe_is_not_queset_exe(monkeypatch):
     assert (queset.base_dir() / "assets" / "web.html").is_file()  # its own folder, not Setwing's bundle
     monkeypatch.setattr(sys, "executable", r"C:\QueSet\QueSet.exe")
     assert queset.is_queset_exe()
+
+
+def test_it_opens_without_looking_the_computers_name_up(monkeypatch):
+    """That lookup takes half a minute on some Macs, and Cues stayed empty meanwhile."""
+    def asked(*a):
+        raise AssertionError("looked the name up")
+    monkeypatch.setattr("socket.getfqdn", asked)
+    web._Server(("127.0.0.1", 0), None).server_close()

@@ -103,10 +103,28 @@ def test_serato_check_survives_non_ascii_process_names(monkeypatch):
     class Done:
         stdout = '"Serato DJ Pro.exe","123"\r\n"Caf\u00e9 Player.exe","9"\r\n'.encode("cp850") + b"\x81\x8d\xff"
     monkeypatch.setattr(sc.os, "name", "nt")
+    monkeypatch.setattr(sc.sys, "platform", "win32")
     monkeypatch.setattr(sc.subprocess, "run", lambda *a, **k: Done())
     assert sc.serato_running() is True
     Done.stdout = b'"explorer.exe","1"\r\n\x81\x8d'
     assert sc.serato_running() is False
+
+
+def test_serato_check_on_a_mac_never_guesses(monkeypatch):
+    import queset.soundcloud as sc
+
+    class Done:
+        stdout = "/sbin/launchd\n/Applications/Serato DJ Pro.app/Contents/MacOS/Serato DJ Pro\n".encode()
+    monkeypatch.setattr(sc.sys, "platform", "darwin")
+    monkeypatch.setattr(sc.subprocess, "run", lambda *a, **k: Done())
+    assert sc.serato_running() is True
+    Done.stdout = b"/sbin/launchd\nCaf\xc3\xa9 Player\n"
+    assert sc.serato_running() is False
+
+    def cant(*a, **k):
+        raise OSError("no ps")
+    monkeypatch.setattr(sc.subprocess, "run", cant)
+    assert sc.serato_running() is True      # can't tell: Serato's files are left alone
 
 
 # ---------------------------------------------------------------------------------------------------- odd audio

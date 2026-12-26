@@ -1,6 +1,6 @@
 name: Tests
 
-# Every part of Setwing, on Windows (what Max runs) and Linux.
+# Every part of Setwing, on Windows (what Max runs), Mac and Linux.
 on:
   push:
     branches: [main]
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -51,7 +51,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - if: runner.os == 'Windows'
+      - if: runner.os != 'Linux'
         run: python -m pip install -r requirements.txt
       - if: runner.os == 'Linux'  # python-rtmidi needs ALSA headers on Linux; the tests don't need it
         run: |
@@ -63,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -78,7 +78,9 @@ jobs:
         run: |
           sudo apt-get install -y -q xvfb
           xvfb-run -a python -m pytest -q -rs tests
-      - if: runner.os == 'Windows'
+      - if: runner.os == 'macOS'  # the MP3 and AAC tests make their files with it
+        run: brew install --quiet ffmpeg
+      - if: runner.os != 'Linux'
         run: python -m pytest -q -rs tests
 
   # Setwing.exe and the one-click setup, for real on Windows: the exe runs every tool inside
@@ -130,4 +132,31 @@ jobs:
         with:
           name: setup-screenshots-${{ matrix.edition }}
           path: setup-screenshots
+          if-no-files-found: ignore
+
+  # Setwing.app, for real on a Mac with an Apple chip and one with an Intel chip: built, put in its
+  # download, and used from there (installer/test_mac.py says what it tries)
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [dev, beta]
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: installer/build-mac.sh ${{ matrix.edition }}
+      - run: python installer/test_mac.py dist-mac/*.dmg mac-pictures
+      # to try it on a real Mac before it's released: on the Tests run, under Artifacts
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: Setwing-${{ matrix.edition }}-${{ matrix.os == 'macos-15' && 'mac-apple-chip' || 'mac-intel' }}-test
+          path: |
+            dist-mac/*.dmg
+            mac-pictures/*.jpg
+          retention-days: 14
           if-no-files-found: ignore

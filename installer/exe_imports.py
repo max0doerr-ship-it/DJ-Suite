@@ -304,6 +304,10 @@ try:
 except Exception:
     pass
 try:
+    import rtmidi
+except Exception:
+    pass
+try:
     import runpy
 except Exception:
     pass

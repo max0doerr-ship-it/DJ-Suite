@@ -9,6 +9,10 @@ on:
       version:
         description: The Setwing Dev version you tried and want testers to get, like 0.6.0
         required: true
+      mac:
+        description: Give testers the Mac downloads too (only once someone tried them with real Serato)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -58,3 +62,26 @@ jobs:
           gh release create "v$VERSION" dist/Setwing-Beta-Setup.exe Setwing-Beta-windows.zip --target "$(git rev-parse HEAD)" \
             --latest --title "Setwing Beta $VERSION" \
             --notes "Setwing Beta $VERSION: Live, Sets and Cues for Serato (FX comes later). Download Setwing-Beta-Setup.exe and double-click it: no admin password needed. Already have Setwing Beta? It offers this update by itself. The zip is the same app without installing: double-click Setwing.exe."
+
+  # The Mac downloads, added to the same release, only when asked for
+  mac:
+    needs: release
+    if: inputs.mac
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/dev-v${{ inputs.version }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: installer/build-mac.sh beta
+      - run: python installer/test_mac.py dist-mac/*.dmg
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: gh release upload "v$VERSION" dist-mac/*.dmg

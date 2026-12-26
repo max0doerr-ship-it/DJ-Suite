@@ -40,18 +40,18 @@ def _app(tmp_path, monkeypatch):
 def test_window_size_is_remembered(tmp_path, monkeypatch):
     root, app = _app(tmp_path, monkeypatch)
     try:
-        root.geometry("1010x690+0+0")     # fits the 1024x768 screen of the CI runner
+        root.geometry("1010x680+0+0")     # fits the 1024x768 screen of the CI runners, with a Mac's menu bar and Dock
         root.update()
         app._save_window()
         saved = json.loads((tmp_path / "appdata" / "QueSet" / "settings.json").read_text())["window"]
-        assert saved["geometry"].startswith("1010x690")
+        assert saved["geometry"].startswith("1010x680")
         assert saved["zoomed"] is False
     finally:
         root.destroy()
     root, app = _app(tmp_path, monkeypatch)
     try:
         root.update()
-        assert root.winfo_width() == 1010 and root.winfo_height() == 690
+        assert root.winfo_width() == 1010 and root.winfo_height() == 680
     finally:
         root.destroy()
 

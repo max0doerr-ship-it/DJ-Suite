@@ -22,7 +22,9 @@ What fxbox sends (set up once in Serato with MIDI Assign, see the hub):
 """
 
 import collections
+import ctypes
 import math
+import sys
 import threading
 import time
 
@@ -386,6 +388,40 @@ class Clock:
 # ---------------------------------------------------------------------------
 # The brain: pads and knobs in, MIDI to Serato out
 # ---------------------------------------------------------------------------
+
+def on_time():
+    """macOS wakes an ordinary thread up to 40 ms late (measured, on GitHub's Macs), so drum hits came
+    late or not at all. Ask for what audio apps get: to be woken on time, for a short moment of work.
+    True when macOS agreed; without it fxbox runs on as before."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        class Timebase(ctypes.Structure):
+            _fields_ = [("numer", ctypes.c_uint32), ("denom", ctypes.c_uint32)]
+
+        class TimeConstraint(ctypes.Structure):
+            _fields_ = [("period", ctypes.c_uint32), ("computation", ctypes.c_uint32),
+                        ("constraint", ctypes.c_uint32), ("preemptible", ctypes.c_int)]
+
+        lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+        lib.pthread_self.restype = ctypes.c_void_p
+        lib.pthread_mach_thread_np.argtypes = [ctypes.c_void_p]
+        lib.pthread_mach_thread_np.restype = ctypes.c_uint32
+        lib.thread_policy_set.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+        base = Timebase()
+        lib.mach_timebase_info(ctypes.byref(base))
+        ms = 1_000_000 * base.denom / base.numer
+        want = TimeConstraint(0, int(2 * ms), int(5 * ms), 1)      # up to 2 ms of work, done within 5 ms
+        thread_time_constraint_policy = 2
+        refused = lib.thread_policy_set(lib.pthread_mach_thread_np(lib.pthread_self()),
+                                        thread_time_constraint_policy, ctypes.byref(want), 4)
+        if refused:
+            fx_log(f"macOS refused exact drum timing ({refused})")
+        return not refused
+    except Exception as e:
+        fx_log(f"couldn't ask macOS for exact drum timing: {e}")
+        return False
+
 
 class Brain:
     """Each tick works out what Serato should be doing right now (which FX
@@ -952,6 +988,7 @@ class Brain:
         BUILD or ECHO OUT run, and just before each drum step while drums
         roll. Otherwise it sleeps, so it costs almost no CPU."""
         def loop():
+            on_time()
             while not self.stop.is_set():
                 try:
                     wait = self.next_wait()

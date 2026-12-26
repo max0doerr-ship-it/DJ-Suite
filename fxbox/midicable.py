@@ -1,5 +1,5 @@
 """
-fxbox's own MIDI cable to Serato (Windows).
+fxbox's own MIDI cable to Serato.
 
 Windows needs a signed driver for a virtual MIDI cable. loopMIDI ships one
 (teVirtualMIDI). Once it's installed, fxbox uses that driver directly to make
@@ -8,6 +8,8 @@ or add a port by hand. Serato sees "fxbox" as a MIDI controller.
 
 If the driver isn't installed, install_loopmidi() installs loopMIDI with
 winget (Windows asks once for permission, because it's a driver).
+
+A Mac needs none of that: CoreMIDI lets any program make a port of its own.
 """
 
 import ctypes
@@ -15,6 +17,7 @@ import os
 import subprocess
 import sys
 
+MAC = sys.platform == "darwin"
 PORT_NAME = "fxbox"
 WINGET_ID = "TobiasErichsen.loopMIDI"
 
@@ -48,6 +51,12 @@ def encode(m):
 
 
 def available():
+    if MAC:
+        try:
+            import rtmidi  # noqa: F401  (mido's MIDI library)
+        except ImportError:
+            return False
+        return True
     return _dll()[0] is not None
 
 
@@ -98,6 +107,46 @@ class Cable:
             except Exception:
                 pass
             self.port = None
+
+
+class MacCable:
+    """The same port on a Mac: one way out to Serato, one way back in (its button lights)."""
+
+    virtual = True
+
+    def __init__(self, name=PORT_NAME, on_receive=None):
+        import rtmidi
+        self.name = name
+        self.on_receive = on_receive
+        self.port = rtmidi.MidiOut(name=name)
+        self.port.open_virtual_port(name)
+        self.back = rtmidi.MidiIn(name=name)
+        self.back.set_callback(self._got)
+        self.back.open_virtual_port(name)
+
+    def _got(self, event, _data=None):
+        if self.on_receive and event and event[0]:
+            try:
+                self.on_receive(bytes(event[0][:3]))
+            except Exception:
+                pass
+
+    def send_raw(self, m):
+        self.port.send_message(encode(m))
+
+    def close(self):
+        for p in (self.port, self.back):
+            if p is not None:
+                try:
+                    p.close_port()
+                    p.delete()          # the port goes away in Serato now, not whenever Python tidies up
+                except Exception:
+                    pass
+        self.port = self.back = None
+
+
+if MAC:
+    Cable = MacCable
 
 
 def install_loopmidi():

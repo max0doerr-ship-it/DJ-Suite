@@ -9,7 +9,7 @@ edition.txt into the finished folder; a git checkout has none and counts as dev.
 The app was called DJ Suite before, and up to 0.5.4 it was one app with just that name. Neither build replaces it: both copy its
 settings the first time they open (djsuite.first_start) and leave it as it was.
 
-Standard library only, and no imports from the suite: djsuite_exe.py needs it before anything else.
+Standard library only, and no imports from the suite but mac.py: djsuite_exe.py needs it before anything else.
 """
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+
+import mac
 
 NAMES = {"dev": "Setwing Dev", "beta": "Setwing Beta"}
 OLD_NAME = "DJ Suite"  # up to 0.5.4
@@ -36,7 +38,8 @@ def read(here: Path) -> str:
     return "dev" if (here / "fxbox").is_dir() else "beta"
 
 
-HERE = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+HERE = mac.packed_dir() if mac.PACKED else \
+    Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
 EDITION = read(HERE)
 NAME = NAMES[EDITION]
 HAS_FX = EDITION == "dev"
@@ -44,6 +47,8 @@ APP_ID = "Setwing." + EDITION.capitalize()  # the taskbar's id, the same one the
 
 
 def roaming() -> Path:
+    if mac.MAC and not os.environ.get("APPDATA"):  # (the tests set it)
+        return Path.home() / "Library" / "Application Support"
     return Path(os.environ.get("APPDATA") or Path.home() / ".config")
 
 

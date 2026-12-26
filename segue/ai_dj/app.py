@@ -8,6 +8,7 @@ import datetime as _dt
 import json
 import os
 import socket
+import socketserver
 import threading
 import time
 import urllib.request
@@ -692,8 +693,8 @@ def serato_post(path: str, body: dict) -> str:
 
     action = path.rsplit("/", 1)[-1]
     title, artist = str(body.get("title") or ""), str(body.get("artist") or "")
-    if os.name != "nt":
-        return "unavailable"
+    if serato_find.keys_here() is None:
+        return "not_here"
     try:
         if action == "find":
             return serato_find.find_in_serato(title, artist)
@@ -734,7 +735,9 @@ class _Server(ThreadingHTTPServer):
     def server_bind(self):
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # Not HTTPServer's own: it looks this computer's name up first, which can take half a minute on a Mac
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def _bind(port: int, handler) -> ThreadingHTTPServer:

@@ -16,6 +16,7 @@ import io
 import json
 import os
 import socket
+import socketserver
 import subprocess
 import sys
 import threading
@@ -116,9 +117,10 @@ class Session:
     def grid_on(self) -> bool:
         return bool(self.settings.get("use_serato_grid", True))
 
-    def serato_open(self) -> bool:
+    def serato_open(self, now: bool = False) -> bool:
+        """now: look again, not a few seconds ago (before anything is written)."""
         at, running = self._serato
-        if time.time() - at > SERATO_EVERY:
+        if now or time.time() - at > SERATO_EVERY:
             try:
                 from .soundcloud import serato_running
                 running = serato_running()
@@ -578,13 +580,13 @@ class Session:
                 targets = [t for t in targets if not (t.written or t.written_at)]
             if not targets:
                 return {"ok": False, "message": "No tracks to write."}
-        if when != "now" and self.serato_open():
+        if when != "now" and self.serato_open(now=True):
             if when != "wait":
                 return {"ok": False, "serato": True, "soundcloud": any(t.soundcloud for t in targets)}
             if when == "wait":
                 self._wait_for_serato(targets)
                 return {"ok": True, "message": f"{len(targets)} track(s) get their cues when Serato DJ Pro closes."}
-        if when == "now" and any(t.soundcloud for t in targets) and self.serato_open():
+        if when == "now" and any(t.soundcloud for t in targets) and self.serato_open(now=True):
             return {"ok": False, "message": "SoundCloud tracks have to wait for Serato to close: Serato keeps their "
                                             "cues in memory and would save over the new ones."}
         with self.lock:
@@ -791,7 +793,7 @@ class Session:
             last = serato.latest_backup(settings_mod.app_dir() / "backups")
             if not last:
                 return {"ok": False, "message": "There is no write to undo."}
-            if serato.backup_has_soundcloud(last) and self.serato_open():
+            if serato.backup_has_soundcloud(last) and self.serato_open(now=True):
                 return {"ok": False, "message": "Serato DJ Pro is open. Close it, then click Undo again: Serato keeps "
                                                 "SoundCloud cues in memory and would save over the old ones."}
             self.busy = True
@@ -885,10 +887,11 @@ class Session:
 
     def reveal(self, key: str) -> dict:
         t = self.tracks.get(key)
-        if t is None or t.soundcloud or os.name != "nt":
+        if t is None or t.soundcloud or not (os.name == "nt" or sys.platform == "darwin"):
             return {"ok": False, "message": ""}
         try:
-            subprocess.Popen(["explorer", "/select,", str(t.path)])
+            subprocess.Popen(["/usr/bin/open", "-R", str(t.path)] if sys.platform == "darwin" else
+                             ["explorer", "/select,", str(t.path)])
         except OSError as exc:
             return {"ok": False, "message": f"Couldn't open the folder: {exc}"}
         return {"ok": True}
@@ -914,8 +917,27 @@ class Session:
         return {"ok": True, "message": "The QueSet window is opening."}
 
 
+def _mac_paths(what: str, start: str) -> list[str]:
+    """The Mac's own dialog, through osascript: Tk outside the main thread would end QueSet there."""
+    at = " default location (POSIX file (item 1 of argv))" if start and os.path.isdir(start) else ""
+    choose = (f'set picked to {{choose folder with prompt "Choose a music folder (subfolders included)"{at}}}'
+              if what == "folder" else
+              f'set picked to choose file with prompt "Choose tracks" of type {{"public.audio", "public.mpeg-4"}}{at}'
+              " with multiple selections allowed")
+    script = ["on run argv", "activate", choose, 'set out to ""', "repeat with p in picked",
+              "set out to out & POSIX path of p & linefeed", "end repeat", "return out", "end run"]
+    try:
+        r = subprocess.run(["/usr/bin/osascript", *(x for line in script for x in ("-e", line)), start],
+                           capture_output=True, timeout=1800, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [p for p in r.stdout.decode("utf-8", "replace").splitlines() if p] if r.returncode == 0 else []
+
+
 def ask_paths(what: str, start: str) -> list[str]:
-    """Windows' own dialog, on top of everything: a folder, or tracks."""
+    """The system's own dialog, on top of everything: a folder, or tracks."""
+    if sys.platform == "darwin":
+        return _mac_paths(what, start)
     try:
         import tkinter as tk
         from tkinter import filedialog
@@ -1081,7 +1103,9 @@ class _Server(ThreadingHTTPServer):
     def server_bind(self):
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # Not HTTPServer's own: it looks this computer's name up first, which can take half a minute on a Mac
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def _already_here(port: int) -> bool:

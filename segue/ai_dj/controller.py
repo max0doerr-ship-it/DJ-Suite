@@ -7,7 +7,7 @@ button does what is learned: press Set in Segue, then the button.
 Whether two apps can open one MIDI port at once is up to Windows. Older Windows lets only the
 first app have it, so Serato keeps it to itself and Segue says so. Windows 11's newer MIDI
 support (Windows MIDI Services, rolling out through Windows Update since 2026) shares every
-port, and then this just works.
+port, and then this just works. A Mac shares every port too (mac_midi.py).
 
 So that Segue can never take a controller away from Serato on Windows that doesn't share,
 it only opens a port while Serato is running and has had the port for a while, and lets go of
@@ -130,7 +130,7 @@ class Controller:
         self.learning: str | None = None
         self.ports: list[dict] = []  # [{name, state}]: listening, busy, waiting, error
         self.serato = False
-        self.supported = platform.system() == "Windows"
+        self.supported = platform.system() in ("Windows", "Darwin")
         self.seq = 0
         self.events: list[dict] = []
         self.last: dict[str, float] = {}
@@ -370,7 +370,7 @@ class Controller:
 
     def _message(self) -> str:
         if not self.supported:
-            return "Controller buttons work on Windows."
+            return "Controller buttons work on Windows and Mac."
         if not self.serato:
             return "Open Serato with your controller plugged in."
         if not self.ports:
@@ -432,7 +432,7 @@ class PortKeeper:
             got = self.midi.open(i)
             if isinstance(got, tuple):  # (error code,)
                 self.state[name] = "busy" if got[0] == MMSYSERR_ALLOCATED else "error"
-                print(f"Controller buttons: couldn't open {name} (Windows error {got[0]})")
+                print(f"Controller buttons: couldn't open {name} (error {got[0]})")
             else:
                 self.open[got] = name
                 self.state[name] = "listening"
@@ -550,7 +550,7 @@ class WinMidi:
 
 
 def start(ctl: Controller) -> threading.Event:
-    """Listen in the background on Windows. Never takes Segue down."""
+    """Listen in the background on Windows and Mac. Never takes Segue down."""
     stop = threading.Event()
     if not ctl.supported:
         return stop
@@ -558,7 +558,11 @@ def start(ctl: Controller) -> threading.Event:
     def go():
         while not stop.is_set():
             try:
-                WinMidi().run(ctl, stop)
+                if platform.system() == "Darwin":
+                    from .mac_midi import MacMidi as Midi
+                else:
+                    Midi = WinMidi
+                Midi().run(ctl, stop)
             except Exception as exc:
                 print(f"Controller buttons: {exc}")
                 ctl.set_ports([], False)

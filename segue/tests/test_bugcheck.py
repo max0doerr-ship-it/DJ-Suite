@@ -303,7 +303,7 @@ class TestSecondStart(unittest.TestCase):
         self.assertEqual(d["app"], "segue")
         calls = []
         from ai_dj import serato_find
-        with mock.patch.object(app.os, "name", "nt"), \
+        with mock.patch.object(serato_find, "keys_here", object), \
                 mock.patch.object(serato_find, "load_in_serato", lambda t, a, d: calls.append((t, a, d)) or "loaded"):
             req = urllib.request.Request(base + "/api/serato/load", method="POST", headers={"Content-Type": "application/json"},
                                          data=_json.dumps({"title": "T", "artist": "A", "deck": 2}).encode())

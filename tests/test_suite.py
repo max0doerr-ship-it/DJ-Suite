@@ -570,7 +570,11 @@ def test_only_closing_the_app_stops_a_tool():
                 callers.add(fn.name)
     for b in bad[:-1]:
         assert not re.search(b, rest.lower()), ("djsuite.py outside close_tools", b)
-    assert callers == {"main", "update_action"}, callers
+    # wind_up is main's own last step, apart because a Mac's Cmd+Q comes in through the window
+    assert callers == {"main", "wind_up", "update_action"}, callers
+    main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+    assert sum(isinstance(n, ast.FunctionDef) and n.name == "wind_up" for n in ast.walk(tree)) == 1
+    assert any(isinstance(n, ast.FunctionDef) and n.name == "wind_up" for n in ast.walk(main))
     assert askers == {"ask_to_quit": {"close_tools", "close_older"}, "close_older": {"first_start"}}, askers
 
 
@@ -634,6 +638,37 @@ def test_closing_asks_each_tool_to_quit_and_ends_a_helper_that_doesnt(tmp_path):
     finally:
         fx.shutdown()
         se.shutdown()
+
+
+def test_a_part_gone_before_its_answer_is_out_doesnt_stop_the_closing(tmp_path):
+    """QueSet starts closing before it answers: the headers can arrive and the answer never."""
+    class Cut(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            body = b'{"app": "queset"}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "12")
+            self.end_headers()
+
+    qs = ThreadingHTTPServer(("127.0.0.1", 0), Cut)
+    threading.Thread(target=qs.serve_forever, daemon=True).start()
+    seg, asked = tool_server("segue")
+    try:
+        s = djsuite.Suite(tmp_path / "s.json", segue_port=seg.server_address[1], fxbox_port=free_port(),
+                          queset_port=qs.server_address[1])
+        assert s.close_tools(wait=0.2) == ""
+        assert asked, "Live and Sets were never asked to close"
+    finally:
+        qs.shutdown()
+        seg.shutdown()
 
 
 def test_queset_still_writing_holds_an_update_without_closing_anything(tmp_path):
@@ -1242,10 +1277,19 @@ def live(tmp_path, monkeypatch):
     s.live_can, s.url, s.opened, s.quits, s.names, s.where = True, "http://127.0.0.1:1", [], quits, {"explorer.exe"}, folder
     monkeypatch.setattr(s, "folder", lambda name: folder)
     monkeypatch.setattr(s, "programs", lambda: s.names)
+    monkeypatch.setattr(djsuite.mac, "MAC", False)  # how it goes on Windows, wherever the tests run
     monkeypatch.setattr(djsuite, "spawn", lambda cmd, cwd, env=None, **k: s.opened.append((cmd, env)) or FakeProc())
     yield s
     se.shutdown()
     se.server_close()
+
+
+def test_live_waits_for_the_pop_out_button_on_a_mac(live, monkeypatch):
+    monkeypatch.setattr(djsuite.mac, "MAC", True)
+    live.names = {"serato dj pro"}
+    live.follow_serato()
+    assert not live.opened
+    assert live.live_window(True)["open"]
 
 
 def test_live_pops_out_with_serato_and_closes_with_it(live):
@@ -1327,3 +1371,11 @@ def test_feedback_opens_the_form_in_the_browser():
     page = (Path(djsuite.__file__).parent / "shell.html").read_text(encoding="utf-8")
     link = page[page.index('<a class="chip" id="feedback"'):].split(">", 1)[0]
     assert 'href="https://docs.google.com/forms/' in link and 'target="_blank"' in link
+
+
+def test_the_window_opens_without_looking_the_computers_name_up(monkeypatch):
+    """That lookup takes half a minute on some Macs, and nothing answers meanwhile."""
+    def asked(*a):
+        raise AssertionError("looked the name up")
+    monkeypatch.setattr("socket.getfqdn", asked)
+    djsuite._Server(("127.0.0.1", 0), None).server_close()

@@ -11,6 +11,7 @@ import json
 import os
 import secrets
 import socket
+import socketserver
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -45,7 +46,9 @@ class _Exclusive(ThreadingHTTPServer):
     def server_bind(self):
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # Not HTTPServer's own: it looks this computer's name up first, which can take half a minute on a Mac
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class Phone:
@@ -138,6 +141,11 @@ def gate(handler, phone: Phone):
             return True  # the phone reaches Segue by this computer's address: the key is the check
 
         def _refuse(self) -> None:
+            # Take in what the phone sent, or a Mac cuts the line before the phone has read the answer
+            try:
+                self.rfile.read(max(0, min(int(self.headers.get("Content-Length") or 0), 65536)))
+            except (OSError, ValueError):
+                pass
             body = ("<!doctype html><meta name=viewport content='width=device-width'><body style='font:16px system-ui;padding:24px'>"
                     "<h2>Not paired</h2><p>Open Segue on your computer, go to <b>Sets</b>, press <b>Use on your phone</b> "
                     "and scan the code with this phone's camera.</p>").encode()

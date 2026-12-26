@@ -8,6 +8,8 @@ Streaming Search then shows the stream at the top of the list, ready to drag ont
 The name goes in with Ctrl+V rather than typed key by key. If the search box ever failed to
 take focus, typed letters would land on Serato's single-key deck shortcuts; a paste does
 nothing there. Your clipboard is put back afterwards.
+
+On a Mac it goes the same way, with Command for Ctrl (mac_keys.py).
 """
 from __future__ import annotations
 
@@ -124,6 +126,21 @@ BACKSPACE = 0x08  # not a Serato shortcut, so it does nothing if search somehow 
 
 
 
+def keys_here() -> Keys | None:
+    """What presses keys on this computer: None on Linux."""
+    if platform.system() == "Windows":
+        return Keys()
+    if platform.system() == "Darwin":
+        from .mac_keys import MacKeys
+        return MacKeys()
+    return None
+
+
+def why_not(keys) -> str:
+    """Why this computer doesn't let Segue press keys ("no_permission", on a Mac), or ""."""
+    return getattr(keys, "why_not", str)()
+
+
 # Serato has one search box and one selected track, so only one thing may press its keys at a
 # time. A load searches, waits for the results, then loads the top one: a second search in
 # between would put the wrong track on the deck.
@@ -181,13 +198,14 @@ def _put_back_soon(keys: Keys, searched: str, copied: str) -> None:
 @_one_at_a_time
 def clear_serato_search(keys: Keys | None = None) -> str:
     """Empty Serato's search box. Returns "ok", or why it couldn't."""
+    keys = keys or keys_here()
     if keys is None:
-        if platform.system() != "Windows":
-            return "not_windows"
-        keys = Keys()
+        return "not_here"
     hwnd = keys.find_serato()
     if not hwnd:
         return "no_serato"
+    if why := why_not(keys):
+        return why
     if not keys.focus(hwnd):
         return "no_focus"
     keys.chord(CTRL, ord("F"))
@@ -202,13 +220,14 @@ def find_in_serato(title: str | None, artist: str | None, keys: Keys | None = No
     text = search_text(title, artist)
     if not text:
         return "no_name"
+    keys = keys or keys_here()
     if keys is None:
-        if platform.system() != "Windows":
-            return "not_windows"
-        keys = Keys()
+        return "not_here"
     hwnd = keys.find_serato()
     if not hwnd:
         return "no_serato"
+    if why := why_not(keys):
+        return why
     if not keys.focus(hwnd):
         return "no_focus"  # don't press anything if Serato isn't the window in front
     before = take_clipboard(keys)
@@ -240,9 +259,9 @@ def load_in_serato(title: str | None, artist: str | None, deck: int, keys: Keys 
     playing, so a wrong deck can never cut the music."""
     if deck not in LOAD_KEY:
         return "bad_deck"
-    if keys is None and platform.system() != "Windows":
-        return "not_windows"
-    keys = keys or Keys()
+    keys = keys or keys_here()
+    if keys is None:
+        return "not_here"
     found = find_in_serato(title, artist, keys)
     if found != "ok":
         return found
